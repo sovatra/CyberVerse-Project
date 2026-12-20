@@ -4,18 +4,25 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { AlertRulesView } from './components/AlertRulesView';
 import { AuthGateModal } from './components/AuthGateModal';
+import { CommandPaletteModal } from './components/CommandPaletteModal';
 import {
   CriticalAlertCenter,
   playCriticalAlertChime,
 } from './components/CriticalAlertCenter';
 import { CyberVerseLanding } from './components/CyberVerseLanding';
 import { EndpointSecurityView } from './components/EndpointSecurityView';
+import { MobileSecurityView } from './components/MobileSecurityView';
 import { NetworkPortsView } from './components/NetworkPortsView';
 import { OverviewView } from './components/OverviewView';
 import { ReportsTeamView } from './components/ReportsTeamView';
-import { SidebarLayout } from './components/SidebarLayout';
+import {
+  SecurityUtilitiesView,
+  type SecurityUtilityTab,
+} from './components/SecurityUtilitiesView';
+import { SidebarLayout, type ContrastPreset } from './components/SidebarLayout';
 import { SqliDetectorView } from './components/SqliDetectorView';
 import { ThreatFeedView } from './components/ThreatFeedView';
 import { TlsAnalyzerView } from './components/TlsAnalyzerView';
@@ -27,7 +34,20 @@ import {
   DEFAULT_ACCOUNTS,
   type StoredAccount,
 } from './lib/authSession';
+import {
+  deleteAlertRuleCloud,
+  ensureUserProfile,
+  hydrateUserCloudState,
+  saveAlertRuleCloud,
+  saveDomainScanCloud,
+  saveIncidentStateCloud,
+  saveNoteCloud,
+  saveQuarantineStateCloud,
+  toggleAlertRuleCloud,
+  type SavedDomainScan,
+} from './lib/cloudSync';
 import { getCyberVerseCopy } from './lib/cyberverseCopy';
+import type { LiveDomainDiagnosticResult } from './lib/domainDiagnostics';
 import {
   generateDeepScanFinding,
   INITIAL_ENDPOINT_DEVICES,
@@ -35,6 +55,13 @@ import {
   INITIAL_PERSISTENCE_ENTRIES,
   INITIAL_PROCESSES,
 } from './lib/endpointEngine';
+import {
+  INITIAL_MOBILE_DEVICES,
+  INITIAL_MOBILE_FINDINGS,
+  type MobileDeviceProfile,
+  type MobilePermissionFinding,
+} from './lib/mobileEngine';
+import { auth, testConnection } from './lib/firebase';
 import { createNextGeoVector, INITIAL_GEO_VECTORS } from './lib/geoTelemetry';
 import {
   INITIAL_ALERT_RULES,
@@ -78,6 +105,14 @@ const STORAGE_KEYS = {
   endpointFindings: 'cyberverse_endpoint_findings_v1',
   persistence: 'cyberverse_persistence_v1',
   processes: 'cyberverse_processes_v1',
+  scanHistory: 'cyberverse_scan_history_v1',
+  checklists: 'cyberverse_checklists_v1',
+  contrast: 'cyberverse_contrast_v1',
+  mobileDevices: 'cyberverse_mobile_devices_v1',
+  mobileFindings: 'cyberverse_mobile_findings_v1',
+  mobileRepairSteps: 'cyberverse_mobile_repair_steps_v1',
+  mobileHardening: 'cyberverse_mobile_hardening_v1',
+  wifiChecks: 'cyberverse_wifi_checks_v1',
 };
 
 function loadStored<T>(key: string, fallback: T): T {
@@ -175,6 +210,63 @@ export default function App() {
   const [processes, setProcesses] = useState<RunningProcessItem[]>(() =>
     dedupeById(loadStored(STORAGE_KEYS.processes, INITIAL_PROCESSES))
   );
+  const [scanHistory, setScanHistory] = useState<SavedDomainScan[]>(() =>
+    loadStored<SavedDomainScan[]>(STORAGE_KEYS.scanHistory, [])
+  );
+  const [completedStepsByIncident, setCompletedStepsByIncident] = useState<Record<string, string[]>>(() =>
+    loadStored<Record<string, string[]>>(STORAGE_KEYS.checklists, {})
+  );
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [alertsDrawerOpen, setAlertsDrawerOpen] = useState(false);
+  const [contrastPreset, setContrastPreset] = useState<ContrastPreset>(() => {
+    const raw = loadStored<string>(STORAGE_KEYS.contrast, 'space');
+    const valid: ContrastPreset[] = ['space', 'light', 'contrast', 'slate', 'amber'];
+    return valid.includes(raw as ContrastPreset) ? (raw as ContrastPreset) : 'space';
+  });
+  const [utilityInitialTab, setUtilityInitialTab] = useState<SecurityUtilityTab>('savedwifi');
+  const [mobileDevices, setMobileDevices] = useState<MobileDeviceProfile[]>(() =>
+    dedupeById(loadStored(STORAGE_KEYS.mobileDevices, INITIAL_MOBILE_DEVICES))
+  );
+  const [mobileFindings, setMobileFindings] = useState<MobilePermissionFinding[]>(() =>
+    dedupeById(loadStored(STORAGE_KEYS.mobileFindings, INITIAL_MOBILE_FINDINGS))
+  );
+  const [completedRepairSteps, setCompletedRepairSteps] = useState<string[]>(() =>
+    loadStored<string[]>(STORAGE_KEYS.mobileRepairSteps, [])
+  );
+  const [completedHardeningIds, setCompletedHardeningIds] = useState<string[]>(() =>
+    loadStored<string[]>(STORAGE_KEYS.mobileHardening, ['h-ios-upd', 'h-and-play'])
+  );
+  const [wifiCheckedIds, setWifiCheckedIds] = useState<string[]>(() =>
+    loadStored<string[]>(STORAGE_KEYS.wifiChecks, ['wifi-wpa3', 'wifi-admin'])
+  );
+  const [cloudUid, setCloudUid] = useState<string | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
+
+  useEffect(() => {
+    document.documentElement.dataset.contrast = contrastPreset;
+    document.documentElement.classList.toggle('dark', contrastPreset !== 'light');
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.contrast, JSON.stringify(contrastPreset));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [contrastPreset]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.mobileDevices, JSON.stringify(mobileDevices));
+      window.localStorage.setItem(STORAGE_KEYS.mobileFindings, JSON.stringify(mobileFindings));
+      window.localStorage.setItem(STORAGE_KEYS.mobileRepairSteps, JSON.stringify(completedRepairSteps));
+      window.localStorage.setItem(STORAGE_KEYS.mobileHardening, JSON.stringify(completedHardeningIds));
+      window.localStorage.setItem(STORAGE_KEYS.wifiChecks, JSON.stringify(wifiCheckedIds));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [mobileDevices, mobileFindings, completedRepairSteps, completedHardeningIds, wifiCheckedIds]);
 
   const [geoVectors, setGeoVectors] = useState<GeoAttackVector[]>(INITIAL_GEO_VECTORS);
   const [bandwidthTick, setBandwidthTick] = useState(0);
@@ -254,6 +346,8 @@ export default function App() {
       window.localStorage.setItem(STORAGE_KEYS.endpointFindings, JSON.stringify(endpointFindings));
       window.localStorage.setItem(STORAGE_KEYS.persistence, JSON.stringify(persistence));
       window.localStorage.setItem(STORAGE_KEYS.processes, JSON.stringify(processes));
+      window.localStorage.setItem(STORAGE_KEYS.scanHistory, JSON.stringify(scanHistory));
+      window.localStorage.setItem(STORAGE_KEYS.checklists, JSON.stringify(completedStepsByIncident));
     } catch {
       // Ignore quota
     }
@@ -268,7 +362,90 @@ export default function App() {
     endpointFindings,
     persistence,
     processes,
+    scanHistory,
+    completedStepsByIncident,
   ]);
+
+  // Startup Firestore connectivity test + Auth state gate
+  useEffect(() => {
+    void testConnection();
+    const unsub = onAuthStateChanged(auth, async (fbUser) => {
+      if (fbUser && fbUser.emailVerified) {
+        setCloudUid(fbUser.uid);
+        try {
+          const profile = await ensureUserProfile(fbUser);
+          setSession((prev) =>
+            prev?.authProvider === 'firebase-google' && prev.id === fbUser.uid
+              ? prev
+              : {
+                  mode: 'user',
+                  id: fbUser.uid,
+                  name: profile.displayName,
+                  email: profile.email,
+                  role: profile.role,
+                  signedInAt: new Date().toISOString(),
+                  authProvider: 'firebase-google',
+                }
+          );
+          const hydrated = await hydrateUserCloudState(fbUser.uid);
+          if (hydrated.rules.length > 0) {
+            setRules((prev) => dedupeById([...hydrated.rules, ...prev]));
+          }
+          if (hydrated.notes.length > 0) {
+            setNotes((prev) => dedupeById([...hydrated.notes, ...prev]));
+          }
+          if (hydrated.scanHistory.length > 0) {
+            setScanHistory((prev) => dedupeById([...hydrated.scanHistory, ...prev]).slice(0, 20));
+          }
+          const stateKeys = Object.keys(hydrated.incidentStates);
+          if (stateKeys.length > 0) {
+            setCompletedStepsByIncident((prev) => {
+              const next = { ...prev };
+              for (const k of stateKeys) {
+                next[k] = hydrated.incidentStates[k].completedSteps;
+              }
+              return next;
+            });
+            setThreats((prev) =>
+              prev.map((ev) => {
+                const st = hydrated.incidentStates[ev.id];
+                return st ? { ...ev, status: st.status, assignee: st.assignee } : ev;
+              })
+            );
+          }
+          if (Object.keys(hydrated.quarantineStatuses).length > 0) {
+            setEndpointFindings((prev) =>
+              prev.map((f) => {
+                const st = hydrated.quarantineStatuses[f.id];
+                return st ? { ...f, status: st } : f;
+              })
+            );
+          }
+        } catch (err) {
+          console.error('Cloud hydration failed:', err);
+        }
+      } else {
+        setCloudUid(null);
+      }
+      setAuthReady(true);
+    });
+    return () => unsub();
+  }, []);
+
+  // Global Ctrl+K / Cmd+K Quick Search Shortcut (when inside workspace)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!session) return;
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [session]);
+
+  void authReady;
 
   const raiseCriticalAlertForEvent = (event: ThreatEvent) => {
     if (event.severity !== 'critical') return;
@@ -413,10 +590,78 @@ export default function App() {
         prev.map((a) => (a.incidentId === id ? { ...a, acknowledged: true } : a))
       );
     }
+    if (cloudUid) {
+      const target = threatsRef.current.find((t) => t.id === id);
+      void saveIncidentStateCloud(cloudUid, {
+        incidentId: id,
+        status,
+        assignee: target?.assignee ?? session?.name ?? 'Elena Vance',
+        completedSteps: completedStepsByIncident[id] ?? [],
+      }).catch((err) => console.error(err));
+    }
   };
 
   const handleUpdateThreatAssignee = (id: string, assignee: string) => {
     setThreats((prev) => prev.map((t) => (t.id === id ? { ...t, assignee } : t)));
+    if (cloudUid) {
+      const target = threatsRef.current.find((t) => t.id === id);
+      void saveIncidentStateCloud(cloudUid, {
+        incidentId: id,
+        status: target?.status ?? 'open',
+        assignee,
+        completedSteps: completedStepsByIncident[id] ?? [],
+      }).catch((err) => console.error(err));
+    }
+  };
+
+  const handleToggleChecklistStep = (incidentId: string, stepId: string) => {
+    const prevSteps = completedStepsByIncident[incidentId] ?? [];
+    const nextSteps = prevSteps.includes(stepId)
+      ? prevSteps.filter((s) => s !== stepId)
+      : [...prevSteps, stepId].slice(0, 12);
+    setCompletedStepsByIncident((prev) => ({ ...prev, [incidentId]: nextSteps }));
+    if (cloudUid) {
+      const target = threatsRef.current.find((t) => t.id === incidentId);
+      void saveIncidentStateCloud(cloudUid, {
+        incidentId,
+        status: target?.status ?? 'open',
+        assignee: target?.assignee ?? session?.name ?? 'Elena Vance',
+        completedSteps: nextSteps,
+      }).catch((err) => console.error(err));
+    }
+  };
+
+  const handleSaveDomainScan = (result: LiveDomainDiagnosticResult) => {
+    const localRecord: SavedDomainScan = {
+      id: `SCAN-${Date.now().toString(36).toUpperCase()}`,
+      domain: result.domain,
+      tlsGrade: result.tls.grade,
+      tlsScore: Math.round(result.tls.score),
+      headerScore: Math.round(result.http.headerScore),
+      protocol: result.tls.protocol,
+      cipher: result.tls.cipher,
+      issuer: result.tls.issuer,
+      expiresInDays: Math.round(result.tls.expiresInDays),
+      summary: `TLS ${result.tls.protocol} (${result.tls.grade}) · Headers ${result.http.headerScore}/100`,
+      createdAt: result.checkedAt,
+    };
+    setScanHistory((prev) => dedupeById([localRecord, ...prev]).slice(0, 20));
+    if (cloudUid) {
+      void saveDomainScanCloud(cloudUid, result)
+        .then((saved) => {
+          setScanHistory((prev) =>
+            dedupeById([saved, ...prev.filter((p) => p.id !== localRecord.id)]).slice(0, 20)
+          );
+        })
+        .catch((err) => console.error(err));
+    }
+  };
+
+  const handleSignOut = () => {
+    if (session?.authProvider === 'firebase-google') {
+      void signOut(auth).catch((err) => console.error(err));
+    }
+    setSession(null);
   };
 
   const handleAddScanFindings = (newFindings: VulnerabilityFinding[]) => {
@@ -448,6 +693,9 @@ export default function App() {
       triggerCount: 0,
     };
     setRules((prev) => [newRule, ...prev]);
+    if (cloudUid) {
+      void saveAlertRuleCloud(cloudUid, newRule).catch((err) => console.error(err));
+    }
   };
 
   const handleToggleRule = (id: string) => {
@@ -455,7 +703,12 @@ export default function App() {
       openLoginModal(authCopy.modalGuestDesc);
       return;
     }
+    const target = rules.find((r) => r.id === id);
+    const nextEnabled = target ? !target.enabled : true;
     setRules((prev) => prev.map((r) => (r.id === id ? { ...r, enabled: !r.enabled } : r)));
+    if (cloudUid && target) {
+      void toggleAlertRuleCloud(cloudUid, id, nextEnabled).catch((err) => console.error(err));
+    }
   };
 
   const handleDeleteRule = (id: string) => {
@@ -464,6 +717,9 @@ export default function App() {
       return;
     }
     setRules((prev) => prev.filter((r) => r.id !== id));
+    if (cloudUid) {
+      void deleteAlertRuleCloud(cloudUid, id).catch((err) => console.error(err));
+    }
   };
 
   const handleAddNote = (relatedRef: string, content: string, author: string) => {
@@ -474,13 +730,16 @@ export default function App() {
     const analyst = TEAM_ANALYSTS.find((a) => a.name === author);
     const newNote: CollaborationNote = {
       id: `NOTE-${Date.now().toString(36).toUpperCase()}`,
-      author,
-      role: analyst?.role ?? 'SOC Analyst',
+      author: session?.name || author,
+      role: analyst?.role ?? session?.role ?? 'SOC Analyst',
       timestamp: new Date().toISOString(),
       relatedRef,
       content,
     };
     setNotes((prev) => [newNote, ...prev]);
+    if (cloudUid) {
+      void saveNoteCloud(cloudUid, newNote).catch((err) => console.error(err));
+    }
   };
 
   // Endpoint Shield handlers
@@ -518,22 +777,40 @@ export default function App() {
   };
 
   const handleQuarantineFile = (fileId: string) => {
+    const target = endpointFindings.find((f) => f.id === fileId);
     setEndpointFindings((prev) =>
       prev.map((f) => (f.id === fileId ? { ...f, status: 'quarantined' } : f))
     );
+    if (cloudUid && target) {
+      void saveQuarantineStateCloud(cloudUid, target, 'quarantined').catch((err) =>
+        console.error(err)
+      );
+    }
   };
 
   const handleDeleteFiles = (fileIds: string[]) => {
     const idSet = new Set(fileIds);
+    const targets = endpointFindings.filter((f) => idSet.has(f.id));
     setEndpointFindings((prev) =>
       prev.map((f) => (idSet.has(f.id) ? { ...f, status: 'deleted' } : f))
     );
+    if (cloudUid) {
+      for (const target of targets) {
+        void saveQuarantineStateCloud(cloudUid, target, 'deleted').catch((err) =>
+          console.error(err)
+        );
+      }
+    }
   };
 
   const handleRestoreFile = (fileId: string) => {
+    const target = endpointFindings.find((f) => f.id === fileId);
     setEndpointFindings((prev) =>
       prev.map((f) => (f.id === fileId ? { ...f, status: 'active' } : f))
     );
+    if (cloudUid && target) {
+      void saveQuarantineStateCloud(cloudUid, target, 'active').catch((err) => console.error(err));
+    }
   };
 
   const handleTogglePersistence = (entryId: string) => {
@@ -596,18 +873,28 @@ export default function App() {
         onQuickExportPdf={handleQuickExportPdf}
         onOpenLanding={() => setSession(null)}
         onOpenLogin={() => openLoginModal()}
-        onSignOut={() => setSession(null)}
+        onOpenSearch={() => setSearchOpen(true)}
+        onOpenAlertsDrawer={() => setAlertsDrawerOpen(true)}
+        onSignOut={handleSignOut}
         session={session}
         openIncidentCount={openIncidentCount}
         openVulnCount={openVulnCount}
         activeRuleCount={activeRuleCount}
         activeEndpointThreats={activeEndpointThreats}
+        activeMobileFindings={mobileFindings.filter((f) => f.status === 'active').length}
+        unreadAlertCount={criticalAlerts.filter((a) => !a.acknowledged).length}
         streamActive={streamActive}
         lang={lang}
         onChangeLanguage={setLang}
+        contrastPreset={contrastPreset}
+        onChangeContrastPreset={setContrastPreset}
         headerAlerts={
           <CriticalAlertCenter
             alerts={criticalAlerts}
+            threats={threats}
+            notes={notes}
+            completedStepsByIncident={completedStepsByIncident}
+            onToggleChecklistStep={handleToggleChecklistStep}
             soundEnabled={alertSoundEnabled}
             onToggleSound={() => setAlertSoundEnabled((prev) => !prev)}
             onAcknowledge={handleAcknowledgeCriticalAlert}
@@ -615,6 +902,8 @@ export default function App() {
             onInspectIncident={handleInspectThreat}
             onSimulateCriticalAlert={() => ingestNextTelemetryEvent(true)}
             lang={lang}
+            open={alertsDrawerOpen}
+            onOpenChange={setAlertsDrawerOpen}
           />
         }
       >
@@ -636,6 +925,46 @@ export default function App() {
             onTerminateProcess={handleTerminateProcess}
             onToggleDeviceSetting={handleToggleDeviceSetting}
             onRequireLogin={(reason) => openLoginModal(reason)}
+          />
+        )}
+
+        {activeSection === 'mobile' && (
+          <MobileSecurityView
+            devices={mobileDevices}
+            findings={mobileFindings}
+            completedRepairSteps={completedRepairSteps}
+            completedHardeningIds={completedHardeningIds}
+            isGuest={isGuest}
+            lang={lang}
+            onAuthorizeDevice={(deviceId) =>
+              setMobileDevices((prev) =>
+                prev.map((d) =>
+                  d.id === deviceId
+                    ? { ...d, authorized: true, lastCheckedAt: new Date().toISOString() }
+                    : d
+                )
+              )
+            }
+            onUpdateFindingStatus={(findingId, status) =>
+              setMobileFindings((prev) =>
+                prev.map((f) => (f.id === findingId ? { ...f, status } : f))
+              )
+            }
+            onToggleRepairStep={(stepId) =>
+              setCompletedRepairSteps((prev) =>
+                prev.includes(stepId) ? prev.filter((id) => id !== stepId) : [...prev, stepId]
+              )
+            }
+            onToggleHardeningItem={(itemId) =>
+              setCompletedHardeningIds((prev) =>
+                prev.includes(itemId) ? prev.filter((id) => id !== itemId) : [...prev, itemId]
+              )
+            }
+            onRequireLogin={(reason) => openLoginModal(reason)}
+            onOpenSavedWifi={() => {
+              setUtilityInitialTab('savedwifi');
+              setActiveSection('toolkit');
+            }}
           />
         )}
 
@@ -662,6 +991,8 @@ export default function App() {
             onSelectThreat={setSelectedThreatId}
             onUpdateThreatStatus={handleUpdateThreatStatus}
             onUpdateThreatAssignee={handleUpdateThreatAssignee}
+            completedStepsByIncident={completedStepsByIncident}
+            onToggleChecklistStep={handleToggleChecklistStep}
             streamActive={streamActive}
             onToggleStream={() => setStreamActive((prev) => !prev)}
             onSimulateEvent={() => ingestNextTelemetryEvent(false)}
@@ -684,16 +1015,39 @@ export default function App() {
           <NetworkPortsView
             nodes={INITIAL_NETWORK_NODES}
             geoVectors={geoVectors}
+            threats={threats}
+            onInspectThreat={handleInspectThreat}
             onSimulateCriticalVector={handleSimulateCriticalGeoVector}
             lang={lang}
             bandwidthTick={bandwidthTick}
           />
         )}
 
-        {activeSection === 'tls' && <TlsAnalyzerView nodes={INITIAL_NETWORK_NODES} />}
+        {activeSection === 'tls' && (
+          <TlsAnalyzerView
+            nodes={INITIAL_NETWORK_NODES}
+            lang={lang}
+            scanHistory={scanHistory}
+            isCloudSynced={Boolean(cloudUid)}
+            onSaveScanResult={handleSaveDomainScan}
+          />
+        )}
 
         {activeSection === 'sqli' && (
           <SqliDetectorView latestResult={latestSqliResult} onSaveResult={setLatestSqliResult} />
+        )}
+
+        {activeSection === 'toolkit' && (
+          <SecurityUtilitiesView
+            lang={lang}
+            wifiCheckedIds={wifiCheckedIds}
+            initialTab={utilityInitialTab}
+            onToggleWifiCheck={(id) =>
+              setWifiCheckedIds((prev) =>
+                prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+              )
+            }
+          />
         )}
 
         {activeSection === 'alerts' && (
@@ -718,6 +1072,17 @@ export default function App() {
           />
         )}
       </SidebarLayout>
+
+      <CommandPaletteModal
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        lang={lang}
+        threats={threats}
+        endpointFindings={endpointFindings}
+        nodes={INITIAL_NETWORK_NODES}
+        onNavigateSection={setActiveSection}
+        onInspectThreat={handleInspectThreat}
+      />
 
       <AuthGateModal
         open={authModalState.open}

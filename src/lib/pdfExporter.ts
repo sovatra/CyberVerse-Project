@@ -30,21 +30,46 @@ export function generateSecurityPdfReport(payload: PdfReportPayload): string {
   doc.setFillColor(11, 17, 32);
   doc.rect(0, 0, pageWidth, 104, 'F');
 
+  // Vector Hex-Orb Shield emblem in PDF header
+  const cx = 56;
+  const cy = 50;
+  doc.setDrawColor(226, 232, 240);
+  doc.setLineWidth(2);
+  doc.lines(
+    [
+      [13, 7.5],
+      [0, 15],
+      [-13, 7.5],
+      [-13, -7.5],
+      [0, -15],
+      [13, -7.5],
+    ],
+    cx,
+    cy - 15,
+    [1, 1],
+    'S'
+  );
+  doc.setDrawColor(56, 189, 248);
+  doc.setLineWidth(2);
+  doc.line(cx - 14, cy + 7, cx + 14, cy - 7);
+  doc.setFillColor(248, 250, 252);
+  doc.circle(cx, cy, 3.2, 'F');
+
   doc.setTextColor(56, 189, 248);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10);
-  doc.text('SENTINELOPS SECURITY POSTURE & SOC REPORT', 40, 34);
+  doc.text('CYBERVERSE SECURITY POSTURE & SOC REPORT', 84, 34);
 
   doc.setTextColor(248, 250, 252);
   doc.setFontSize(20);
-  doc.text(options.title || 'Cyber Defense Assessment Report', 40, 60);
+  doc.text(options.title || 'Cyber Defense Assessment Report', 84, 60);
 
   doc.setTextColor(148, 163, 184);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9.5);
   doc.text(
     `Organization: ${options.organization}  |  Prepared by: ${options.preparedBy}  |  Date: ${generatedDate}`,
-    40,
+    84,
     82
   );
 
@@ -291,6 +316,212 @@ export function generateSecurityPdfReport(payload: PdfReportPayload): string {
   }
 
   const filename = `CyberVerse-Security-Report-${generatedDate}.pdf`;
+  doc.save(filename);
+  return filename;
+}
+
+export function generateSingleIncidentPdf(
+  incident: ThreatEvent,
+  checklist: Array<{ id: string; phase: string; labelEn: string }>,
+  completedStepIds: string[],
+  notes: CollaborationNote[]
+): string {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const generatedDate = new Date().toISOString().slice(0, 10);
+
+  doc.setFillColor(11, 17, 32);
+  doc.rect(0, 0, pageWidth, 96, 'F');
+
+  doc.setTextColor(56, 189, 248);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.5);
+  doc.text('CYBERVERSE INCIDENT RESPONSE BRIEF', 40, 32);
+
+  doc.setTextColor(248, 250, 252);
+  doc.setFontSize(17);
+  const titleLines = doc.splitTextToSize(`${incident.id} — ${incident.title}`, pageWidth - 80);
+  doc.text(titleLines.slice(0, 2), 40, 56);
+
+  doc.setTextColor(148, 163, 184);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.text(
+    `Severity: ${incident.severity.toUpperCase()}  |  Status: ${incident.status.toUpperCase()}  |  Generated: ${generatedDate}`,
+    40,
+    82
+  );
+
+  let y = 122;
+
+  autoTable(doc, {
+    startY: y,
+    margin: { left: 40, right: 40 },
+    head: [['Field', 'Value']],
+    body: [
+      ['Incident ID', incident.id],
+      ['Detected At', incident.timestamp.replace('T', ' ').slice(0, 19) + ' UTC'],
+      ['Category', incident.category],
+      ['Source IP', incident.sourceIp],
+      ['Target Asset', incident.targetAsset],
+      ['Detecting Sensor', incident.sensor],
+      ['Assigned Analyst', incident.assignee],
+      ['Matched Alert Rule', incident.matchedRuleId ?? 'Baseline Telemetry'],
+    ],
+    styles: { fontSize: 9, cellPadding: 5 },
+    headStyles: { fillColor: [15, 23, 42], textColor: [248, 250, 252] },
+    columnStyles: { 0: { fontStyle: 'bold', cellWidth: 150 } },
+  });
+
+  y = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y) + 22;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.setTextColor(15, 23, 42);
+  doc.text('Summary & Recommended Action', 40, y);
+  y += 14;
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9.5);
+  doc.setTextColor(51, 65, 85);
+  const bodyLines = doc.splitTextToSize(
+    `${incident.summary}\n\nRecommended Action: ${incident.recommendedAction}`,
+    pageWidth - 80
+  );
+  doc.text(bodyLines, 40, y);
+  y += bodyLines.length * 13 + 20;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.setTextColor(15, 23, 42);
+  doc.text('Incident Response Checklist', 40, y);
+  y += 8;
+
+  autoTable(doc, {
+    startY: y,
+    margin: { left: 40, right: 40 },
+    head: [['Status', 'Phase', 'Response Step']],
+    body: checklist.map((step) => [
+      completedStepIds.includes(step.id) ? 'DONE' : 'PENDING',
+      step.phase,
+      step.labelEn,
+    ]),
+    styles: { fontSize: 9, cellPadding: 5 },
+    headStyles: { fillColor: [15, 23, 42], textColor: [248, 250, 252] },
+    columnStyles: { 0: { cellWidth: 70 }, 1: { cellWidth: 80 } },
+  });
+
+  const relatedNotes = notes.filter(
+    (n) => n.relatedRef === incident.id || n.relatedRef === incident.targetAsset
+  );
+  if (relatedNotes.length > 0) {
+    y = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y) + 22;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.setTextColor(15, 23, 42);
+    doc.text('Analyst Notes', 40, y);
+    y += 8;
+
+    autoTable(doc, {
+      startY: y,
+      margin: { left: 40, right: 40 },
+      head: [['Analyst', 'Timestamp', 'Note']],
+      body: relatedNotes.map((n) => [
+        n.author,
+        n.timestamp.slice(0, 16).replace('T', ' '),
+        n.content,
+      ]),
+      styles: { fontSize: 8.5, cellPadding: 5 },
+      headStyles: { fillColor: [15, 23, 42], textColor: [248, 250, 252] },
+    });
+  }
+
+  const filename = `CyberVerse-${incident.id}-${generatedDate}.pdf`;
+  doc.save(filename);
+  return filename;
+}
+
+export function generateMobileRepairPdf(
+  devices: Array<{
+    name: string;
+    osFamily: string;
+    osVersion: string;
+    patchLagDays: number;
+    batteryHealthPct: number;
+    batteryCycles: number;
+    storageUsedGb: number;
+    storageTotalGb: number;
+  }>,
+  findings: Array<{
+    deviceId: string;
+    risk: string;
+    appName: string;
+    permission: string;
+    status: string;
+    remediation: string;
+  }>,
+  hardeningScores: Record<string, number>
+): string {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const generatedDate = new Date().toISOString().slice(0, 10);
+
+  doc.setFillColor(11, 17, 32);
+  doc.rect(0, 0, pageWidth, 88, 'F');
+
+  doc.setTextColor(56, 189, 248);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.text('CYBERVERSE MOBILE SHIELD & REPAIR REPORT', 40, 32);
+
+  doc.setTextColor(248, 250, 252);
+  doc.setFontSize(18);
+  doc.text('Mobile Diagnostics & Repair Handoff', 40, 56);
+
+  doc.setTextColor(148, 163, 184);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.text(`Generated: ${generatedDate}  |  Devices Covered: ${devices.length}`, 40, 74);
+
+  autoTable(doc, {
+    startY: 112,
+    margin: { left: 40, right: 40 },
+    head: [['Device', 'OS / Version', 'Patch Lag', 'Battery', 'Storage', 'Hardening']],
+    body: devices.map((d) => [
+      d.name,
+      `${d.osFamily.toUpperCase()} · ${d.osVersion}`,
+      `${d.patchLagDays}d`,
+      `${d.batteryHealthPct}% (${d.batteryCycles}c)`,
+      `${d.storageUsedGb}/${d.storageTotalGb} GB`,
+      `${hardeningScores[d.osFamily] ?? 0}%`,
+    ]),
+    styles: { fontSize: 8.5, cellPadding: 5 },
+    headStyles: { fillColor: [15, 23, 42], textColor: [248, 250, 252] },
+  });
+
+  const nextY =
+    ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? 180) + 22;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.setTextColor(15, 23, 42);
+  doc.text('Spyware, Profile & Permission Findings', 40, nextY);
+
+  autoTable(doc, {
+    startY: nextY + 8,
+    margin: { left: 40, right: 40 },
+    head: [['Risk', 'App / Profile', 'Permission / Issue', 'Status', 'Recommended Fix']],
+    body: findings.map((f) => [
+      f.risk.toUpperCase(),
+      f.appName,
+      f.permission,
+      f.status,
+      f.remediation,
+    ]),
+    styles: { fontSize: 8, cellPadding: 4.5 },
+    headStyles: { fillColor: [15, 23, 42], textColor: [248, 250, 252] },
+  });
+
+  const filename = `CyberVerse-Mobile-Repair-${generatedDate}.pdf`;
   doc.save(filename);
   return filename;
 }

@@ -15,6 +15,7 @@ interface GeoAttackGlobeCanvasProps {
   vectors: GeoAttackVector[];
   selectedVectorId: string | null;
   onSelectVector: (id: string) => void;
+  onFilterRegion?: (region: string | null) => void;
   onSimulateCriticalVector: () => void;
   lang: Language;
   mode?: MapViewMode;
@@ -25,6 +26,7 @@ export function GeoAttackGlobeCanvas({
   vectors,
   selectedVectorId,
   onSelectVector,
+  onFilterRegion,
   onSimulateCriticalVector,
   lang,
   mode = 'globe3d',
@@ -113,8 +115,15 @@ export function GeoAttackGlobeCanvas({
         : '#38BDF8';
 
   const handleNodeClick = (id: string) => {
-    if (activeVectors.some((v) => v.id === id)) {
-      onSelectVector(id);
+    const vec = activeVectors.find((v) => v.id === id);
+    if (vec) {
+      onSelectVector(vec.id);
+      onFilterRegion?.(vec.originCountry);
+      return;
+    }
+    const hub = SOC_DEFENSE_HUBS.find((h) => h.id === id);
+    if (hub) {
+      onFilterRegion?.(hub.city);
     }
   };
 
@@ -195,7 +204,7 @@ export function GeoAttackGlobeCanvas({
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-md border border-slate-800/80 bg-[#050A16]">
+      <div data-globe-viewport="true" className="overflow-hidden rounded-md border border-slate-800/80 bg-[#050A16]">
         {mode === 'globe3d' ? (
           <RealisticEarth3D
             nodes={nodes}
@@ -216,6 +225,7 @@ export function GeoAttackGlobeCanvas({
             }
             calloutAccent={calloutAccent}
             ariaLabel={t.network.globeTitle}
+            onSelectNode={handleNodeClick}
             onWebGLUnavailable={onFallbackToWorldMap}
           />
         ) : (

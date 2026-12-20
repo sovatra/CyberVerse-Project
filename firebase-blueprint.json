@@ -1,0 +1,280 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile stored per authenticated CyberVerse user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "User email address (private to owner).",
+          "maxLength": 200
+        },
+        "role": {
+          "type": "string",
+          "enum": ["Security Admin", "SOC Analyst", "Endpoint Engineer"],
+          "description": "User workspace role label."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": ["uid", "displayName", "email", "role", "createdAt", "updatedAt"]
+    },
+    "AlertRuleRecord": {
+      "title": "AlertRuleRecord",
+      "description": "User-owned custom SOC alert rule.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "minSeverity": {
+          "type": "string",
+          "enum": ["critical", "high", "medium", "low", "info"]
+        },
+        "category": {
+          "type": "string",
+          "enum": ["All", "SQL Injection", "Port Exposure", "TLS Policy", "Brute Force", "Privilege Escalation", "Malware C2", "Header Misconfig"]
+        },
+        "keyword": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "channel": {
+          "type": "string",
+          "enum": ["Slack #soc-alerts", "PagerDuty On-Call", "Email Security Team", "SIEM Webhook"]
+        },
+        "autoEscalate": {
+          "type": "boolean"
+        },
+        "triggerCount": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "enabled", "minSeverity", "category", "keyword", "channel", "autoEscalate", "triggerCount", "createdAt", "updatedAt"]
+    },
+    "CollaborationNoteRecord": {
+      "title": "CollaborationNoteRecord",
+      "description": "Analyst investigation note synced to the user workspace.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "author": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "relatedRef": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "author", "role", "relatedRef", "content", "createdAt"]
+    },
+    "DomainScanRecord": {
+      "title": "DomainScanRecord",
+      "description": "Saved live domain SSL/TLS, header, and DNS diagnostic snapshot.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "domain": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 253
+        },
+        "tlsGrade": {
+          "type": "string",
+          "enum": ["A+", "A", "B", "C", "D", "F"]
+        },
+        "tlsScore": {
+          "type": "number"
+        },
+        "headerScore": {
+          "type": "number"
+        },
+        "protocol": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "cipher": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "issuer": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "expiresInDays": {
+          "type": "number"
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "domain", "tlsGrade", "tlsScore", "headerScore", "protocol", "cipher", "issuer", "expiresInDays", "summary", "createdAt"]
+    },
+    "QuarantineRecord": {
+      "title": "QuarantineRecord",
+      "description": "Synced endpoint quarantine and removal audit entry.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "deviceId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "fileName": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "riskLevel": {
+          "type": "string",
+          "enum": ["critical", "high", "medium", "low"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "quarantined", "deleted"]
+        },
+        "sha256": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "deviceId", "fileName", "riskLevel", "status", "sha256", "updatedAt"]
+    },
+    "IncidentStateRecord": {
+      "title": "IncidentStateRecord",
+      "description": "Per-user incident triage status, assignee, and completed response checklist steps.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "incidentId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "investigating", "contained", "resolved"]
+        },
+        "assignee": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "completedSteps": {
+          "type": "array",
+          "description": "Bounded list of completed response checklist step IDs (max 12)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "incidentId", "status", "assignee", "completedSteps", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only CyberVerse user profile containing private email and role."
+    },
+    "/users/{userId}/alertRules/{ruleId}": {
+      "schema": { "$ref": "#/entities/AlertRuleRecord" },
+      "description": "User-owned custom SOC alert rules."
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/CollaborationNoteRecord" },
+      "description": "User-owned investigation notes and shift handoff entries."
+    },
+    "/users/{userId}/scanHistory/{scanId}": {
+      "schema": { "$ref": "#/entities/DomainScanRecord" },
+      "description": "User-owned saved live domain SSL/TLS, header, and DNS scans."
+    },
+    "/users/{userId}/quarantine/{itemId}": {
+      "schema": { "$ref": "#/entities/QuarantineRecord" },
+      "description": "User-owned endpoint quarantine and deletion audit records."
+    },
+    "/users/{userId}/incidentStates/{incidentId}": {
+      "schema": { "$ref": "#/entities/IncidentStateRecord" },
+      "description": "User-owned incident triage status, assignee, and checklist completion state."
+    }
+  }
+}

@@ -168,7 +168,7 @@ export function CyberVerseHeroGlobe({
 
   return (
     <div data-testid="cyberverse-hero-globe" className="flex h-full flex-col gap-3">
-      <div className="overflow-hidden rounded-xl border border-slate-800/80 bg-[#050A16]">
+      <div data-globe-viewport="true" className="overflow-hidden rounded-xl border border-slate-800/80 bg-[#050A16]">
         {/* Compact View Mode & Surface Style Bar */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 bg-[#0B1120] px-3 py-2">
           <div

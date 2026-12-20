@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
-import { Check, Copy, Globe2, Map as MapIcon, Network, Play, RotateCcw } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { ArrowRight, Check, Copy, Filter, Globe2, Map as MapIcon, Network, Play, RotateCcw, X } from 'lucide-react';
+import { SOC_DEFENSE_HUBS } from '../lib/geoTelemetry';
 import { getTranslations } from '../lib/i18n';
 import { auditPortManifest, type PortAuditSummary } from '../lib/portAuditor';
-import type { GeoAttackVector, Language, NetworkNode } from '../lib/types';
+import type { GeoAttackVector, Language, NetworkNode, ThreatEvent } from '../lib/types';
 import { BandwidthChartsPanel } from './BandwidthChartsPanel';
 import { GeoAttackGlobeCanvas } from './GeoAttackGlobeCanvas';
 import { SeverityText } from './SeverityText';
@@ -10,6 +11,8 @@ import { SeverityText } from './SeverityText';
 interface NetworkPortsViewProps {
   nodes: NetworkNode[];
   geoVectors: GeoAttackVector[];
+  threats?: ThreatEvent[];
+  onInspectThreat?: (threatId: string) => void;
   onSimulateCriticalVector: () => void;
   lang: Language;
   bandwidthTick: number;
@@ -27,6 +30,8 @@ const SAMPLE_PORT_MANIFEST = `22/tcp open ssh OpenSSH 9.6
 export function NetworkPortsView({
   nodes,
   geoVectors,
+  threats = [],
+  onInspectThreat,
   onSimulateCriticalVector,
   lang,
   bandwidthTick,
@@ -36,6 +41,7 @@ export function NetworkPortsView({
   const [selectedVectorId, setSelectedVectorId] = useState<string | null>(
     geoVectors[0]?.id ?? null
   );
+  const [regionFilter, setRegionFilter] = useState<string | null>(null);
   const [selectedNodeId, setSelectedNodeId] = useState(nodes[2]?.id ?? nodes[0]?.id ?? '');
   const [manifestInput, setManifestInput] = useState(SAMPLE_PORT_MANIFEST);
   const [auditResult, setAuditResult] = useState<PortAuditSummary>(() =>
@@ -45,10 +51,39 @@ export function NetworkPortsView({
   const [copiedRules, setCopiedRules] = useState(false);
 
   const selectedNode = nodes.find((n) => n.id === selectedNodeId) ?? nodes[0];
+  const filteredGeoVectors = useMemo(() => {
+    if (!regionFilter) return geoVectors;
+    const key = regionFilter.toLowerCase();
+    return geoVectors.filter(
+      (v) =>
+        v.originCountry.toLowerCase().includes(key) ||
+        v.originCity.toLowerCase().includes(key) ||
+        v.targetCity.toLowerCase().includes(key)
+    );
+  }, [geoVectors, regionFilter]);
+
+  const matchingThreats = useMemo(() => {
+    if (!regionFilter) return [];
+    const ips = new Set(filteredGeoVectors.map((v) => v.sourceIp));
+    const key = regionFilter.toLowerCase();
+    return threats.filter(
+      (ev) =>
+        ips.has(ev.sourceIp) ||
+        ev.title.toLowerCase().includes(key) ||
+        ev.sensor.toLowerCase().includes(key) ||
+        ev.summary.toLowerCase().includes(key)
+    );
+  }, [filteredGeoVectors, regionFilter, threats]);
+
+  const uniqueOrigins = useMemo(() => {
+    const countries = Array.from(new Set(geoVectors.map((v) => v.originCountry)));
+    return countries.slice(0, 6);
+  }, [geoVectors]);
+
   const activeVectorId =
-    geoVectors.some((v) => v.id === selectedVectorId)
+    filteredGeoVectors.some((v) => v.id === selectedVectorId)
       ? selectedVectorId
-      : geoVectors[0]?.id ?? null;
+      : filteredGeoVectors[0]?.id ?? null;
 
   const handleRunPortAudit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -164,6 +199,9 @@ export function NetworkPortsView({
               vectors={geoVectors}
               selectedVectorId={activeVectorId}
               onSelectVector={setSelectedVectorId}
+              onFilterRegion={(region) =>
+                setRegionFilter((prev) => (prev === region ? null : region))
+              }
               onSimulateCriticalVector={onSimulateCriticalVector}
               lang={lang}
               mode={mapMode === 'worldmap' ? 'worldmap' : 'globe3d'}
@@ -176,16 +214,89 @@ export function NetworkPortsView({
             className="rounded-lg border border-slate-800/90 bg-[#111827] xl:col-span-6"
           >
             <div className="border-b border-slate-800/80 px-4 py-4">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-display text-sm font-semibold text-slate-100">
                   {t.network.geoTelemetryTitle}
                 </h3>
                 <span className="font-mono text-xs tabular-nums text-slate-400">
-                  {geoVectors.length} vectors
+                  {filteredGeoVectors.length} / {geoVectors.length} vectors
                 </span>
               </div>
               <p className="mt-0.5 text-xs text-slate-400">{t.network.geoTelemetrySub}</p>
+
+              {/* Click-to-Filter Region / Hub Strip */}
+              <div className="mt-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter telemetry by region or SOC hub">
+                <span className="mr-1 inline-flex items-center gap-1 text-[11px] text-slate-500">
+                  <Filter className="h-3 w-3" />
+                  <span>{lang === 'km' ? 'តម្រង៖' : 'Filter:'}</span>
+                </span>
+                {SOC_DEFENSE_HUBS.map((hub) => {
+                  const active = regionFilter === hub.city;
+                  return (
+                    <button
+                      key={hub.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setRegionFilter(active ? null : hub.city)}
+                      className={`rounded border px-2 py-0.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                        active
+                          ? 'border-sky-400 bg-sky-500/20 text-sky-200'
+                          : 'border-slate-800 bg-[#0B1120] text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                      }`}
+                    >
+                      {hub.city}
+                    </button>
+                  );
+                })}
+                {uniqueOrigins.map((country) => {
+                  const active = regionFilter === country;
+                  return (
+                    <button
+                      key={country}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setRegionFilter(active ? null : country)}
+                      className={`rounded border px-2 py-0.5 text-[11px] transition-colors whitespace-nowrap ${
+                        active
+                          ? 'border-red-500/70 bg-red-950/40 text-red-200'
+                          : 'border-slate-800 bg-[#0B1120] text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                      }`}
+                    >
+                      {country}
+                    </button>
+                  );
+                })}
+                {regionFilter && (
+                  <button
+                    type="button"
+                    onClick={() => setRegionFilter(null)}
+                    className="ml-auto inline-flex items-center gap-1 rounded border border-slate-700 px-2 py-0.5 text-[11px] text-slate-200 hover:bg-slate-800"
+                  >
+                    <X className="h-3 w-3" />
+                    <span>{lang === 'km' ? 'សម្អាត' : 'Clear'}</span>
+                  </button>
+                )}
+              </div>
             </div>
+
+            {regionFilter && matchingThreats.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sky-800/40 bg-sky-950/20 px-4 py-2 text-xs text-sky-200">
+                <span>
+                  {matchingThreats.length} matching {matchingThreats.length === 1 ? 'incident' : 'incidents'} for{' '}
+                  <strong>{regionFilter}</strong>
+                </span>
+                {onInspectThreat && (
+                  <button
+                    type="button"
+                    onClick={() => onInspectThreat(matchingThreats[0].id)}
+                    className="inline-flex items-center gap-1 font-medium text-sky-300 hover:text-sky-200"
+                  >
+                    <span>Open {matchingThreats[0].id}</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            )}
 
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
@@ -197,7 +308,14 @@ export function NetworkPortsView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/70">
-                  {geoVectors.slice(0, 8).map((vec) => {
+                  {filteredGeoVectors.length === 0 ? (
+                    <tr>
+                      <td colSpan={3} className="px-4 py-8 text-center text-xs text-slate-400">
+                        No active vectors match <strong>{regionFilter}</strong>. Click Clear to view all traffic.
+                      </td>
+                    </tr>
+                  ) : (
+                  filteredGeoVectors.slice(0, 8).map((vec) => {
                     const selected = vec.id === activeVectorId;
                     return (
                       <tr
@@ -241,7 +359,8 @@ export function NetworkPortsView({
                         </td>
                       </tr>
                     );
-                  })}
+                  })
+                  )}
                 </tbody>
               </table>
             </div>

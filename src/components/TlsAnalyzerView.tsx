@@ -1,11 +1,18 @@
 import React, { useMemo, useState } from 'react';
 import { Check, Copy, Lock, Play, RotateCcw } from 'lucide-react';
+import type { SavedDomainScan } from '../lib/cloudSync';
+import type { LiveDomainDiagnosticResult } from '../lib/domainDiagnostics';
 import { auditTlsProfile, parseTlsConfigSnippet } from '../lib/tlsAnalyzer';
-import type { NetworkNode, TlsAuditResult } from '../lib/types';
+import type { Language, NetworkNode, TlsAuditResult } from '../lib/types';
+import { LiveDomainDiagnosticsPanel } from './LiveDomainDiagnosticsPanel';
 import { SeverityText } from './SeverityText';
 
 interface TlsAnalyzerViewProps {
   nodes: NetworkNode[];
+  lang?: Language;
+  scanHistory?: SavedDomainScan[];
+  isCloudSynced?: boolean;
+  onSaveScanResult?: (result: LiveDomainDiagnosticResult) => void;
 }
 
 const SAMPLE_NGINX_TLS = `ssl_protocols TLSv1.0 TLSv1.1 TLSv1.2;
@@ -14,7 +21,13 @@ ssl_ciphers 'ECDHE-RSA-AES128-GCM-SHA256:RC4-SHA:AES128-CBC-SHA';
 # expires_in_days: 12
 ssl_stapling off;`;
 
-export function TlsAnalyzerView({ nodes }: TlsAnalyzerViewProps) {
+export function TlsAnalyzerView({
+  nodes,
+  lang = 'en',
+  scanHistory = [],
+  isCloudSynced = false,
+  onSaveScanResult = () => {},
+}: TlsAnalyzerViewProps) {
   const tlsNodes = useMemo(() => nodes.filter((n) => n.tlsProfile), [nodes]);
   const [selectedHost, setSelectedHost] = useState(
     tlsNodes[1]?.hostname ?? tlsNodes[0]?.hostname ?? ''
@@ -61,6 +74,14 @@ export function TlsAnalyzerView({ nodes }: TlsAnalyzerViewProps) {
 
   return (
     <div className="space-y-6">
+      {/* Live Public Domain Diagnostics (Server-Side TLS, Headers & DNS) */}
+      <LiveDomainDiagnosticsPanel
+        lang={lang}
+        scanHistory={scanHistory}
+        isCloudSynced={isCloudSynced}
+        onSaveScanResult={onSaveScanResult}
+      />
+
       {/* Monitored Host TLS Summary Table */}
       <section
         aria-label="Monitored host SSL/TLS grades"

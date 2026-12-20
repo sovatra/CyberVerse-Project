@@ -42,6 +42,7 @@ interface RealisticEarth3DProps {
   calloutLatLon?: { lat: number; lon: number } | null;
   calloutAccent?: string;
   ariaLabel: string;
+  onSelectNode?: (id: string) => void;
   onWebGLUnavailable?: () => void;
 }
 
@@ -93,6 +94,7 @@ export function RealisticEarth3D({
   calloutLatLon,
   calloutAccent = '#38BDF8',
   ariaLabel,
+  onSelectNode,
   onWebGLUnavailable,
 }: RealisticEarth3DProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -107,6 +109,7 @@ export function RealisticEarth3D({
     calloutText,
     calloutLatLon,
     calloutAccent,
+    onSelectNode,
     onWebGLUnavailable,
   });
   propsRef.current = {
@@ -117,6 +120,7 @@ export function RealisticEarth3D({
     calloutText,
     calloutLatLon,
     calloutAccent,
+    onSelectNode,
     onWebGLUnavailable,
   };
 
@@ -129,6 +133,8 @@ export function RealisticEarth3D({
     targetDist: DEFAULT_CAM_DIST,
     dragging: false,
     glidingToTarget: false,
+    downX: 0,
+    downY: 0,
     lastX: 0,
     lastY: 0,
   });
@@ -463,6 +469,7 @@ export function RealisticEarth3D({
     }
 
     let activePackets: ActivePacket[] = [];
+    const pickableMarkers: THREE.Object3D[] = [];
     const disposableOverlayGeos: THREE.BufferGeometry[] = [];
     const disposableOverlayMats: THREE.Material[] = [];
 
@@ -474,6 +481,7 @@ export function RealisticEarth3D({
       for (const m of disposableOverlayMats) m.dispose();
       disposableOverlayGeos.length = 0;
       disposableOverlayMats.length = 0;
+      pickableMarkers.length = 0;
       activePackets = [];
     };
 
@@ -498,6 +506,8 @@ export function RealisticEarth3D({
         const scale = node.size ?? 1;
         head.scale.setScalar(scale);
         head.position.set(pos.x, pos.y, pos.z);
+        head.userData.nodeId = node.id;
+        pickableMarkers.push(head);
         overlayGroup.add(head);
 
         const haloMat = new THREE.MeshBasicMaterial({
@@ -512,6 +522,8 @@ export function RealisticEarth3D({
         halo.position.copy(surfNormal).multiplyScalar(EARTH_RADIUS * 1.009);
         halo.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), surfNormal);
         halo.scale.setScalar(scale);
+        halo.userData.nodeId = node.id;
+        pickableMarkers.push(halo);
         overlayGroup.add(halo);
 
         // Subtle vertical beacon pin for hubs
@@ -776,11 +788,16 @@ export function RealisticEarth3D({
     });
     ro.observe(container);
 
-    // Drag to rotate & wheel to zoom
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
+
+    // Drag to rotate, click marker to filter, wheel to zoom
     const onPointerDown = (e: PointerEvent) => {
       domCanvas.setPointerCapture(e.pointerId);
       controlRef.current.dragging = true;
       controlRef.current.glidingToTarget = false;
+      controlRef.current.downX = e.clientX;
+      controlRef.current.downY = e.clientY;
       controlRef.current.lastX = e.clientX;
       controlRef.current.lastY = e.clientY;
       wakeLoop();
@@ -803,7 +820,24 @@ export function RealisticEarth3D({
       if (domCanvas.hasPointerCapture(e.pointerId)) {
         domCanvas.releasePointerCapture(e.pointerId);
       }
+      const moved = Math.hypot(
+        e.clientX - controlRef.current.downX,
+        e.clientY - controlRef.current.downY
+      );
       controlRef.current.dragging = false;
+
+      if (moved < 5 && propsRef.current.onSelectNode && pickableMarkers.length > 0) {
+        const rect = domCanvas.getBoundingClientRect();
+        pointerNdc.x = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+        pointerNdc.y = -((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
+        raycaster.setFromCamera(pointerNdc, camera);
+        const hits = raycaster.intersectObjects(pickableMarkers, false);
+        const hitId = hits.find((h) => typeof h.object.userData?.nodeId === 'string')?.object
+          .userData?.nodeId as string | undefined;
+        if (hitId) {
+          propsRef.current.onSelectNode(hitId);
+        }
+      }
     };
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();

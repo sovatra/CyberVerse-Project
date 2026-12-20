@@ -73,79 +73,212 @@ export function OverviewView({
     <div className="space-y-8">
       {/* Executive KPI Strip */}
       <section aria-label="Security posture metrics">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <div className="rounded-lg border border-slate-800/90 bg-[#111827] p-5">
-            <p className="text-xs font-medium text-slate-400">{t.overview.postureScore}</p>
-            <div className="mt-2 flex items-baseline gap-2">
-              <span
-                className={`font-mono text-3xl font-semibold tabular-nums ${
-                  postureScore >= 80
-                    ? 'text-emerald-400'
-                    : postureScore >= 50
-                      ? 'text-amber-400'
-                      : 'text-red-400'
-                }`}
+        {(() => {
+          const gaugeRadius = 24;
+          const gaugeCircumference = 2 * Math.PI * gaugeRadius;
+          const gaugeOffset = gaugeCircumference * (1 - Math.max(0, Math.min(100, postureScore)) / 100);
+          const gaugeColor =
+            postureScore >= 80 ? '#34D399' : postureScore >= 50 ? '#FBBF24' : '#F87171';
+          const postureTopBorder =
+            postureScore >= 80
+              ? 'border-t-emerald-500/60'
+              : postureScore >= 50
+                ? 'border-t-amber-500/60'
+                : 'border-t-red-500/65';
+
+          const incidentSeries = [
+            Math.max(1, threatStats.openCount - 2),
+            Math.max(1, threatStats.openCount + 1),
+            Math.max(1, threatStats.openCount - 1),
+            Math.max(1, threatStats.openCount + 2),
+            Math.max(1, threatStats.openCount + 1),
+            threatStats.openCount,
+          ];
+          const exposureSeries = [
+            Math.max(1, exposedCriticalPorts + 1),
+            Math.max(1, exposedCriticalPorts + 2),
+            Math.max(1, exposedCriticalPorts + 1),
+            exposedCriticalPorts,
+            Math.max(1, exposedCriticalPorts + 1),
+            exposedCriticalPorts,
+          ];
+          const rulesSeries = [
+            Math.max(1, enabledRules - 1),
+            Math.max(1, enabledRules - 1),
+            enabledRules,
+            enabledRules,
+            enabledRules,
+            enabledRules,
+          ];
+
+          const renderSparkline = (values: number[], color: string) => {
+            const w = 78;
+            const h = 28;
+            const maxV = Math.max(...values, 1);
+            const minV = Math.min(...values, 0);
+            const range = Math.max(1, maxV - minV);
+            const pts = values
+              .map((v, i) => {
+                const x = (i / (values.length - 1)) * (w - 4) + 2;
+                const y = h - 4 - ((v - minV) / range) * (h - 8);
+                return `${x.toFixed(1)},${y.toFixed(1)}`;
+              })
+              .join(' ');
+            const areaPts = `2,${h - 2} ${pts} ${w - 2},${h - 2}`;
+            return (
+              <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden="true" className="shrink-0 opacity-90">
+                <polygon points={areaPts} fill={color} opacity="0.14" />
+                <polyline
+                  points={pts}
+                  fill="none"
+                  stroke={color}
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            );
+          };
+
+          return (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              {/* Posture Score with Radial SVG Gauge */}
+              <div className={`rounded-lg border border-slate-800/90 border-t-2 ${postureTopBorder} bg-[#111827] p-5`}>
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-slate-400">{t.overview.postureScore}</p>
+                    <div className="mt-2 flex items-baseline gap-1.5">
+                      <span
+                        className={`font-mono text-3xl font-semibold tabular-nums ${
+                          postureScore >= 80
+                            ? 'text-emerald-400'
+                            : postureScore >= 50
+                              ? 'text-amber-400'
+                              : 'text-red-400'
+                        }`}
+                      >
+                        {postureScore}
+                      </span>
+                      <span className="font-mono text-xs tabular-nums text-slate-500">/ 100</span>
+                    </div>
+                  </div>
+                  <svg width="60" height="60" viewBox="0 0 60 60" aria-hidden="true" className="shrink-0">
+                    <circle
+                      cx="30"
+                      cy="30"
+                      r={gaugeRadius}
+                      fill="none"
+                      stroke="#1E293B"
+                      strokeWidth="5"
+                    />
+                    <circle
+                      cx="30"
+                      cy="30"
+                      r={gaugeRadius}
+                      fill="none"
+                      stroke={gaugeColor}
+                      strokeWidth="5"
+                      strokeLinecap="round"
+                      strokeDasharray={gaugeCircumference}
+                      strokeDashoffset={gaugeOffset}
+                      transform="rotate(-90 30 30)"
+                      style={{ transition: 'stroke-dashoffset 450ms cubic-bezier(0.16, 1, 0.3, 1)' }}
+                    />
+                    <text
+                      x="30"
+                      y="34"
+                      textAnchor="middle"
+                      fill="#E2E8F0"
+                      fontSize="11"
+                      fontWeight="600"
+                      className="font-mono tabular-nums"
+                    >
+                      {postureScore}%
+                    </text>
+                  </svg>
+                </div>
+                <p className="mt-2 text-xs text-slate-400">
+                  {openVulns.length} {t.overview.openFindings} · {criticalVulns}{' '}
+                  {t.overview.criticalLabel}
+                </p>
+              </div>
+
+              {/* Active Incidents with Sparkline */}
+              <div
+                className={`rounded-lg border border-slate-800/90 border-t-2 ${
+                  threatStats.criticalOpen > 0 ? 'border-t-red-500/65' : 'border-t-sky-500/50'
+                } bg-[#111827] p-5`}
               >
-                {postureScore}
-              </span>
-              <span className="font-mono text-sm tabular-nums text-slate-500">/ 100</span>
-            </div>
-            <p className="mt-2 text-xs text-slate-400">
-              {openVulns.length} {t.overview.openFindings} · {criticalVulns}{' '}
-              {t.overview.criticalLabel}
-            </p>
-          </div>
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-medium text-slate-400">{t.overview.activeIncidents}</p>
+                    <div className="mt-2 flex items-baseline gap-2">
+                      <span className="font-mono text-3xl font-semibold tabular-nums text-slate-50">
+                        {threatStats.openCount}
+                      </span>
+                      <span className="text-xs font-medium text-red-400">
+                        {threatStats.criticalOpen} {t.overview.criticalLabel}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="mt-4">
+                    {renderSparkline(incidentSeries, threatStats.criticalOpen > 0 ? '#F87171' : '#38BDF8')}
+                  </div>
+                </div>
+                <p className="mt-2 text-xs text-slate-400">
+                  {threatStats.containedCount} {t.overview.containedLabel} ·{' '}
+                  {threatStats.resolvedCount} {t.overview.resolvedLabel}
+                </p>
+              </div>
 
-          <div className="rounded-lg border border-slate-800/90 bg-[#111827] p-5">
-            <p className="text-xs font-medium text-slate-400">{t.overview.activeIncidents}</p>
-            <div className="mt-2 flex items-baseline gap-2">
-              <span className="font-mono text-3xl font-semibold tabular-nums text-slate-50">
-                {threatStats.openCount}
-              </span>
-              <span className="text-xs font-medium text-red-400">
-                {threatStats.criticalOpen} {t.overview.criticalLabel}
-              </span>
-            </div>
-            <p className="mt-2 text-xs text-slate-400">
-              {threatStats.containedCount} {t.overview.containedLabel} ·{' '}
-              {threatStats.resolvedCount} {t.overview.resolvedLabel}
-            </p>
-          </div>
+              {/* Network & TLS Exposure with Sparkline */}
+              <div className="rounded-lg border border-slate-800/90 border-t-2 border-t-amber-500/60 bg-[#111827] p-5">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-medium text-slate-400">{t.overview.networkTlsExposure}</p>
+                    <div className="mt-2 flex items-baseline gap-2">
+                      <span className="font-mono text-3xl font-semibold tabular-nums text-slate-50">
+                        {exposedCriticalPorts}
+                      </span>
+                      <span className="text-xs text-slate-400">
+                        {exposedCriticalPorts === 1
+                          ? t.overview.highRiskPortSingular
+                          : t.overview.highRiskPortPlural}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="mt-4">{renderSparkline(exposureSeries, '#FBBF24')}</div>
+                </div>
+                <p className="mt-2 text-xs text-slate-400">
+                  {nodes.length} {t.overview.monitoredHosts} · {weakTlsCount}{' '}
+                  {t.overview.weakTlsGrades}
+                </p>
+              </div>
 
-          <div className="rounded-lg border border-slate-800/90 bg-[#111827] p-5">
-            <p className="text-xs font-medium text-slate-400">{t.overview.networkTlsExposure}</p>
-            <div className="mt-2 flex items-baseline gap-2">
-              <span className="font-mono text-3xl font-semibold tabular-nums text-slate-50">
-                {exposedCriticalPorts}
-              </span>
-              <span className="text-xs text-slate-400">
-                {exposedCriticalPorts === 1
-                  ? t.overview.highRiskPortSingular
-                  : t.overview.highRiskPortPlural}
-              </span>
+              {/* Active Alert Rules with Sparkline */}
+              <div className="rounded-lg border border-slate-800/90 border-t-2 border-t-sky-500/60 bg-[#111827] p-5">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-medium text-slate-400">{t.overview.activeAlertRules}</p>
+                    <div className="mt-2 flex items-baseline gap-2">
+                      <span className="font-mono text-3xl font-semibold tabular-nums text-slate-50">
+                        {enabledRules}
+                      </span>
+                      <span className="text-xs text-slate-400">
+                        {t.overview.ofRules} {rules.length}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="mt-4">{renderSparkline(rulesSeries, '#38BDF8')}</div>
+                </div>
+                <p className="mt-2 text-xs text-slate-400">
+                  {t.overview.realtimeCorrelation} ·{' '}
+                  {streamActive ? t.overview.streamActive : t.overview.streamPaused}
+                </p>
+              </div>
             </div>
-            <p className="mt-2 text-xs text-slate-400">
-              {nodes.length} {t.overview.monitoredHosts} · {weakTlsCount}{' '}
-              {t.overview.weakTlsGrades}
-            </p>
-          </div>
-
-          <div className="rounded-lg border border-slate-800/90 bg-[#111827] p-5">
-            <p className="text-xs font-medium text-slate-400">{t.overview.activeAlertRules}</p>
-            <div className="mt-2 flex items-baseline gap-2">
-              <span className="font-mono text-3xl font-semibold tabular-nums text-slate-50">
-                {enabledRules}
-              </span>
-              <span className="text-xs text-slate-400">
-                {t.overview.ofRules} {rules.length}
-              </span>
-            </div>
-            <p className="mt-2 text-xs text-slate-400">
-              {t.overview.realtimeCorrelation} ·{' '}
-              {streamActive ? t.overview.streamActive : t.overview.streamPaused}
-            </p>
-          </div>
-        </div>
+          );
+        })()}
       </section>
 
       {/* Real-Time Bandwidth Utilization & Interface Capacity Charts */}

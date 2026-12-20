@@ -1,0 +1,267 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Hardened Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(val) {
+      return val is timestamp && val == request.time;
+    }
+
+    function isValidBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidEmail(val) {
+      return isValidBoundedString(val, 3, 200) && val.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
+    function isValidRole(val) {
+      return val in ['Security Admin', 'SOC Analyst', 'Endpoint Engineer'];
+    }
+
+    function isValidSeverity(val) {
+      return val in ['critical', 'high', 'medium', 'low', 'info'];
+    }
+
+    function isValidRiskLevel(val) {
+      return val in ['critical', 'high', 'medium', 'low'];
+    }
+
+    function isValidIncidentStatus(val) {
+      return val in ['open', 'investigating', 'contained', 'resolved'];
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'role', 'createdAt', 'updatedAt'])
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && isValidId(data.uid)
+        && isValidBoundedString(data.displayName, 1, 100)
+        && isValidEmail(data.email)
+        && isValidRole(data.role)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAlertRule(data, userId) {
+      return data.keys().hasAll(['ownerId', 'name', 'enabled', 'minSeverity', 'category', 'keyword', 'channel', 'autoEscalate', 'triggerCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'enabled', 'minSeverity', 'category', 'keyword', 'channel', 'autoEscalate', 'triggerCount', 'createdAt', 'updatedAt'])
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && isValidBoundedString(data.name, 1, 120)
+        && data.enabled is bool
+        && isValidSeverity(data.minSeverity)
+        && data.category in ['All', 'SQL Injection', 'Port Exposure', 'TLS Policy', 'Brute Force', 'Privilege Escalation', 'Malware C2', 'Header Misconfig']
+        && isValidBoundedString(data.keyword, 0, 120)
+        && data.channel in ['Slack #soc-alerts', 'PagerDuty On-Call', 'Email Security Team', 'SIEM Webhook']
+        && data.autoEscalate is bool
+        && data.triggerCount is number && data.triggerCount >= 0 && data.triggerCount <= 1000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNote(data, userId) {
+      return data.keys().hasAll(['ownerId', 'author', 'role', 'relatedRef', 'content', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'author', 'role', 'relatedRef', 'content', 'createdAt'])
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && isValidBoundedString(data.author, 1, 100)
+        && isValidBoundedString(data.role, 1, 80)
+        && isValidBoundedString(data.relatedRef, 1, 120)
+        && isValidBoundedString(data.content, 1, 1500)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDomainScan(data, userId) {
+      return data.keys().hasAll(['ownerId', 'domain', 'tlsGrade', 'tlsScore', 'headerScore', 'protocol', 'cipher', 'issuer', 'expiresInDays', 'summary', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'domain', 'tlsGrade', 'tlsScore', 'headerScore', 'protocol', 'cipher', 'issuer', 'expiresInDays', 'summary', 'createdAt'])
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && isValidBoundedString(data.domain, 3, 253)
+        && data.tlsGrade in ['A+', 'A', 'B', 'C', 'D', 'F']
+        && data.tlsScore is number && data.tlsScore >= 0 && data.tlsScore <= 100
+        && data.headerScore is number && data.headerScore >= 0 && data.headerScore <= 100
+        && isValidBoundedString(data.protocol, 1, 40)
+        && isValidBoundedString(data.cipher, 1, 120)
+        && isValidBoundedString(data.issuer, 1, 200)
+        && data.expiresInDays is number && data.expiresInDays >= -3650 && data.expiresInDays <= 10000
+        && isValidBoundedString(data.summary, 0, 400)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidQuarantineRecord(data, userId) {
+      return data.keys().hasAll(['ownerId', 'deviceId', 'fileName', 'riskLevel', 'status', 'sha256', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'deviceId', 'fileName', 'riskLevel', 'status', 'sha256', 'updatedAt'])
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && isValidBoundedString(data.deviceId, 1, 128)
+        && isValidBoundedString(data.fileName, 1, 200)
+        && isValidRiskLevel(data.riskLevel)
+        && data.status in ['active', 'quarantined', 'deleted']
+        && isValidBoundedString(data.sha256, 0, 128)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCompletedSteps(steps) {
+      return steps is list
+        && steps.size() <= 12
+        && (steps.size() == 0 || (steps[0] is string && steps[0].size() <= 64));
+    }
+
+    function isValidIncidentState(data, userId, incidentId) {
+      return data.keys().hasAll(['ownerId', 'incidentId', 'status', 'assignee', 'completedSteps', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'incidentId', 'status', 'assignee', 'completedSteps', 'updatedAt'])
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && data.incidentId == incidentId
+        && isValidId(data.incidentId)
+        && isValidIncidentStatus(data.status)
+        && isValidBoundedString(data.assignee, 1, 100)
+        && isValidCompletedSteps(data.completedSteps)
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules (PII strictly isolated to owner) ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && isValidTimestamp(incoming().createdAt)
+        && isValidTimestamp(incoming().updatedAt);
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && isValidTimestamp(incoming().updatedAt)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'role', 'updatedAt']);
+      allow delete: if isVerifiedOwner(userId) && isValidId(userId);
+
+      // Subcollection: Custom Alert Rules
+      match /alertRules/{ruleId} {
+        allow get: if isValidId(userId) && isValidId(ruleId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId) && isValidId(ruleId)
+          && isValidAlertRule(incoming(), userId)
+          && isValidTimestamp(incoming().createdAt)
+          && isValidTimestamp(incoming().updatedAt);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId) && isValidId(ruleId)
+          && isValidAlertRule(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && isValidTimestamp(incoming().updatedAt)
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['enabled', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['triggerCount', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'enabled', 'minSeverity', 'category', 'keyword', 'channel', 'autoEscalate', 'updatedAt'])
+          );
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(ruleId);
+      }
+
+      // Subcollection: Analyst Investigation Notes
+      match /notes/{noteId} {
+        allow get: if isValidId(userId) && isValidId(noteId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId) && isValidId(noteId)
+          && isValidNote(incoming(), userId)
+          && isValidTimestamp(incoming().createdAt);
+        allow update: if false;
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(noteId);
+      }
+
+      // Subcollection: Live Domain Diagnostic Scan History
+      match /scanHistory/{scanId} {
+        allow get: if isValidId(userId) && isValidId(scanId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId) && isValidId(scanId)
+          && isValidDomainScan(incoming(), userId)
+          && isValidTimestamp(incoming().createdAt);
+        allow update: if false;
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(scanId);
+      }
+
+      // Subcollection: Endpoint Quarantine & Removal Audit Log
+      match /quarantine/{itemId} {
+        allow get: if isValidId(userId) && isValidId(itemId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId) && isValidId(itemId)
+          && isValidQuarantineRecord(incoming(), userId)
+          && isValidTimestamp(incoming().updatedAt);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId) && isValidId(itemId)
+          && isValidQuarantineRecord(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().deviceId == existing().deviceId
+          && incoming().fileName == existing().fileName
+          && isValidTimestamp(incoming().updatedAt)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(itemId);
+      }
+
+      // Subcollection: Incident Response Checklist & Triage State
+      match /incidentStates/{incidentId} {
+        allow get: if isValidId(userId) && isValidId(incidentId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId) && isValidId(incidentId)
+          && isValidIncidentState(incoming(), userId, incidentId)
+          && isValidTimestamp(incoming().updatedAt);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId) && isValidId(incidentId)
+          && isValidIncidentState(incoming(), userId, incidentId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().incidentId == existing().incidentId
+          && isValidTimestamp(incoming().updatedAt)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'assignee', 'completedSteps', 'updatedAt']);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(incidentId);
+      }
+    }
+  }
+}

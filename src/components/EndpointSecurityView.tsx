@@ -2,13 +2,17 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Archive,
+  Check,
   CheckCircle2,
+  Clipboard,
   Cpu,
+  Download,
   FileSearch,
   HardDrive,
   Laptop,
   Lock,
   Monitor,
+  Network,
   ScanSearch,
   Server,
   Shield,
@@ -17,13 +21,22 @@ import {
   Terminal,
   Trash2,
   Upload,
+  Usb,
 } from 'lucide-react';
 import { getCyberVerseCopy } from '../lib/cyberverseCopy';
+import {
+  INITIAL_HARDWARE_DRIVERS,
+  INITIAL_ENDPOINT_SOCKETS,
+  OS_FORENSIC_COMMANDS,
+  type EndpointHardwareDriverItem,
+  type EndpointSocketItem,
+} from '../lib/deepSecurityData';
 import {
   evaluateLocalFileSignals,
   summarizeEndpointFindings,
   type LocalFileAnalysis,
 } from '../lib/endpointEngine';
+import { downloadTextFile, escapeCsvCell } from '../lib/incidentResponse';
 import type {
   EndpointDevice,
   EndpointFileFinding,
@@ -92,9 +105,9 @@ export function EndpointSecurityView({
   const authCopy = fullCopy.auth;
 
   const [selectedDeviceId, setSelectedDeviceId] = useState(devices[0]?.id ?? '');
-  const [activeTab, setActiveTab] = useState<'scanner' | 'localfile' | 'hardening' | 'vault'>(
-    'scanner'
-  );
+  const [activeTab, setActiveTab] = useState<
+    'scanner' | 'localfile' | 'hardening' | 'sockets' | 'hardware' | 'commands' | 'vault'
+  >('scanner');
   const [riskFilter, setRiskFilter] = useState<'all' | EndpointRiskLevel>('all');
   const [declinedDeviceIds, setDeclinedDeviceIds] = useState<string[]>([]);
   const [scanningDepth, setScanningDepth] = useState<ScanDepth | null>(null);
@@ -103,6 +116,25 @@ export function EndpointSecurityView({
   const [localAnalysis, setLocalAnalysis] = useState<LocalFileAnalysis | null>(null);
   const [localFileBusy, setLocalFileBusy] = useState(false);
   const [localFileError, setLocalFileError] = useState('');
+  const [copiedCmdId, setCopiedCmdId] = useState<string | null>(null);
+  const [socketStateMap, setSocketStateMap] = useState<Record<string, boolean>>(() => {
+    try {
+      const raw = window.localStorage.getItem('cyberverse_endpoint_sockets_v1');
+      return raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [hardwareStatusMap, setHardwareStatusMap] = useState<
+    Record<string, EndpointHardwareDriverItem['status']>
+  >(() => {
+    try {
+      const raw = window.localStorage.getItem('cyberverse_endpoint_hardware_v1');
+      return raw ? (JSON.parse(raw) as Record<string, EndpointHardwareDriverItem['status']>) : {};
+    } catch {
+      return {};
+    }
+  });
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const device = devices.find((d) => d.id === selectedDeviceId) ?? devices[0];
@@ -130,6 +162,121 @@ export function EndpointSecurityView({
     () => processes.filter((p) => p.deviceId === device.id),
     [processes, device.id]
   );
+  const deviceSockets = useMemo<EndpointSocketItem[]>(
+    () =>
+      INITIAL_ENDPOINT_SOCKETS.filter((s) => s.deviceId === device.id).map((s) => ({
+        ...s,
+        blocked: socketStateMap[s.id] ?? s.blocked,
+      })),
+    [device.id, socketStateMap]
+  );
+  const deviceHardware = useMemo<EndpointHardwareDriverItem[]>(
+    () =>
+      INITIAL_HARDWARE_DRIVERS.filter((h) => h.deviceId === device.id).map((h) => ({
+        ...h,
+        status: hardwareStatusMap[h.id] ?? h.status,
+      })),
+    [device.id, hardwareStatusMap]
+  );
+  const deviceCommands = useMemo(
+    () => OS_FORENSIC_COMMANDS.filter((c) => c.osFamily === device.osFamily),
+    [device.osFamily]
+  );
+
+  const handleToggleSocketBlock = (sockId: string, currentlyBlocked: boolean) => {
+    setSocketStateMap((prev) => {
+      const next = { ...prev, [sockId]: !currentlyBlocked };
+      try {
+        window.localStorage.setItem('cyberverse_endpoint_sockets_v1', JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const handleSetHardwareStatus = (
+    hwId: string,
+    status: EndpointHardwareDriverItem['status']
+  ) => {
+    setHardwareStatusMap((prev) => {
+      const next = { ...prev, [hwId]: status };
+      try {
+        window.localStorage.setItem('cyberverse_endpoint_hardware_v1', JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const handleCopyCommand = async (id: string, command: string) => {
+    try {
+      await navigator.clipboard.writeText(command);
+      setCopiedCmdId(id);
+      window.setTimeout(() => setCopiedCmdId(null), 1600);
+    } catch {
+      setCopiedCmdId(null);
+    }
+  };
+
+  const handleExportEndpointCsv = () => {
+    const header = [
+      'Device',
+      'OS',
+      'Type',
+      'Risk',
+      'Name',
+      'Detail',
+      'Status',
+    ].join(',');
+    const rows: string[] = [];
+    for (const f of deviceFindings) {
+      rows.push(
+        [
+          escapeCsvCell(device.name),
+          escapeCsvCell(device.osVersion),
+          escapeCsvCell('File Finding'),
+          escapeCsvCell(f.riskLevel),
+          escapeCsvCell(f.fileName),
+          escapeCsvCell(`${f.filePath} (${f.threatType})`),
+          escapeCsvCell(f.status),
+        ].join(',')
+      );
+    }
+    for (const s of deviceSockets) {
+      rows.push(
+        [
+          escapeCsvCell(device.name),
+          escapeCsvCell(device.osVersion),
+          escapeCsvCell(`Socket ${s.protocol}`),
+          escapeCsvCell(s.risk),
+          escapeCsvCell(s.process),
+          escapeCsvCell(`${s.localAddr} -> ${s.remoteAddr} (${s.state})`),
+          escapeCsvCell(s.blocked ? 'blocked' : 'allowed'),
+        ].join(',')
+      );
+    }
+    for (const h of deviceHardware) {
+      rows.push(
+        [
+          escapeCsvCell(device.name),
+          escapeCsvCell(device.osVersion),
+          escapeCsvCell(h.kind),
+          escapeCsvCell(h.risk),
+          escapeCsvCell(h.name),
+          escapeCsvCell(`${h.vendor} | Signed: ${h.signed ? 'Yes' : 'No'}`),
+          escapeCsvCell(h.status),
+        ].join(',')
+      );
+    }
+    const csv = [header, ...rows].join('\n');
+    downloadTextFile(
+      `CyberVerse-Endpoint-${device.id}-${new Date().toISOString().slice(0, 10)}.csv`,
+      csv,
+      'text/csv;charset=utf-8'
+    );
+  };
 
   const pendingDeleteItems = useMemo(
     () => (pendingDeleteIds ? findings.filter((f) => pendingDeleteIds.includes(f.id)) : []),
@@ -205,16 +352,26 @@ export function EndpointSecurityView({
         aria-label={copy.deviceSelectorTitle}
         className="rounded-lg border border-slate-800/90 bg-[#111827] p-5"
       >
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="font-display text-base font-semibold text-slate-100">
               {copy.deviceSelectorTitle}
             </h2>
             <p className="mt-0.5 text-xs text-slate-400">{copy.deviceSelectorSub}</p>
           </div>
-          <span className="font-mono text-xs tabular-nums text-slate-400">
-            {devices.length} systems
-          </span>
+          <div className="flex items-center gap-3">
+            <span className="font-mono text-xs tabular-nums text-slate-400">
+              {devices.length} systems
+            </span>
+            <button
+              type="button"
+              onClick={handleExportEndpointCsv}
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#0B1120] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800 whitespace-nowrap"
+            >
+              <Download className="h-3.5 w-3.5 text-sky-400" />
+              <span>Export CSV</span>
+            </button>
+          </div>
         </div>
 
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -383,6 +540,21 @@ export function EndpointSecurityView({
               { id: 'scanner' as const, label: copy.tabScanner, icon: ScanSearch },
               { id: 'localfile' as const, label: copy.tabLocalFile, icon: FileSearch },
               { id: 'hardening' as const, label: copy.tabHardening, icon: HardDrive },
+              {
+                id: 'sockets' as const,
+                label: lang === 'km' ? 'Sockets & Firewall' : 'Sockets & Firewall',
+                icon: Network,
+              },
+              {
+                id: 'hardware' as const,
+                label: lang === 'km' ? 'USB, Drivers & Boot' : 'USB, Drivers & Boot',
+                icon: Usb,
+              },
+              {
+                id: 'commands' as const,
+                label: lang === 'km' ? 'ពាក្យបញ្ជា Forensic' : 'Forensic Commands',
+                icon: Terminal,
+              },
               { id: 'vault' as const, label: copy.tabVault, icon: Archive },
             ].map((tab) => {
               const Icon = tab.icon;
@@ -881,6 +1053,247 @@ export function EndpointSecurityView({
                 )}
               </section>
             </div>
+          )}
+
+          {/* Tab: Network Sockets & Firewall Rules */}
+          {activeTab === 'sockets' && (
+            <section className="rounded-lg border border-slate-800/90 bg-[#111827] p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-4">
+                <div>
+                  <h3 className="font-display text-base font-semibold text-slate-100">
+                    {lang === 'km'
+                      ? `ការតភ្ជាប់ TCP/UDP & ច្បាប់ Firewall — ${device.name}`
+                      : `Active Network Sockets & Firewall Rules — ${device.name}`}
+                  </h3>
+                  <p className="mt-0.5 text-xs text-slate-400">
+                    {lang === 'km'
+                      ? 'ស្វែងរក Reverse Shell, Mining Port (3333/4444) និងបិទការតភ្ជាប់មិនប្រក្រតី។'
+                      : 'Inspect outbound C2, cryptomining stratum ports, and exposed local listeners. Block risky connections with one click.'}
+                  </p>
+                </div>
+                <span className="font-mono text-xs tabular-nums text-slate-400">
+                  {deviceSockets.length} sockets ·{' '}
+                  {deviceSockets.filter((s) => s.blocked).length} blocked
+                </span>
+              </div>
+
+              <div className="mt-4 overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-800 text-slate-400">
+                      <th className="px-3 py-2.5">Risk</th>
+                      <th className="px-3 py-2.5">Process</th>
+                      <th className="px-3 py-2.5">Local → Remote</th>
+                      <th className="px-3 py-2.5">State</th>
+                      <th className="px-3 py-2.5 text-right">Firewall Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/70">
+                    {deviceSockets.map((sock) => (
+                      <tr key={sock.id} className="hover:bg-slate-800/30">
+                        <td className="px-3 py-3 align-top whitespace-nowrap">
+                          <span className={`font-semibold uppercase ${riskColorClass(sock.risk)}`}>
+                            {sock.risk}
+                          </span>
+                        </td>
+                        <td className="px-3 py-3 align-top">
+                          <p className="font-mono font-semibold text-slate-100">{sock.process}</p>
+                          <p className="mt-0.5 text-[11px] text-slate-400">{sock.note}</p>
+                        </td>
+                        <td className="px-3 py-3 align-top font-mono text-[11px] text-slate-300">
+                          <div>{sock.protocol} · {sock.localAddr}</div>
+                          <div className="text-slate-500">→ {sock.remoteAddr}</div>
+                        </td>
+                        <td className="px-3 py-3 align-top whitespace-nowrap">
+                          <span
+                            className={`font-mono text-[11px] font-medium ${
+                              sock.blocked ? 'text-emerald-400' : 'text-slate-300'
+                            }`}
+                          >
+                            {sock.blocked ? 'BLOCKED' : sock.state}
+                          </span>
+                        </td>
+                        <td className="px-3 py-3 align-top text-right">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              requestProtectedAction(authCopy.modalGuestDesc, () =>
+                                handleToggleSocketBlock(sock.id, sock.blocked)
+                              )
+                            }
+                            className={`inline-flex items-center gap-1 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                              sock.blocked
+                                ? 'border-slate-700 bg-[#0B1120] text-slate-200 hover:bg-slate-800'
+                                : 'border-red-800/80 bg-red-950/35 text-red-200 hover:bg-red-950/65'
+                            }`}
+                          >
+                            {isGuest && <Lock className="h-3 w-3" />}
+                            <span>{sock.blocked ? 'Allow Rule' : 'Block Socket'}</span>
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+
+          {/* Tab: USB, Unsigned Drivers & Boot Integrity */}
+          {activeTab === 'hardware' && (
+            <section className="rounded-lg border border-slate-800/90 bg-[#111827] p-5">
+              <div className="border-b border-slate-800/80 pb-4">
+                <h3 className="font-display text-base font-semibold text-slate-100">
+                  {lang === 'km'
+                    ? `ត្រួតពិនិត្យ USB, Kernel Driver & Firmware — ${device.name}`
+                    : `USB BadUSB, Driver Signatures & Firmware Integrity — ${device.name}`}
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  {lang === 'km'
+                    ? 'រកមើលឧបករណ៍ HID ក្លែងក្លាយ Driver គ្មានហត្ថលេខា (BYOVD) និងផ្ទៀងផ្ទាត់ Secure Boot / TPM / SIP។'
+                    : 'Flag unverified USB HID devices, unsigned kernel drivers (BYOVD risk), and verify UEFI Secure Boot / TPM 2.0 / SIP status.'}
+                </p>
+              </div>
+
+              <div className="mt-4 divide-y divide-slate-800/70 rounded-lg border border-slate-800 bg-[#0B1120]">
+                {deviceHardware.map((hw) => (
+                  <div
+                    key={hw.id}
+                    className="flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between"
+                  >
+                    <div className="min-w-0 max-w-3xl">
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <span className={`font-semibold uppercase ${riskColorClass(hw.risk)}`}>
+                          {hw.risk}
+                        </span>
+                        <span aria-hidden="true" className="text-slate-600">·</span>
+                        <span className="font-mono text-sky-400">{hw.kind}</span>
+                        <span aria-hidden="true" className="text-slate-600">·</span>
+                        <span className={hw.signed ? 'text-emerald-400' : 'text-amber-400'}>
+                          {hw.signed ? 'Signed / Attested' : 'Unsigned / Unverified'}
+                        </span>
+                        <span aria-hidden="true" className="text-slate-600">·</span>
+                        <span className="capitalize text-slate-400">{hw.status}</span>
+                      </div>
+                      <p className="mt-1 font-mono text-sm font-semibold text-slate-100">
+                        {hw.name}
+                      </p>
+                      <p className="mt-0.5 text-xs text-slate-400">
+                        Vendor: {hw.vendor} — {hw.detail}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      {hw.status === 'blocked' ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            requestProtectedAction(authCopy.modalGuestDesc, () =>
+                              handleSetHardwareStatus(hw.id, 'trusted')
+                            )
+                          }
+                          className="rounded-md border border-slate-700 bg-[#111827] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 whitespace-nowrap"
+                        >
+                          Mark Trusted
+                        </button>
+                      ) : (
+                        <>
+                          {hw.status !== 'trusted' && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                requestProtectedAction(authCopy.modalGuestDesc, () =>
+                                  handleSetHardwareStatus(hw.id, 'trusted')
+                                )
+                              }
+                              className="rounded-md border border-slate-700 bg-[#111827] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 whitespace-nowrap"
+                            >
+                              Trust
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              requestProtectedAction(authCopy.modalGuestDesc, () =>
+                                handleSetHardwareStatus(hw.id, 'blocked')
+                              )
+                            }
+                            className="inline-flex items-center gap-1 rounded-md border border-red-800/80 bg-red-950/35 px-3 py-1.5 text-xs font-medium text-red-200 hover:bg-red-950/65 whitespace-nowrap"
+                          >
+                            {isGuest && <Lock className="h-3 w-3" />}
+                            <span>Block Device</span>
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* Tab: Copy-Ready OS Forensic Commands */}
+          {activeTab === 'commands' && (
+            <section className="rounded-lg border border-slate-800/90 bg-[#111827] p-5">
+              <div className="border-b border-slate-800/80 pb-4">
+                <h3 className="font-display text-base font-semibold text-slate-100">
+                  {lang === 'km'
+                    ? `ពាក្យបញ្ជា Forensic & ជួសជុល — ${copy.osNames[device.osFamily]}`
+                    : `OS Forensic & Safe Remediation Commands — ${copy.osNames[device.osFamily]}`}
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  {lang === 'km'
+                    ? 'Copy ទៅដំណើរការផ្ទាល់លើ Terminal / PowerShell ដែលមានការអនុញ្ញាត។'
+                    : 'Run directly in an authorized local terminal or PowerShell session. Read-only checks do not modify system files.'}
+                </p>
+              </div>
+
+              <div className="mt-4 divide-y divide-slate-800/70 rounded-lg border border-slate-800 bg-[#0B1120]">
+                {deviceCommands.map((cmd) => (
+                  <div
+                    key={cmd.id}
+                    className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <span className="font-medium text-slate-100">
+                          {lang === 'km' ? cmd.titleKm : cmd.titleEn}
+                        </span>
+                        <span
+                          className={`font-mono text-[10px] uppercase ${
+                            cmd.risk === 'read-only' ? 'text-emerald-400' : 'text-sky-400'
+                          }`}
+                        >
+                          {cmd.risk}
+                        </span>
+                      </div>
+                      <code className="mt-1.5 block overflow-x-auto rounded border border-slate-800 bg-[#111827] px-3 py-2 font-mono text-xs text-sky-300">
+                        {cmd.command}
+                      </code>
+                      <p className="mt-1 text-[11px] text-slate-400">
+                        {lang === 'km' ? cmd.noteKm : cmd.noteEn}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyCommand(cmd.id, cmd.command)}
+                      className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md border border-slate-700 bg-[#111827] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 whitespace-nowrap"
+                    >
+                      {copiedCmdId === cmd.id ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-emerald-400" />
+                          <span>Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Clipboard className="h-3.5 w-3.5" />
+                          <span>Copy</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </section>
           )}
         </>
       )}

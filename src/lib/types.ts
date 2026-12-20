@@ -4,12 +4,14 @@ export type IncidentStatus = 'open' | 'investigating' | 'contained' | 'resolved'
 
 export type NavSection =
   | 'endpoint'
+  | 'mobile'
   | 'overview'
   | 'threats'
   | 'vulnerabilities'
   | 'network'
   | 'tls'
   | 'sqli'
+  | 'toolkit'
   | 'alerts'
   | 'reports';
 
@@ -242,6 +244,7 @@ export interface UserSession {
   email: string;
   role: string;
   signedInAt: string;
+  authProvider?: 'firebase-google' | 'local';
 }
 
 export type OsFamily = 'windows' | 'macos' | 'linux' | 'other';

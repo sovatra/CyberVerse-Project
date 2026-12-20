@@ -1,6 +1,14 @@
 import React, { useMemo, useState } from 'react';
-import { Pause, Play, Plus, Search, Send } from 'lucide-react';
+import { Download, FileDown, Pause, Play, Plus, Search, Send } from 'lucide-react';
 import { getTranslations } from '../lib/i18n';
+import {
+  buildIncidentCsv,
+  buildIncidentTimeline,
+  downloadTextFile,
+  getChecklistForIncident,
+  getChecklistLabel,
+} from '../lib/incidentResponse';
+import { generateSingleIncidentPdf } from '../lib/pdfExporter';
 import { TEAM_ANALYSTS } from '../lib/seedData';
 import type {
   CollaborationNote,
@@ -17,6 +25,8 @@ interface ThreatFeedViewProps {
   onSelectThreat: (id: string) => void;
   onUpdateThreatStatus: (id: string, status: IncidentStatus) => void;
   onUpdateThreatAssignee: (id: string, assignee: string) => void;
+  completedStepsByIncident?: Record<string, string[]>;
+  onToggleChecklistStep?: (incidentId: string, stepId: string) => void;
   streamActive: boolean;
   onToggleStream: () => void;
   onSimulateEvent: () => void;
@@ -31,6 +41,8 @@ export function ThreatFeedView({
   onSelectThreat,
   onUpdateThreatStatus,
   onUpdateThreatAssignee,
+  completedStepsByIncident = {},
+  onToggleChecklistStep,
   streamActive,
   onToggleStream,
   onSimulateEvent,
@@ -315,7 +327,98 @@ export function ThreatFeedView({
                     {activeThreat.recommendedAction}
                   </p>
                 </div>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const doneIds = completedStepsByIncident[activeThreat.id] ?? [];
+                      const csv = buildIncidentCsv(activeThreat, doneIds, lang);
+                      downloadTextFile(
+                        `CyberVerse-${activeThreat.id}.csv`,
+                        csv,
+                        'text/csv;charset=utf-8'
+                      );
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#0B1120] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
+                  >
+                    <Download className="h-3.5 w-3.5 text-sky-400" />
+                    <span>Export CSV</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const checklist = getChecklistForIncident(activeThreat);
+                      const doneIds = completedStepsByIncident[activeThreat.id] ?? [];
+                      generateSingleIncidentPdf(activeThreat, checklist, doneIds, notes);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#0B1120] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
+                  >
+                    <FileDown className="h-3.5 w-3.5 text-sky-400" />
+                    <span>Export PDF</span>
+                  </button>
+                </div>
               </div>
+
+              {/* Response Checklist & Timeline */}
+              {(() => {
+                const checklist = getChecklistForIncident(activeThreat);
+                const doneIds = completedStepsByIncident[activeThreat.id] ?? [];
+                const doneCount = checklist.filter((c) => doneIds.includes(c.id)).length;
+                const timeline = buildIncidentTimeline(activeThreat, notes, doneIds, lang);
+                return (
+                  <div className="space-y-4 rounded-md border border-slate-800 bg-[#0B1120] p-3.5">
+                    <div>
+                      <div className="flex items-center justify-between text-xs">
+                        <h3 className="font-semibold text-slate-200">
+                          {lang === 'km' ? 'បញ្ជីឆ្លើយតបឧប្បត្តិហេតុ' : 'Response Checklist'}
+                        </h3>
+                        <span className="font-mono text-[11px] tabular-nums text-sky-400">
+                          {doneCount}/{checklist.length}
+                        </span>
+                      </div>
+                      <ul className="mt-2 space-y-2">
+                        {checklist.map((item) => {
+                          const checked = doneIds.includes(item.id);
+                          return (
+                            <li key={item.id}>
+                              <label className="flex cursor-pointer items-start gap-2 text-xs text-slate-300">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() =>
+                                    onToggleChecklistStep?.(activeThreat.id, item.id)
+                                  }
+                                  className="mt-0.5 h-3.5 w-3.5 rounded border-slate-600 bg-[#111827] accent-sky-500"
+                                />
+                                <span className={checked ? 'line-through text-slate-500' : ''}>
+                                  <span className="mr-1 font-mono text-[10px] text-sky-400">
+                                    [{item.phase}]
+                                  </span>
+                                  {getChecklistLabel(item, lang)}
+                                </span>
+                              </label>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+
+                    <div className="border-t border-slate-800/80 pt-3">
+                      <h3 className="text-xs font-semibold text-slate-200">
+                        {lang === 'km' ? 'លំដាប់ពេលវេលា' : 'Incident Timeline'}
+                      </h3>
+                      <ol className="mt-2 space-y-1.5 border-l border-slate-700 pl-3 text-[11px]">
+                        {timeline.map((step) => (
+                          <li key={step.id}>
+                            <p className="font-medium text-slate-200">{step.title}</p>
+                            <p className="text-slate-400">{step.detail}</p>
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Triage Status & Assignee Controls */}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

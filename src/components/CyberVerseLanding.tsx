@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { ArrowRight, Globe, Laptop, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Cpu, Globe, Laptop, Monitor, ShieldCheck, Terminal } from 'lucide-react';
 import { getCyberVerseCopy } from '../lib/cyberverseCopy';
 import type { Language } from '../lib/types';
 import { CyberVerseHeroGlobe } from './CyberVerseHeroGlobe';
+import { CyberVerseLogo } from './CyberVerseLogo';
 
 interface CyberVerseLandingProps {
   lang: Language;
@@ -27,9 +28,9 @@ export function CyberVerseLanding({
         <div className="mx-auto flex h-16 max-w-[1400px] items-center justify-between gap-8 px-4 sm:px-6 lg:px-10">
           <a
             href="#top"
-            className="font-display text-xl font-bold tracking-tight text-slate-50 whitespace-nowrap shrink-0"
+            className="whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400"
           >
-            CyberVerse
+            <CyberVerseLogo size={26} showWordmark />
           </a>
 
           <nav
@@ -97,15 +98,15 @@ export function CyberVerseLanding({
               </div>
             </div>
 
-            <h1 className="mt-4 font-display text-[clamp(2rem,3.6vw,3.25rem)] font-bold leading-[1.14] tracking-tight text-slate-50">
+            <h1 className="cv-fade-up mt-4 font-display text-[clamp(2rem,3.6vw,3.25rem)] font-bold leading-[1.14] tracking-tight text-slate-50">
               {copy.headline}
             </h1>
 
-            <p className="mt-4 max-w-xl text-base leading-relaxed text-slate-400">
+            <p className="cv-fade-up cv-delay-1 mt-4 max-w-xl text-base leading-relaxed text-slate-400">
               {copy.subhead}
             </p>
 
-            <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center">
+            <div className="cv-fade-up cv-delay-2 mt-7 flex flex-col gap-3 sm:flex-row sm:items-center">
               <button
                 type="button"
                 onClick={onOpenLogin}
@@ -124,12 +125,37 @@ export function CyberVerseLanding({
               </button>
             </div>
 
-            <p className="mt-4 max-w-xl text-xs leading-relaxed text-slate-500">
+            <div
+              aria-label={lang === 'km' ? 'ប្រព័ន្ធប្រតិបត្តិការដែលគាំទ្រ' : 'Supported operating systems'}
+              className="cv-fade-up cv-delay-3 mt-5 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-slate-800/70 pt-4 text-xs text-slate-400"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <Monitor className="h-3.5 w-3.5 text-sky-400/90" aria-hidden="true" />
+                <span>Windows</span>
+              </span>
+              <span aria-hidden="true" className="text-slate-700">·</span>
+              <span className="inline-flex items-center gap-1.5">
+                <Laptop className="h-3.5 w-3.5 text-sky-400/90" aria-hidden="true" />
+                <span>macOS</span>
+              </span>
+              <span aria-hidden="true" className="text-slate-700">·</span>
+              <span className="inline-flex items-center gap-1.5">
+                <Terminal className="h-3.5 w-3.5 text-sky-400/90" aria-hidden="true" />
+                <span>Linux</span>
+              </span>
+              <span aria-hidden="true" className="text-slate-700">·</span>
+              <span className="inline-flex items-center gap-1.5">
+                <Cpu className="h-3.5 w-3.5 text-sky-400/90" aria-hidden="true" />
+                <span>{lang === 'km' ? 'ឧបករណ៍បណ្តាញ' : 'Appliances'}</span>
+              </span>
+            </div>
+
+            <p className="cv-fade-up cv-delay-3 mt-3 max-w-xl text-xs leading-relaxed text-slate-500">
               {copy.guestNote}
             </p>
           </div>
 
-          <div className="lg:col-span-7">
+          <div className="cv-fade-up cv-delay-2 lg:col-span-7">
             <CyberVerseHeroGlobe
               selectedHubId={selectedHubId}
               onSelectHub={setSelectedHubId}
