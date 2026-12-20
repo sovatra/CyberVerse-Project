@@ -1,0 +1,430 @@
+import React, { useMemo, useState } from 'react';
+import { Pause, Play, Plus, Search, Send } from 'lucide-react';
+import { getTranslations } from '../lib/i18n';
+import { TEAM_ANALYSTS } from '../lib/seedData';
+import type {
+  CollaborationNote,
+  IncidentStatus,
+  Language,
+  Severity,
+  ThreatEvent,
+} from '../lib/types';
+import { formatShortDateTime, formatUtcTime, SeverityText, StatusText } from './SeverityText';
+
+interface ThreatFeedViewProps {
+  threats: ThreatEvent[];
+  selectedThreatId: string | null;
+  onSelectThreat: (id: string) => void;
+  onUpdateThreatStatus: (id: string, status: IncidentStatus) => void;
+  onUpdateThreatAssignee: (id: string, assignee: string) => void;
+  streamActive: boolean;
+  onToggleStream: () => void;
+  onSimulateEvent: () => void;
+  notes: CollaborationNote[];
+  onAddNote: (relatedRef: string, content: string, author: string) => void;
+  lang?: Language;
+}
+
+export function ThreatFeedView({
+  threats,
+  selectedThreatId,
+  onSelectThreat,
+  onUpdateThreatStatus,
+  onUpdateThreatAssignee,
+  streamActive,
+  onToggleStream,
+  onSimulateEvent,
+  notes,
+  onAddNote,
+  lang = 'en',
+}: ThreatFeedViewProps) {
+  const t = getTranslations(lang);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [severityFilter, setSeverityFilter] = useState<Severity | 'all'>('all');
+  const [statusFilter, setStatusFilter] = useState<IncidentStatus | 'all'>('all');
+  const [noteInput, setNoteInput] = useState('');
+  const [noteError, setNoteError] = useState('');
+
+  const filteredThreats = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return threats.filter((t) => {
+      if (severityFilter !== 'all' && t.severity !== severityFilter) return false;
+      if (statusFilter !== 'all' && t.status !== statusFilter) return false;
+      if (!q) return true;
+      return (
+        t.id.toLowerCase().includes(q) ||
+        t.title.toLowerCase().includes(q) ||
+        t.targetAsset.toLowerCase().includes(q) ||
+        t.sourceIp.toLowerCase().includes(q) ||
+        t.category.toLowerCase().includes(q)
+      );
+    });
+  }, [threats, searchQuery, severityFilter, statusFilter]);
+
+  const activeThreat =
+    threats.find((t) => t.id === selectedThreatId) ?? filteredThreats[0] ?? null;
+
+  const relatedNotes = useMemo(() => {
+    if (!activeThreat) return [];
+    return notes.filter(
+      (n) => n.relatedRef === activeThreat.id || n.relatedRef === activeThreat.targetAsset
+    );
+  }, [notes, activeThreat]);
+
+  const handleNoteSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeThreat) return;
+    if (!noteInput.trim()) {
+      setNoteError('Enter a triage note before posting.');
+      return;
+    }
+    setNoteError('');
+    onAddNote(activeThreat.id, noteInput.trim(), 'Elena Vance');
+    setNoteInput('');
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Controls & Filtering Bar */}
+      <div className="flex flex-col gap-4 rounded-lg border border-slate-800/90 bg-[#111827] p-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="relative flex-1 sm:max-w-xs">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+            <label htmlFor="threat-search" className="sr-only">
+              Search threat incidents
+            </label>
+            <input
+              id="threat-search"
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Filter by ID, asset, IP, or category..."
+              className="w-full rounded-md border border-slate-700/90 bg-[#0B1120] py-2 pl-9 pr-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <label htmlFor="severity-filter" className="sr-only">
+              Filter by severity
+            </label>
+            <select
+              id="severity-filter"
+              value={severityFilter}
+              onChange={(e) => setSeverityFilter(e.target.value as Severity | 'all')}
+              className="rounded-md border border-slate-700/90 bg-[#0B1120] px-3 py-2 text-xs font-medium text-slate-200 focus:border-sky-400 focus:outline-none"
+            >
+              <option value="all">All Severities</option>
+              <option value="critical">Critical</option>
+              <option value="high">High</option>
+              <option value="medium">Medium</option>
+              <option value="low">Low</option>
+            </select>
+
+            <label htmlFor="status-filter" className="sr-only">
+              Filter by status
+            </label>
+            <select
+              id="status-filter"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as IncidentStatus | 'all')}
+              className="rounded-md border border-slate-700/90 bg-[#0B1120] px-3 py-2 text-xs font-medium text-slate-200 focus:border-sky-400 focus:outline-none"
+            >
+              <option value="all">All Statuses</option>
+              <option value="open">Open</option>
+              <option value="investigating">Investigating</option>
+              <option value="contained">Contained</option>
+              <option value="resolved">Resolved</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={onToggleStream}
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800/80 px-3 py-2 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800 whitespace-nowrap shrink-0"
+          >
+            {streamActive ? (
+              <>
+                <Pause className="h-3.5 w-3.5 text-amber-400" />
+                <span>{t.overview.pauseStream}</span>
+              </>
+            ) : (
+              <>
+                <Play className="h-3.5 w-3.5 text-emerald-400" />
+                <span>{t.overview.resumeStream}</span>
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onSimulateEvent}
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#0B1120] px-3 py-2 text-xs font-medium text-slate-200 transition-colors hover:border-sky-500/60 hover:text-sky-300 whitespace-nowrap shrink-0"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>Ingest Telemetry Event</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Split Triage Table + Inspector Panel */}
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+        <section
+          aria-label="Threat event queue"
+          className="rounded-lg border border-slate-800/90 bg-[#111827] xl:col-span-7"
+        >
+          <div className="flex items-center justify-between border-b border-slate-800/80 px-5 py-3.5">
+            <h2 className="font-display text-sm font-semibold text-slate-100">
+              Incident Queue
+            </h2>
+            <span className="font-mono text-xs tabular-nums text-slate-400">
+              {filteredThreats.length} of {threats.length} events
+            </span>
+          </div>
+
+          {filteredThreats.length === 0 ? (
+            <div className="px-6 py-12 text-center">
+              <p className="text-sm font-medium text-slate-200">No matching threat events</p>
+              <p className="mt-1 text-xs text-slate-400">
+                Adjust your search or severity filters to view active telemetry.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setSeverityFilter('all');
+                  setStatusFilter('all');
+                }}
+                className="mt-4 rounded-md border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
+              >
+                Reset Filters
+              </button>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-slate-800/80 text-xs font-medium text-slate-400">
+                    <th className="px-4 py-3">ID / Time</th>
+                    <th className="px-3 py-3">Severity</th>
+                    <th className="px-3 py-3">Incident</th>
+                    <th className="px-4 py-3 text-right">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/70">
+                  {filteredThreats.map((event) => {
+                    const isSelected = activeThreat?.id === event.id;
+                    return (
+                      <tr
+                        key={event.id}
+                        className={`transition-colors ${
+                          isSelected ? 'bg-slate-800/75' : 'hover:bg-slate-800/35'
+                        }`}
+                      >
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          <p className="font-mono text-xs font-medium text-slate-200">
+                            {event.id}
+                          </p>
+                          <p className="font-mono text-[11px] tabular-nums text-slate-500">
+                            {formatUtcTime(event.timestamp)}
+                          </p>
+                        </td>
+                        <td className="px-3 py-3 whitespace-nowrap">
+                          <SeverityText severity={event.severity} lang={lang} />
+                        </td>
+                        <td className="px-3 py-3">
+                          <button
+                            type="button"
+                            onClick={() => onSelectThreat(event.id)}
+                            className="text-left text-sm font-medium text-slate-100 hover:text-sky-400 focus-visible:outline-2 focus-visible:outline-sky-400"
+                          >
+                            {event.title}
+                          </button>
+                          <p className="mt-0.5 font-mono text-xs text-slate-400">
+                            {event.sourceIp} → {event.targetAsset}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                          <StatusText status={event.status} lang={lang} />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        {/* Right Incident Detail & Triage Workbench */}
+        <section
+          aria-label="Selected incident triage details"
+          className="rounded-lg border border-slate-800/90 bg-[#111827] p-5 xl:col-span-5"
+        >
+          {activeThreat ? (
+            <div className="space-y-5">
+              <div className="border-b border-slate-800/80 pb-4">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                  <span className="font-mono font-semibold text-slate-200">
+                    {activeThreat.id}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <SeverityText severity={activeThreat.severity} lang={lang} />
+                  <span aria-hidden="true">·</span>
+                  <span>{activeThreat.category}</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono tabular-nums">
+                    {formatShortDateTime(activeThreat.timestamp)}
+                  </span>
+                </div>
+                <h2 className="mt-2 font-display text-lg font-semibold text-slate-50">
+                  {activeThreat.title}
+                </h2>
+              </div>
+
+              <dl className="grid grid-cols-2 gap-4 text-xs">
+                <div>
+                  <dt className="text-slate-400">Source IP</dt>
+                  <dd className="mt-1 font-mono text-slate-200">{activeThreat.sourceIp}</dd>
+                </div>
+                <div>
+                  <dt className="text-slate-400">Target Asset</dt>
+                  <dd className="mt-1 font-mono text-slate-200">{activeThreat.targetAsset}</dd>
+                </div>
+                <div>
+                  <dt className="text-slate-400">Detecting Sensor</dt>
+                  <dd className="mt-1 font-mono text-slate-200">{activeThreat.sensor}</dd>
+                </div>
+                <div>
+                  <dt className="text-slate-400">Matched Alert Rule</dt>
+                  <dd className="mt-1 font-mono text-slate-200">
+                    {activeThreat.matchedRuleId ?? 'Baseline Telemetry'}
+                  </dd>
+                </div>
+              </dl>
+
+              <div className="space-y-3 border-y border-slate-800/80 py-4 text-sm">
+                <div>
+                  <h3 className="text-xs font-semibold text-slate-400">Telemetry Summary</h3>
+                  <p className="mt-1 leading-relaxed text-slate-200">{activeThreat.summary}</p>
+                </div>
+                <div>
+                  <h3 className="text-xs font-semibold text-slate-400">Recommended Defensive Action</h3>
+                  <p className="mt-1 leading-relaxed text-slate-300">
+                    {activeThreat.recommendedAction}
+                  </p>
+                </div>
+              </div>
+
+              {/* Triage Status & Assignee Controls */}
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="incident-status-select"
+                    className="block text-xs font-medium text-slate-400"
+                  >
+                    Triage Status
+                  </label>
+                  <select
+                    id="incident-status-select"
+                    value={activeThreat.status}
+                    onChange={(e) =>
+                      onUpdateThreatStatus(activeThreat.id, e.target.value as IncidentStatus)
+                    }
+                    className="mt-1.5 w-full rounded-md border border-slate-700 bg-[#0B1120] px-3 py-2 text-sm text-slate-100 focus:border-sky-400 focus:outline-none"
+                  >
+                    <option value="open">Open</option>
+                    <option value="investigating">Investigating</option>
+                    <option value="contained">Contained</option>
+                    <option value="resolved">Resolved</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="incident-assignee-select"
+                    className="block text-xs font-medium text-slate-400"
+                  >
+                    Assigned Analyst
+                  </label>
+                  <select
+                    id="incident-assignee-select"
+                    value={activeThreat.assignee}
+                    onChange={(e) => onUpdateThreatAssignee(activeThreat.id, e.target.value)}
+                    className="mt-1.5 w-full rounded-md border border-slate-700 bg-[#0B1120] px-3 py-2 text-sm text-slate-100 focus:border-sky-400 focus:outline-none"
+                  >
+                    {TEAM_ANALYSTS.map((analyst) => (
+                      <option key={analyst.name} value={analyst.name}>
+                        {analyst.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* Analyst Collaboration Notes for this Incident */}
+              <div className="border-t border-slate-800/80 pt-4">
+                <h3 className="text-xs font-semibold text-slate-300">
+                  Team Investigation Notes ({relatedNotes.length})
+                </h3>
+                {relatedNotes.length > 0 ? (
+                  <ul className="mt-3 space-y-3">
+                    {relatedNotes.map((note) => (
+                      <li key={note.id} className="border-b border-slate-800/60 pb-2.5 last:border-b-0">
+                        <div className="flex items-center justify-between text-xs text-slate-400">
+                          <span className="font-medium text-slate-200">{note.author}</span>
+                          <span className="font-mono tabular-nums">
+                            {formatUtcTime(note.timestamp)}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xs leading-relaxed text-slate-300">
+                          {note.content}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-2 text-xs text-slate-500">
+                    No analyst notes logged for this incident yet.
+                  </p>
+                )}
+
+                <form onSubmit={handleNoteSubmit} className="mt-3 space-y-2">
+                  <label htmlFor="incident-note-input" className="sr-only">
+                    Add investigation note
+                  </label>
+                  <textarea
+                    id="incident-note-input"
+                    rows={2}
+                    value={noteInput}
+                    onChange={(e) => {
+                      setNoteInput(e.target.value);
+                      if (noteError) setNoteError('');
+                    }}
+                    placeholder={`Log triage update for ${activeThreat.id}...`}
+                    className="w-full rounded-md border border-slate-700 bg-[#0B1120] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+                  />
+                  {noteError && (
+                    <p role="alert" className="text-xs text-red-400">
+                      {noteError}
+                    </p>
+                  )}
+                  <button
+                    type="submit"
+                    className="inline-flex items-center gap-1.5 rounded-md bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-100 transition-colors hover:bg-slate-700"
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                    <span>Post Analyst Note</span>
+                  </button>
+                </form>
+              </div>
+            </div>
+          ) : (
+            <p className="text-sm text-slate-400">Select an incident to inspect telemetry details.</p>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}

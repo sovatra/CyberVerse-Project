@@ -1,0 +1,6 @@
+{
+  "name": "CyberVerse",
+  "description": "Global cyber defense platform with a modern 3D security globe, login and guest mode access control, cross-OS endpoint malware and rootkit protection (Windows, macOS, Linux, other OS), and a unified SOC defense suite.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

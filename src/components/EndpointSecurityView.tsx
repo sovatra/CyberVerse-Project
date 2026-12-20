@@ -1,0 +1,952 @@
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  Archive,
+  CheckCircle2,
+  Cpu,
+  FileSearch,
+  HardDrive,
+  Laptop,
+  Lock,
+  Monitor,
+  ScanSearch,
+  Server,
+  Shield,
+  ShieldAlert,
+  ShieldCheck,
+  Terminal,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import { getCyberVerseCopy } from '../lib/cyberverseCopy';
+import {
+  evaluateLocalFileSignals,
+  summarizeEndpointFindings,
+  type LocalFileAnalysis,
+} from '../lib/endpointEngine';
+import type {
+  EndpointDevice,
+  EndpointFileFinding,
+  EndpointRiskLevel,
+  Language,
+  OsFamily,
+  PersistenceEntry,
+  RunningProcessItem,
+  ScanDepth,
+} from '../lib/types';
+
+interface EndpointSecurityViewProps {
+  devices: EndpointDevice[];
+  findings: EndpointFileFinding[];
+  persistence: PersistenceEntry[];
+  processes: RunningProcessItem[];
+  isGuest: boolean;
+  lang: Language;
+  onAuthorizeDevice: (deviceId: string) => void;
+  onRunScan: (deviceId: string, depth: ScanDepth) => void;
+  onQuarantineFile: (fileId: string) => void;
+  onDeleteFiles: (fileIds: string[]) => void;
+  onRestoreFile: (fileId: string) => void;
+  onTogglePersistence: (entryId: string) => void;
+  onTerminateProcess: (procId: string) => void;
+  onToggleDeviceSetting: (
+    deviceId: string,
+    key: 'firewallEnabled' | 'realtimeProtection'
+  ) => void;
+  onRequireLogin: (reason: string) => void;
+}
+
+function osIcon(os: OsFamily) {
+  if (os === 'windows') return Monitor;
+  if (os === 'macos') return Laptop;
+  if (os === 'linux') return Terminal;
+  return Server;
+}
+
+function riskColorClass(risk: EndpointRiskLevel): string {
+  if (risk === 'critical') return 'text-red-400';
+  if (risk === 'high') return 'text-amber-400';
+  if (risk === 'medium') return 'text-sky-400';
+  return 'text-emerald-400';
+}
+
+export function EndpointSecurityView({
+  devices,
+  findings,
+  persistence,
+  processes,
+  isGuest,
+  lang,
+  onAuthorizeDevice,
+  onRunScan,
+  onQuarantineFile,
+  onDeleteFiles,
+  onRestoreFile,
+  onTogglePersistence,
+  onTerminateProcess,
+  onToggleDeviceSetting,
+  onRequireLogin,
+}: EndpointSecurityViewProps) {
+  const fullCopy = getCyberVerseCopy(lang);
+  const copy = fullCopy.endpoint;
+  const authCopy = fullCopy.auth;
+
+  const [selectedDeviceId, setSelectedDeviceId] = useState(devices[0]?.id ?? '');
+  const [activeTab, setActiveTab] = useState<'scanner' | 'localfile' | 'hardening' | 'vault'>(
+    'scanner'
+  );
+  const [riskFilter, setRiskFilter] = useState<'all' | EndpointRiskLevel>('all');
+  const [declinedDeviceIds, setDeclinedDeviceIds] = useState<string[]>([]);
+  const [scanningDepth, setScanningDepth] = useState<ScanDepth | null>(null);
+  const [scanBanner, setScanBanner] = useState<string | null>(null);
+  const [pendingDeleteIds, setPendingDeleteIds] = useState<string[] | null>(null);
+  const [localAnalysis, setLocalAnalysis] = useState<LocalFileAnalysis | null>(null);
+  const [localFileBusy, setLocalFileBusy] = useState(false);
+  const [localFileError, setLocalFileError] = useState('');
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const device = devices.find((d) => d.id === selectedDeviceId) ?? devices[0];
+  const deviceFindings = useMemo(
+    () => findings.filter((f) => f.deviceId === device.id),
+    [findings, device.id]
+  );
+  const summary = useMemo(() => summarizeEndpointFindings(deviceFindings), [deviceFindings]);
+  const activeFindings = useMemo(
+    () =>
+      deviceFindings.filter(
+        (f) => f.status === 'active' && (riskFilter === 'all' || f.riskLevel === riskFilter)
+      ),
+    [deviceFindings, riskFilter]
+  );
+  const quarantinedFindings = useMemo(
+    () => deviceFindings.filter((f) => f.status === 'quarantined'),
+    [deviceFindings]
+  );
+  const devicePersistence = useMemo(
+    () => persistence.filter((p) => p.deviceId === device.id),
+    [persistence, device.id]
+  );
+  const deviceProcesses = useMemo(
+    () => processes.filter((p) => p.deviceId === device.id),
+    [processes, device.id]
+  );
+
+  const pendingDeleteItems = useMemo(
+    () => (pendingDeleteIds ? findings.filter((f) => pendingDeleteIds.includes(f.id)) : []),
+    [pendingDeleteIds, findings]
+  );
+
+  const handleTriggerScan = (depth: ScanDepth) => {
+    setScanBanner(null);
+    setScanningDepth(depth);
+    window.setTimeout(() => {
+      onRunScan(device.id, depth);
+      setScanningDepth(null);
+      setScanBanner(
+        depth === 'deep'
+          ? `Full deep rootkit & hidden-file sweep completed on ${device.name}.`
+          : `Quick memory and startup sweep completed on ${device.name}.`
+      );
+    }, 650);
+  };
+
+  const requestProtectedAction = (reason: string, action: () => void) => {
+    if (isGuest) {
+      onRequireLogin(reason);
+      return;
+    }
+    action();
+  };
+
+  const handleLocalFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setLocalFileError('');
+    setLocalFileBusy(true);
+    try {
+      const buffer = await file.arrayBuffer();
+      const digest = await window.crypto.subtle.digest('SHA-256', buffer);
+      const sha256 = Array.from(new Uint8Array(digest))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+      const bytes = new Uint8Array(buffer);
+      const result = evaluateLocalFileSignals({
+        fileName: file.name,
+        fileSizeBytes: file.size,
+        mimeType: file.type,
+        sha256,
+        bytes,
+      });
+      setLocalAnalysis(result);
+    } catch {
+      setLocalFileError('Unable to read the selected file locally. Please try another file.');
+    } finally {
+      setLocalFileBusy(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleConfirmDelete = () => {
+    if (!pendingDeleteIds || pendingDeleteIds.length === 0) return;
+    onDeleteFiles(pendingDeleteIds);
+    setPendingDeleteIds(null);
+  };
+
+  const criticalActiveIds = deviceFindings
+    .filter((f) => f.status === 'active' && f.riskLevel === 'critical')
+    .map((f) => f.id);
+
+  const isDeclined = declinedDeviceIds.includes(device.id);
+
+  return (
+    <div className="space-y-6">
+      {/* Multi-OS Computer Device Selector */}
+      <section
+        aria-label={copy.deviceSelectorTitle}
+        className="rounded-lg border border-slate-800/90 bg-[#111827] p-5"
+      >
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div>
+            <h2 className="font-display text-base font-semibold text-slate-100">
+              {copy.deviceSelectorTitle}
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-400">{copy.deviceSelectorSub}</p>
+          </div>
+          <span className="font-mono text-xs tabular-nums text-slate-400">
+            {devices.length} systems
+          </span>
+        </div>
+
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {devices.map((dev) => {
+            const Icon = osIcon(dev.osFamily);
+            const selected = dev.id === device.id;
+            const devFindingsCount = findings.filter(
+              (f) => f.deviceId === dev.id && f.status === 'active'
+            ).length;
+            return (
+              <button
+                key={dev.id}
+                type="button"
+                onClick={() => {
+                  setSelectedDeviceId(dev.id);
+                  setScanBanner(null);
+                }}
+                aria-pressed={selected}
+                className={`rounded-lg border p-3.5 text-left transition-colors ${
+                  selected
+                    ? 'border-sky-400 bg-sky-500/10'
+                    : 'border-slate-800 bg-[#0B1120] hover:border-slate-700'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-2 text-xs font-medium text-slate-300">
+                    <Icon className="h-4 w-4 text-sky-400 shrink-0" />
+                    <span>{copy.osNames[dev.osFamily]}</span>
+                  </span>
+                  <span
+                    className={`text-[11px] font-medium ${
+                      dev.permissionGranted ? 'text-emerald-400' : 'text-amber-400'
+                    }`}
+                  >
+                    {dev.permissionGranted ? 'Authorized' : 'Needs Consent'}
+                  </span>
+                </div>
+                <p className="mt-2 font-mono text-sm font-semibold text-slate-100 truncate">
+                  {dev.name}
+                </p>
+                <p className="mt-0.5 text-[11px] text-slate-400 truncate">{dev.osVersion}</p>
+                <p className="mt-1 font-mono text-[11px] tabular-nums text-slate-500">
+                  {dev.ip} · {devFindingsCount} active
+                </p>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Mandatory First-Time Device Permission Gate */}
+      {!device.permissionGranted ? (
+        <section
+          aria-label={copy.permissionTitle}
+          className="rounded-lg border border-amber-700/60 bg-[#111827] p-6"
+        >
+          <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
+            <div className="max-w-2xl space-y-4">
+              <div className="flex items-start gap-3">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-amber-500/40 bg-amber-500/10">
+                  <Shield className="h-5 w-5 text-amber-400" />
+                </div>
+                <div>
+                  <p className="text-xs font-medium text-amber-400">
+                    {copy.osNames[device.osFamily]} · {device.name}
+                  </p>
+                  <h3 className="mt-0.5 font-display text-xl font-semibold text-slate-50">
+                    {copy.permissionTitle}
+                  </h3>
+                  <p className="mt-1 text-sm text-slate-300">{copy.permissionSubtitle}</p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {copy.permissionScopes.map((scope) => (
+                  <div
+                    key={scope.title}
+                    className="rounded-md border border-slate-800 bg-[#0B1120] p-3.5"
+                  >
+                    <p className="text-xs font-semibold text-slate-100">{scope.title}</p>
+                    <p className="mt-1 text-xs leading-relaxed text-slate-400">{scope.desc}</p>
+                  </div>
+                ))}
+              </div>
+
+              <p className="text-xs text-slate-400">{copy.permissionNote}</p>
+
+              {isDeclined && (
+                <p role="alert" className="text-xs font-medium text-red-400">
+                  {copy.permissionDeclinedMsg}
+                </p>
+              )}
+            </div>
+
+            <div className="flex flex-col gap-2.5 shrink-0 lg:w-64">
+              <button
+                type="button"
+                onClick={() => {
+                  setDeclinedDeviceIds((prev) => prev.filter((id) => id !== device.id));
+                  onAuthorizeDevice(device.id);
+                }}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-sky-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition-colors hover:bg-sky-400 whitespace-nowrap"
+              >
+                <ShieldCheck className="h-4 w-4 shrink-0" />
+                <span>{copy.authorizeBtn}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setDeclinedDeviceIds((prev) =>
+                    prev.includes(device.id) ? prev : [...prev, device.id]
+                  )
+                }
+                className="inline-flex w-full items-center justify-center rounded-md border border-slate-700 bg-[#0B1120] px-4 py-2.5 text-xs font-medium text-slate-300 transition-colors hover:bg-slate-800 whitespace-nowrap"
+              >
+                {copy.declineBtn}
+              </button>
+            </div>
+          </div>
+        </section>
+      ) : (
+        /* Authorized Endpoint Security Workbench */
+        <>
+          {/* Health Summary Metrics Strip */}
+          <section className="grid grid-cols-2 divide-y divide-slate-800/80 rounded-lg border border-slate-800/90 bg-[#111827] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+            <div className="p-4">
+              <p className="text-xs text-slate-400">{copy.healthScoreLabel}</p>
+              <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-slate-50">
+                {summary.healthScore}
+                <span className="text-sm font-normal text-slate-500"> / 100</span>
+              </p>
+              <p className="mt-0.5 text-xs text-slate-400">{device.osVersion}</p>
+            </div>
+            <div className="p-4">
+              <p className="text-xs text-slate-400">{copy.activeThreatsLabel}</p>
+              <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-red-400">
+                {summary.active}
+              </p>
+              <p className="mt-0.5 font-mono text-xs tabular-nums text-slate-400">
+                {summary.critical} critical · {summary.high} high
+              </p>
+            </div>
+            <div className="p-4">
+              <p className="text-xs text-slate-400">{copy.quarantinedLabel}</p>
+              <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-amber-400">
+                {summary.quarantined}
+              </p>
+              <p className="mt-0.5 text-xs text-slate-400">Isolated safely</p>
+            </div>
+            <div className="p-4">
+              <p className="text-xs text-slate-400">{copy.deletedLabel}</p>
+              <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-emerald-400">
+                {summary.deleted}
+              </p>
+              <p className="mt-0.5 text-xs text-slate-400">Approved removals</p>
+            </div>
+          </section>
+
+          {/* Endpoint Sub-Module Tabs */}
+          <div
+            role="tablist"
+            aria-label="Endpoint security modules"
+            className="flex flex-wrap gap-1 rounded-lg border border-slate-800/90 bg-[#0E1626] p-1"
+          >
+            {[
+              { id: 'scanner' as const, label: copy.tabScanner, icon: ScanSearch },
+              { id: 'localfile' as const, label: copy.tabLocalFile, icon: FileSearch },
+              { id: 'hardening' as const, label: copy.tabHardening, icon: HardDrive },
+              { id: 'vault' as const, label: copy.tabVault, icon: Archive },
+            ].map((tab) => {
+              const Icon = tab.icon;
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`inline-flex items-center gap-2 rounded-md px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
+                    active
+                      ? 'bg-slate-800 text-slate-50'
+                      : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5 text-sky-400 shrink-0" />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Tab 1: Deep Malware & Risk-Ranked File Scanner */}
+          {activeTab === 'scanner' && (
+            <section className="space-y-4 rounded-lg border border-slate-800/90 bg-[#111827] p-5">
+              <div className="flex flex-col gap-3 border-b border-slate-800/80 pb-4 lg:flex-row lg:items-center lg:justify-between">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={scanningDepth !== null}
+                    onClick={() => handleTriggerScan('quick')}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#0B1120] px-3.5 py-2 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
+                  >
+                    <ScanSearch className="h-3.5 w-3.5 text-sky-400" />
+                    <span>{copy.quickScanBtn}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={scanningDepth !== null}
+                    onClick={() => handleTriggerScan('deep')}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-sky-500 px-3.5 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400 disabled:opacity-50 whitespace-nowrap"
+                  >
+                    <ShieldAlert className="h-3.5 w-3.5" />
+                    <span>{copy.deepScanBtn}</span>
+                  </button>
+                  {criticalActiveIds.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        requestProtectedAction(authCopy.modalGuestDesc, () =>
+                          setPendingDeleteIds(criticalActiveIds)
+                        )
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-md border border-red-800/80 bg-red-950/40 px-3.5 py-2 text-xs font-semibold text-red-200 transition-colors hover:bg-red-950/70 whitespace-nowrap"
+                    >
+                      {isGuest ? (
+                        <Lock className="h-3.5 w-3.5 text-red-400" />
+                      ) : (
+                        <Trash2 className="h-3.5 w-3.5 text-red-400" />
+                      )}
+                      <span>
+                        {copy.deleteAllCriticalBtn} ({criticalActiveIds.length})
+                      </span>
+                    </button>
+                  )}
+                </div>
+
+                {/* Risk Filter Bar */}
+                <div className="flex flex-wrap items-center gap-1 rounded-md border border-slate-800 bg-[#0B1120] p-1">
+                  {(['all', 'critical', 'high', 'medium', 'low'] as const).map((lvl) => (
+                    <button
+                      key={lvl}
+                      type="button"
+                      onClick={() => setRiskFilter(lvl)}
+                      aria-pressed={riskFilter === lvl}
+                      className={`rounded px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
+                        riskFilter === lvl
+                          ? 'bg-slate-800 text-slate-50'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {lvl === 'all' ? copy.filterAll : copy.riskLabels[lvl].split(' · ')[0]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {scanningDepth && (
+                <div className="rounded-md border border-sky-800/60 bg-sky-950/30 px-4 py-3 text-xs text-sky-200">
+                  {copy.scanningText}
+                </div>
+              )}
+
+              {scanBanner && (
+                <div className="flex items-center gap-2 rounded-md border border-emerald-800/60 bg-emerald-950/30 px-4 py-2.5 text-xs text-emerald-200">
+                  <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+                  <span>{scanBanner}</span>
+                </div>
+              )}
+
+              {activeFindings.length === 0 ? (
+                <p className="py-8 text-center text-sm text-slate-400">
+                  No active suspicious files match this filter on {device.name}.
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-800 text-slate-400">
+                        <th className="px-3 py-2.5">Risk Level</th>
+                        <th className="px-3 py-2.5">Suspicious File / Path</th>
+                        <th className="px-3 py-2.5">Threat & Layer</th>
+                        <th className="px-3 py-2.5 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800/70">
+                      {activeFindings.map((file) => (
+                        <tr key={file.id} className="hover:bg-slate-800/30">
+                          <td className="px-3 py-3 align-top whitespace-nowrap">
+                            <p className={`font-semibold ${riskColorClass(file.riskLevel)}`}>
+                              {copy.riskLabels[file.riskLevel]}
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-slate-400">
+                              {copy.riskActionHints[file.riskLevel]}
+                            </p>
+                          </td>
+                          <td className="px-3 py-3 align-top">
+                            <p className="font-mono font-semibold text-slate-100">
+                              {file.fileName}
+                            </p>
+                            <p className="mt-0.5 max-w-[320px] break-all font-mono text-[11px] text-slate-400">
+                              {file.filePath}
+                            </p>
+                            <p className="mt-1 text-[11px] text-slate-300">{file.reason}</p>
+                          </td>
+                          <td className="px-3 py-3 align-top">
+                            <p className="font-medium text-slate-200">{file.threatType}</p>
+                            <p className="mt-0.5 font-mono text-[11px] text-slate-400">
+                              Layer: {file.detectionLayer} · {file.fileSizeKb} KB
+                            </p>
+                            <p
+                              className="mt-0.5 max-w-[200px] truncate font-mono text-[11px] text-slate-500"
+                              title={file.sha256}
+                            >
+                              SHA-256: {file.sha256.slice(0, 16)}…
+                            </p>
+                          </td>
+                          <td className="px-3 py-3 align-top text-right">
+                            <div className="inline-flex flex-wrap justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  requestProtectedAction(authCopy.modalGuestDesc, () =>
+                                    onQuarantineFile(file.id)
+                                  )
+                                }
+                                className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-[#0B1120] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 whitespace-nowrap"
+                              >
+                                {isGuest && <Lock className="h-3 w-3 text-slate-400" />}
+                                <span>{copy.quarantineBtn}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  requestProtectedAction(authCopy.modalGuestDesc, () =>
+                                    setPendingDeleteIds([file.id])
+                                  )
+                                }
+                                className="inline-flex items-center gap-1 rounded-md border border-red-800/80 bg-red-950/35 px-2.5 py-1.5 text-xs font-semibold text-red-200 hover:bg-red-950/70 whitespace-nowrap"
+                              >
+                                {isGuest ? (
+                                  <Lock className="h-3 w-3 text-red-400" />
+                                ) : (
+                                  <Trash2 className="h-3 w-3 text-red-400" />
+                                )}
+                                <span>{copy.deleteBtn}</span>
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* Tab 2: REAL Browser-Local SHA-256 & Entropy File Inspector */}
+          {activeTab === 'localfile' && (
+            <section className="rounded-lg border border-slate-800/90 bg-[#111827] p-6">
+              <h3 className="font-display text-base font-semibold text-slate-100">
+                {copy.localFileTitle}
+              </h3>
+              <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-400">
+                {copy.localFileSub}
+              </p>
+
+              <div className="mt-5 flex flex-wrap items-center gap-3">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  className="sr-only"
+                  onChange={handleLocalFileChange}
+                  aria-label={copy.localFilePickBtn}
+                />
+                <button
+                  type="button"
+                  disabled={localFileBusy}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex items-center gap-2 rounded-md bg-sky-500 px-4 py-2.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400 disabled:opacity-50 whitespace-nowrap"
+                >
+                  <Upload className="h-4 w-4" />
+                  <span>{localFileBusy ? 'Inspecting…' : copy.localFilePickBtn}</span>
+                </button>
+                <span className="text-xs text-slate-400">{copy.localFilePrivacy}</span>
+              </div>
+
+              {localFileError && (
+                <p role="alert" className="mt-3 text-xs text-red-400">
+                  {localFileError}
+                </p>
+              )}
+
+              {localAnalysis && (
+                <div className="mt-6 space-y-3 rounded-lg border border-slate-800 bg-[#0B1120] p-5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                    <div>
+                      <p className="font-mono text-sm font-semibold text-slate-100">
+                        {localAnalysis.fileName}
+                      </p>
+                      <p className="mt-0.5 font-mono text-[11px] tabular-nums text-slate-400">
+                        {(localAnalysis.fileSizeBytes / 1024).toFixed(2)} KB · {localAnalysis.mimeType} · Entropy {localAnalysis.entropy}/8.0
+                      </p>
+                    </div>
+                    <span className={`text-sm font-semibold ${riskColorClass(localAnalysis.riskLevel)}`}>
+                      {copy.riskLabels[localAnalysis.riskLevel]}
+                    </span>
+                  </div>
+
+                  <div>
+                    <p className="text-slate-400">SHA-256 Fingerprint</p>
+                    <p className="mt-1 break-all font-mono text-xs text-sky-300">
+                      {localAnalysis.sha256}
+                    </p>
+                  </div>
+
+                  <div>
+                    <p className="text-slate-400">Detected Signals</p>
+                    {localAnalysis.indicators.length === 0 ? (
+                      <p className="mt-1 text-emerald-400">No suspicious filename, entropy, or script signatures detected.</p>
+                    ) : (
+                      <ul className="mt-1 space-y-1 text-slate-200">
+                        {localAnalysis.indicators.map((ind) => (
+                          <li key={ind}>· {ind}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+
+                  <p className="border-t border-slate-800 pt-3 text-slate-300">
+                    <span className="font-semibold text-slate-100">Recommendation: </span>
+                    {localAnalysis.recommendation}
+                  </p>
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* Tab 3: System Hardening & Persistence Auditor */}
+          {activeTab === 'hardening' && (
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+              <section className="rounded-lg border border-slate-800/90 bg-[#111827] p-5 lg:col-span-5">
+                <h3 className="font-display text-sm font-semibold text-slate-100">
+                  {copy.hardeningTitle}
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-400">{copy.hardeningSub}</p>
+
+                <div className="mt-4 space-y-3">
+                  <div className="flex items-center justify-between gap-3 rounded-md border border-slate-800 bg-[#0B1120] p-3.5">
+                    <div>
+                      <p className="text-xs font-semibold text-slate-100">Host Firewall</p>
+                      <p className="text-[11px] text-slate-400">
+                        Inbound/outbound packet enforcement
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        requestProtectedAction(authCopy.modalGuestDesc, () =>
+                          onToggleDeviceSetting(device.id, 'firewallEnabled')
+                        )
+                      }
+                      aria-pressed={device.firewallEnabled}
+                      className={`rounded-md border px-3 py-1.5 text-xs font-medium whitespace-nowrap ${
+                        device.firewallEnabled
+                          ? 'border-emerald-700/70 bg-emerald-950/40 text-emerald-300'
+                          : 'border-red-800/70 bg-red-950/40 text-red-300'
+                      }`}
+                    >
+                      {device.firewallEnabled ? 'Enabled' : 'Disabled'}
+                    </button>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 rounded-md border border-slate-800 bg-[#0B1120] p-3.5">
+                    <div>
+                      <p className="text-xs font-semibold text-slate-100">Real-Time Malware Guard</p>
+                      <p className="text-[11px] text-slate-400">
+                        On-access file & memory inspection
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        requestProtectedAction(authCopy.modalGuestDesc, () =>
+                          onToggleDeviceSetting(device.id, 'realtimeProtection')
+                        )
+                      }
+                      aria-pressed={device.realtimeProtection}
+                      className={`rounded-md border px-3 py-1.5 text-xs font-medium whitespace-nowrap ${
+                        device.realtimeProtection
+                          ? 'border-emerald-700/70 bg-emerald-950/40 text-emerald-300'
+                          : 'border-amber-700/70 bg-amber-950/40 text-amber-300'
+                      }`}
+                    >
+                      {device.realtimeProtection ? 'Active' : 'Paused'}
+                    </button>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 rounded-md border border-slate-800 bg-[#0B1120] p-3.5 text-xs">
+                    <div>
+                      <p className="font-semibold text-slate-100">Disk Encryption & Kernel</p>
+                      <p className="text-[11px] text-slate-400">
+                        {device.architecture} · {device.pendingPatches} pending OS patches
+                      </p>
+                    </div>
+                    <span
+                      className={`font-medium ${
+                        device.diskEncrypted ? 'text-emerald-400' : 'text-amber-400'
+                      }`}
+                    >
+                      {device.diskEncrypted ? 'Encrypted' : 'Unencrypted'}
+                    </span>
+                  </div>
+                </div>
+              </section>
+
+              <section className="rounded-lg border border-slate-800/90 bg-[#111827] p-5 lg:col-span-7">
+                <h3 className="font-display text-sm font-semibold text-slate-100">
+                  {copy.persistenceTitle}
+                </h3>
+                <div className="mt-4 divide-y divide-slate-800/70">
+                  {devicePersistence.map((entry) => (
+                    <div
+                      key={entry.id}
+                      className="flex flex-col gap-3 py-3 first:pt-0 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                          <span className="font-mono font-semibold text-slate-100">
+                            {entry.name}
+                          </span>
+                          <span aria-hidden="true" className="text-slate-600">
+                            ·
+                          </span>
+                          <span className={riskColorClass(entry.riskLevel)}>
+                            {copy.riskLabels[entry.riskLevel].split(' · ')[0]}
+                          </span>
+                          <span aria-hidden="true" className="text-slate-600">
+                            ·
+                          </span>
+                          <span className={entry.signed ? 'text-emerald-400' : 'text-red-400'}>
+                            {entry.signed ? 'Signed' : 'Unsigned'}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-slate-400">
+                          {entry.mechanism} · <span className="font-mono">{entry.path}</span>
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          requestProtectedAction(authCopy.modalGuestDesc, () =>
+                            onTogglePersistence(entry.id)
+                          )
+                        }
+                        className="rounded-md border border-slate-700 bg-[#0B1120] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 whitespace-nowrap shrink-0"
+                      >
+                        {entry.enabled ? copy.disableEntryBtn : copy.enableEntryBtn}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            </div>
+          )}
+
+          {/* Tab 4: Running Processes & Quarantine Vault */}
+          {activeTab === 'vault' && (
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+              <section className="rounded-lg border border-slate-800/90 bg-[#111827] p-5 lg:col-span-6">
+                <div className="flex items-center gap-2">
+                  <Cpu className="h-4 w-4 text-sky-400" />
+                  <h3 className="font-display text-sm font-semibold text-slate-100">
+                    {copy.processTitle}
+                  </h3>
+                </div>
+                <div className="mt-4 divide-y divide-slate-800/70">
+                  {deviceProcesses.map((proc) => (
+                    <div
+                      key={proc.id}
+                      className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-mono font-semibold text-slate-100">
+                          {proc.name}{' '}
+                          <span className="font-normal text-slate-500">PID {proc.pid}</span>
+                        </p>
+                        <p className="mt-0.5 font-mono text-[11px] tabular-nums text-slate-400">
+                          CPU {proc.cpuPct}% · {proc.memoryMb} MB · {proc.networkEndpoint}
+                        </p>
+                      </div>
+                      {proc.terminated ? (
+                        <span className="text-emerald-400 font-medium">Terminated</span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            requestProtectedAction(authCopy.modalGuestDesc, () =>
+                              onTerminateProcess(proc.id)
+                            )
+                          }
+                          className="rounded-md border border-red-800/80 bg-red-950/35 px-3 py-1.5 text-xs font-medium text-red-200 hover:bg-red-950/60 whitespace-nowrap"
+                        >
+                          {copy.terminateBtn}
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              <section className="rounded-lg border border-slate-800/90 bg-[#111827] p-5 lg:col-span-6">
+                <div className="flex items-center gap-2">
+                  <Archive className="h-4 w-4 text-amber-400" />
+                  <h3 className="font-display text-sm font-semibold text-slate-100">
+                    {copy.vaultTitle}
+                  </h3>
+                </div>
+                {quarantinedFindings.length === 0 ? (
+                  <p className="mt-4 text-xs text-slate-400">{copy.vaultEmpty}</p>
+                ) : (
+                  <div className="mt-4 divide-y divide-slate-800/70">
+                    {quarantinedFindings.map((file) => (
+                      <div key={file.id} className="space-y-2 py-3 first:pt-0 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono font-semibold text-slate-100">
+                            {file.fileName}
+                          </span>
+                          <span className={riskColorClass(file.riskLevel)}>
+                            {copy.riskLabels[file.riskLevel].split(' · ')[0]}
+                          </span>
+                        </div>
+                        <p className="break-all font-mono text-[11px] text-slate-400">
+                          {file.filePath}
+                        </p>
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              requestProtectedAction(authCopy.modalGuestDesc, () =>
+                                onRestoreFile(file.id)
+                              )
+                            }
+                            className="rounded-md border border-slate-700 bg-[#0B1120] px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-slate-800 whitespace-nowrap"
+                          >
+                            {copy.restoreBtn}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              requestProtectedAction(authCopy.modalGuestDesc, () =>
+                                setPendingDeleteIds([file.id])
+                              )
+                            }
+                            className="rounded-md border border-red-800/80 bg-red-950/35 px-2.5 py-1 text-xs font-medium text-red-200 hover:bg-red-950/60 whitespace-nowrap"
+                          >
+                            {copy.purgeBtn}
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* Explicit File Deletion Permission Confirmation Dialog */}
+      {pendingDeleteIds && pendingDeleteItems.length > 0 && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-confirm-title"
+        >
+          <div className="w-full max-w-lg rounded-xl border border-red-800/70 bg-[#0E1626] p-6">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-red-700/50 bg-red-950/40">
+                <AlertTriangle className="h-5 w-5 text-red-400" />
+              </div>
+              <div>
+                <h3
+                  id="delete-confirm-title"
+                  className="font-display text-base font-semibold text-slate-50"
+                >
+                  {copy.confirmDeleteTitle}
+                </h3>
+                <p className="mt-1 text-xs leading-relaxed text-slate-300">
+                  {copy.confirmDeleteDesc}
+                </p>
+              </div>
+            </div>
+
+            <ul className="mt-4 max-h-56 space-y-2 overflow-y-auto rounded-md border border-slate-800 bg-[#0B1120] p-3 text-xs">
+              {pendingDeleteItems.map((item) => (
+                <li key={item.id} className="border-b border-slate-800/70 pb-2 last:border-b-0 last:pb-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono font-semibold text-slate-100">{item.fileName}</span>
+                    <span className={riskColorClass(item.riskLevel)}>
+                      {copy.riskLabels[item.riskLevel]}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 break-all font-mono text-[11px] text-slate-400">
+                    {item.filePath}
+                  </p>
+                </li>
+              ))}
+            </ul>
+
+            <div className="mt-5 flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingDeleteIds(null)}
+                className="rounded-md border border-slate-700 bg-[#0B1120] px-4 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 whitespace-nowrap"
+              >
+                {copy.cancelBtn}
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDelete}
+                className="inline-flex items-center gap-1.5 rounded-md bg-red-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-red-400 whitespace-nowrap"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>{copy.confirmDeleteBtn}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
