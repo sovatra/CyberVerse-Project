@@ -605,18 +605,19 @@ export default function App() {
         streamActive={streamActive}
         lang={lang}
         onChangeLanguage={setLang}
+        headerAlerts={
+          <CriticalAlertCenter
+            alerts={criticalAlerts}
+            soundEnabled={alertSoundEnabled}
+            onToggleSound={() => setAlertSoundEnabled((prev) => !prev)}
+            onAcknowledge={handleAcknowledgeCriticalAlert}
+            onAcknowledgeAll={handleAcknowledgeAllCriticalAlerts}
+            onInspectIncident={handleInspectThreat}
+            onSimulateCriticalAlert={() => ingestNextTelemetryEvent(true)}
+            lang={lang}
+          />
+        }
       >
-        {/* Always-visible Real-Time Critical Security Event Alert Center */}
-        <CriticalAlertCenter
-          alerts={criticalAlerts}
-          soundEnabled={alertSoundEnabled}
-          onToggleSound={() => setAlertSoundEnabled((prev) => !prev)}
-          onAcknowledge={handleAcknowledgeCriticalAlert}
-          onAcknowledgeAll={handleAcknowledgeAllCriticalAlerts}
-          onInspectIncident={handleInspectThreat}
-          onSimulateCriticalAlert={() => ingestNextTelemetryEvent(true)}
-          lang={lang}
-        />
 
         {activeSection === 'endpoint' && (
           <EndpointSecurityView

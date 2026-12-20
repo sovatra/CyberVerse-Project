@@ -37,6 +37,7 @@ interface SidebarLayoutProps {
   streamActive: boolean;
   lang: Language;
   onChangeLanguage: (lang: Language) => void;
+  headerAlerts?: React.ReactNode;
   children: React.ReactNode;
 }
 
@@ -55,6 +56,7 @@ export function SidebarLayout({
   streamActive,
   lang,
   onChangeLanguage,
+  headerAlerts,
   children,
 }: SidebarLayoutProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -350,7 +352,8 @@ export function SidebarLayout({
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
+            {headerAlerts}
             {renderLanguageToggle('topbar')}
             <button
               type="button"
