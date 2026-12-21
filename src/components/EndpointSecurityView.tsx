@@ -25,6 +25,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { PcRepairLabPanel } from './PcRepairLabPanel';
+import { RealDevicePermissionsPanel } from './RealDevicePermissionsPanel';
 import { getCyberVerseCopy } from '../lib/cyberverseCopy';
 import {
   INITIAL_HARDWARE_DRIVERS,
@@ -108,9 +109,10 @@ export function EndpointSecurityView({
 
   const [selectedDeviceId, setSelectedDeviceId] = useState(devices[0]?.id ?? '');
   const [activeTab, setActiveTab] = useState<
-    'scanner' | 'repair' | 'localfile' | 'hardening' | 'sockets' | 'hardware' | 'commands' | 'vault'
+    'scanner' | 'permissions' | 'repair' | 'localfile' | 'hardening' | 'sockets' | 'hardware' | 'commands' | 'vault'
   >('scanner');
   const [standaloneRepairOpen, setStandaloneRepairOpen] = useState(false);
+  const [standalonePermissionsOpen, setStandalonePermissionsOpen] = useState(false);
   const [riskFilter, setRiskFilter] = useState<'all' | EndpointRiskLevel>('all');
   const [declinedDeviceIds, setDeclinedDeviceIds] = useState<string[]>([]);
   const [scanningDepth, setScanningDepth] = useState<ScanDepth | null>(null);
@@ -362,10 +364,26 @@ export function EndpointSecurityView({
             </h2>
             <p className="mt-0.5 text-xs text-slate-400">{copy.deviceSelectorSub}</p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <span className="font-mono text-xs tabular-nums text-slate-400">
               {devices.length} systems
             </span>
+            <button
+              type="button"
+              onClick={() => {
+                if (device.permissionGranted) {
+                  setActiveTab('permissions');
+                  setStandalonePermissionsOpen(false);
+                } else {
+                  setStandalonePermissionsOpen((prev) => !prev);
+                  setStandaloneRepairOpen(false);
+                }
+              }}
+              className="inline-flex items-center gap-1.5 rounded-md border border-sky-700/50 bg-sky-950/30 px-3 py-1.5 text-xs font-semibold text-sky-300 transition-colors hover:bg-sky-900/40 whitespace-nowrap"
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              <span>{lang === 'km' ? 'សិទ្ធិឧបករណ៍ពិត' : 'Real Access & Firewall'}</span>
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -374,6 +392,7 @@ export function EndpointSecurityView({
                   setStandaloneRepairOpen(false);
                 } else {
                   setStandaloneRepairOpen((prev) => !prev);
+                  setStandalonePermissionsOpen(false);
                 }
               }}
               className="inline-flex items-center gap-1.5 rounded-md bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400 whitespace-nowrap"
@@ -440,7 +459,10 @@ export function EndpointSecurityView({
         </div>
       </section>
 
-      {/* Always-accessible PC Repair Lab when viewing an unauthorized device */}
+      {/* Always-accessible Real Device Permissions & PC Repair Lab when viewing an unauthorized device */}
+      {!device.permissionGranted && standalonePermissionsOpen && (
+        <RealDevicePermissionsPanel lang={lang} context="endpoint" />
+      )}
       {!device.permissionGranted && standaloneRepairOpen && (
         <PcRepairLabPanel defaultOs={device.osFamily} lang={lang} />
       )}
@@ -562,6 +584,11 @@ export function EndpointSecurityView({
             {[
               { id: 'scanner' as const, label: copy.tabScanner, icon: ScanSearch },
               {
+                id: 'permissions' as const,
+                label: lang === 'km' ? 'សិទ្ធិពិត & Firewall' : 'Real Access & Firewall',
+                icon: ShieldCheck,
+              },
+              {
                 id: 'repair' as const,
                 label: lang === 'km' ? 'ជួសជុលកុំព្យូទ័រ' : 'PC Repair Lab',
                 icon: Wrench,
@@ -606,6 +633,11 @@ export function EndpointSecurityView({
               );
             })}
           </div>
+
+          {/* Tab: Real Device Access Permissions & Firewall Readiness */}
+          {activeTab === 'permissions' && (
+            <RealDevicePermissionsPanel lang={lang} context="endpoint" />
+          )}
 
           {/* Tab: Cross-OS Computer Repair Lab */}
           {activeTab === 'repair' && (

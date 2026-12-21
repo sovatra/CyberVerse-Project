@@ -23,6 +23,7 @@ import {
   Wifi,
   Wrench,
 } from 'lucide-react';
+import { RealDevicePermissionsPanel } from './RealDevicePermissionsPanel';
 import { UniversalMobileRepairPanel } from './UniversalMobileRepairPanel';
 import {
   MOBILE_DIAGNOSTIC_CODES,
@@ -64,6 +65,7 @@ interface MobileSecurityViewProps {
 
 type MobileTab =
   | 'diagnostics'
+  | 'permissions'
   | 'universal'
   | 'live'
   | 'inspector'
@@ -204,6 +206,7 @@ export function MobileSecurityView({
 
   const tabs: Array<{ id: MobileTab; labelEn: string; labelKm: string; icon: React.ComponentType<{ className?: string }> }> = [
     { id: 'diagnostics', labelEn: 'Diagnostics & Audit', labelKm: 'ពិនិត្យ & សវនកម្ម', icon: Smartphone },
+    { id: 'permissions', labelEn: 'Real Device Access', labelKm: 'សិទ្ធិឧបករណ៍ពិត', icon: Lock },
     { id: 'universal', labelEn: 'All Brands & iPad', labelKm: 'គ្រប់ម៉ូដែល & iPad', icon: Tablet },
     { id: 'live', labelEn: 'Live Device & Tests', labelKm: 'ឧបករណ៍ផ្ទាល់ & តេស្ត', icon: Cpu },
     { id: 'inspector', labelEn: 'APK / Profile Inspector', labelKm: 'ពិនិត្យ APK / Profile', icon: FileSearch },
@@ -387,6 +390,11 @@ export function MobileSecurityView({
           })}
         </div>
       </section>
+
+      {/* TAB: Real Device Access Permissions & Firewall Readiness */}
+      {activeTab === 'permissions' && (
+        <RealDevicePermissionsPanel lang={lang} context="mobile" />
+      )}
 
       {/* TAB: All Brands & iPad Universal Repair Hub */}
       {activeTab === 'universal' && <UniversalMobileRepairPanel lang={lang} />}

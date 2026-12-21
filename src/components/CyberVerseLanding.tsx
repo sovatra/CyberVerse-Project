@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { ArrowRight, Cpu, Globe, Laptop, Monitor, ShieldCheck, Terminal } from 'lucide-react';
+import { ArrowRight, Cpu, Download, Globe, Laptop, Monitor, ShieldCheck, Terminal } from 'lucide-react';
 import { getCyberVerseCopy } from '../lib/cyberverseCopy';
 import type { Language } from '../lib/types';
+import { CrossPlatformInstallModal } from './CrossPlatformInstallModal';
 import { CyberVerseHeroGlobe } from './CyberVerseHeroGlobe';
 import { CyberVerseLogo } from './CyberVerseLogo';
 
@@ -20,6 +21,7 @@ export function CyberVerseLanding({
 }: CyberVerseLandingProps) {
   const copy = getCyberVerseCopy(lang).landing;
   const [selectedHubId, setSelectedHubId] = useState('hub-pnh');
+  const [installOpen, setInstallOpen] = useState(false);
 
   return (
     <div className="min-h-screen bg-[#0B1120] text-slate-100">
@@ -148,6 +150,15 @@ export function CyberVerseLanding({
                 <Cpu className="h-3.5 w-3.5 text-sky-400/90" aria-hidden="true" />
                 <span>{lang === 'km' ? 'ឧបករណ៍បណ្តាញ' : 'Appliances'}</span>
               </span>
+              <span aria-hidden="true" className="text-slate-700">·</span>
+              <button
+                type="button"
+                onClick={() => setInstallOpen(true)}
+                className="inline-flex items-center gap-1.5 font-medium text-sky-400 transition-colors hover:text-sky-300 whitespace-nowrap"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{lang === 'km' ? 'Scripts ដំឡើង' : 'Install Scripts'}</span>
+              </button>
             </div>
 
             <p className="cv-fade-up cv-delay-3 mt-3 max-w-xl text-xs leading-relaxed text-slate-500">
@@ -247,6 +258,13 @@ export function CyberVerseLanding({
           <div className="flex items-center gap-4">
             <button
               type="button"
+              onClick={() => setInstallOpen(true)}
+              className="text-slate-400 hover:text-slate-100 transition-colors"
+            >
+              {lang === 'km' ? 'ដំឡើងអែប' : 'Install App'}
+            </button>
+            <button
+              type="button"
               onClick={onOpenLogin}
               className="text-slate-400 hover:text-slate-100 transition-colors"
             >
@@ -262,6 +280,12 @@ export function CyberVerseLanding({
           </div>
         </div>
       </footer>
+
+      <CrossPlatformInstallModal
+        open={installOpen}
+        onClose={() => setInstallOpen(false)}
+        lang={lang}
+      />
     </div>
   );
 }

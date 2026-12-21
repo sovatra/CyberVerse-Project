@@ -1,11 +1,20 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  buildLinuxBashScript,
   buildLinuxInstallCommand,
+  buildLinuxUninstallCommand,
   buildMacInstallCommand,
+  buildMacUninstallCommand,
+  buildMacZshScript,
   buildWindowsInstallCommand,
+  buildWindowsPowerShellScript,
+  buildWindowsUninstallCommand,
   DEFAULT_SHARED_APP_URL,
+  getShellInstallSpec,
+  isUnpublishedPreviewUrl,
   resolveInstallAppUrl,
+  sanitizeInstallUrl,
 } from './desktopInstallers.ts';
 
 test('resolveInstallAppUrl falls back to shared URL on localhost and ais-dev hosts', () => {
@@ -18,6 +27,24 @@ test('resolveInstallAppUrl falls back to shared URL on localhost and ais-dev hos
     resolveInstallAppUrl('https://tools.example.com/'),
     'https://tools.example.com'
   );
+});
+
+test('sanitizeInstallUrl trims trailing slashes and rejects unsafe input', () => {
+  assert.deepEqual(sanitizeInstallUrl('https://sec.example.com///'), {
+    valid: true,
+    url: 'https://sec.example.com',
+  });
+  assert.equal(sanitizeInstallUrl('').valid, false);
+  assert.equal(sanitizeInstallUrl('javascript:alert(1)').valid, false);
+  assert.equal(sanitizeInstallUrl('https://sec.example.com;rm -rf /').valid, false);
+  assert.equal(sanitizeInstallUrl('https://sec.example.com/"$(id)').valid, false);
+  assert.equal(sanitizeInstallUrl("https://sec.example.com/'test").valid, false);
+  assert.equal(sanitizeInstallUrl('https://sec.example.com/\necho hi').valid, false);
+});
+
+test('isUnpublishedPreviewUrl detects ais-pre preview domains only', () => {
+  assert.equal(isUnpublishedPreviewUrl(DEFAULT_SHARED_APP_URL), true);
+  assert.equal(isUnpublishedPreviewUrl('https://sec.example.com'), false);
 });
 
 test('one-line installers run from any directory with zero placeholder paths', () => {
@@ -33,8 +60,55 @@ test('one-line installers run from any directory with zero placeholder paths', (
   }
   assert.ok(win.includes('cyberverse.ico'));
   assert.ok(win.includes('CyberVerse.lnk'));
+  assert.ok(lin.startsWith("bash -c '"));
   assert.ok(lin.includes('cyberverse.desktop'));
-  assert.ok(lin.includes('google-chrome'));
-  assert.ok(mac.includes('CyberVerse.app/Contents/MacOS/CyberVerse'));
+  assert.ok(lin.includes('security-high'));
+  assert.ok(mac.startsWith("zsh -c '"));
+  assert.ok(mac.includes('CyberVerse.app'));
+  assert.ok(mac.includes('$APP/Contents/MacOS/CyberVerse'));
   assert.ok(mac.includes('Info.plist'));
+});
+
+test('downloadable PowerShell, Bash, and Zsh scripts have valid headers and safe fallbacks', () => {
+  const url = 'https://tools.example.com';
+  const ps = buildWindowsPowerShellScript(url);
+  const sh = buildLinuxBashScript(url);
+  const zsh = buildMacZshScript(url);
+
+  assert.ok(ps.includes(`$AppUrl = '${url}'`));
+  assert.ok(ps.includes('cyberverse.ico'));
+  assert.ok(ps.includes('Desktop\\CyberVerse.lnk'));
+  assert.ok(ps.includes('Start Menu\\Programs\\CyberVerse.lnk'));
+
+  assert.ok(sh.startsWith('#!/usr/bin/env bash\n'));
+  assert.ok(sh.includes(`APP_URL="${url}"`));
+  assert.ok(sh.includes('ICON_ENTRY="security-high"'));
+  assert.ok(sh.includes('update-desktop-database'));
+
+  assert.ok(zsh.startsWith('#!/usr/bin/env zsh\n'));
+  assert.ok(zsh.includes(`APP_URL="${url}"`));
+  assert.ok(zsh.includes('CyberVerse.app'));
+  assert.ok(zsh.includes('CFBundleIdentifier'));
+
+  for (const script of [ps, sh, zsh]) {
+    assert.ok(!script.includes('/path/to/'));
+  }
+});
+
+test('uninstall commands and getShellInstallSpec expose consistent metadata', () => {
+  assert.ok(buildWindowsUninstallCommand().includes('CyberVerse.lnk'));
+  assert.ok(buildLinuxUninstallCommand().includes('cyberverse.desktop'));
+  assert.ok(buildMacUninstallCommand().includes('CyberVerse.app'));
+
+  const winSpec = getShellInstallSpec('powershell', 'https://bad;url');
+  assert.equal(winSpec.scriptFilename, 'install-cyberverse.ps1');
+  assert.ok(winSpec.oneLineCommand.includes(DEFAULT_SHARED_APP_URL));
+
+  const linSpec = getShellInstallSpec('bash', 'https://tools.example.com');
+  assert.equal(linSpec.scriptFilename, 'install-cyberverse-linux.sh');
+  assert.equal(linSpec.shellName, 'Bash');
+
+  const macSpec = getShellInstallSpec('zsh', 'https://tools.example.com');
+  assert.equal(macSpec.scriptFilename, 'install-cyberverse-macos.zsh');
+  assert.equal(macSpec.shellName, 'Zsh');
 });
