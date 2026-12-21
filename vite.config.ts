@@ -9,6 +9,7 @@ const configDir = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig(() => {
   return {
+    base: process.env.ELECTRON_BUILD === 'true' ? './' : '/',
     plugins: [
       react(),
       tailwindcss(),

@@ -16,12 +16,14 @@ import {
   Radio,
   ShieldCheck,
   Smartphone,
+  Tablet,
   Terminal,
   Upload,
   Volume2,
   Wifi,
   Wrench,
 } from 'lucide-react';
+import { UniversalMobileRepairPanel } from './UniversalMobileRepairPanel';
 import {
   MOBILE_DIAGNOSTIC_CODES,
   readBrowserDeviceTelemetry,
@@ -62,6 +64,7 @@ interface MobileSecurityViewProps {
 
 type MobileTab =
   | 'diagnostics'
+  | 'universal'
   | 'live'
   | 'inspector'
   | 'playbooks'
@@ -201,6 +204,7 @@ export function MobileSecurityView({
 
   const tabs: Array<{ id: MobileTab; labelEn: string; labelKm: string; icon: React.ComponentType<{ className?: string }> }> = [
     { id: 'diagnostics', labelEn: 'Diagnostics & Audit', labelKm: 'ពិនិត្យ & សវនកម្ម', icon: Smartphone },
+    { id: 'universal', labelEn: 'All Brands & iPad', labelKm: 'គ្រប់ម៉ូដែល & iPad', icon: Tablet },
     { id: 'live', labelEn: 'Live Device & Tests', labelKm: 'ឧបករណ៍ផ្ទាល់ & តេស្ត', icon: Cpu },
     { id: 'inspector', labelEn: 'APK / Profile Inspector', labelKm: 'ពិនិត្យ APK / Profile', icon: FileSearch },
     { id: 'playbooks', labelEn: 'Repair Playbooks', labelKm: 'មគ្គុទ្ទេសក៍ជួសជុល', icon: Wrench },
@@ -325,13 +329,13 @@ export function MobileSecurityView({
           <div>
             <h2 className="font-display text-base font-semibold text-slate-100">
               {lang === 'km'
-                ? 'មជ្ឈមណ្ឌលការពារ និងជួសជុលទូរស័ព្ទ (iOS · Android · Other OS)'
-                : 'Cross-OS Mobile Shield & Repair Hub'}
+                ? 'មជ្ឈមណ្ឌលការពារ និងជួសជុលទូរស័ព្ទ & iPad (គ្រប់ម៉ូដែល)'
+                : 'Cross-OS Mobile & iPad Shield & Repair Hub'}
             </h2>
             <p className="mt-0.5 text-xs text-slate-400">
               {lang === 'km'
-                ? 'ឧបករណ៍ពិនិត្យក្នុង Browser ពិតប្រាកដ (SHA-256, QR/SMS) និងការជួសជុលសុវត្ថិភាពដោយមានការអនុញ្ញាតពីម្ចាស់ទូរស័ព្ទ។'
-                : 'Consent-first diagnostics, real local APK/IPA/profile inspection, QR & SMS phishing checks, safe ADB commands, and repair playbooks.'}
+                ? 'ឧបករណ៍ពិនិត្យក្នុង Browser ពិតប្រាកដ (SHA-256, QR/SMS) និងជួសជុល iPhone, iPad, Android & Other OS គ្រប់ម៉ូដែល។'
+                : 'Consent-first diagnostics, universal iPhone/iPad/Android repair directory, local APK/profile inspection, QR checks, and safe ADB commands.'}
             </p>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -383,6 +387,9 @@ export function MobileSecurityView({
           })}
         </div>
       </section>
+
+      {/* TAB: All Brands & iPad Universal Repair Hub */}
+      {activeTab === 'universal' && <UniversalMobileRepairPanel lang={lang} />}
 
       {/* TAB 1: Diagnostics & Spyware / Permission Audit */}
       {activeTab === 'diagnostics' && selectedDevice && (

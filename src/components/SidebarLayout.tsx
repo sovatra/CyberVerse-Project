@@ -30,6 +30,7 @@ import { getCyberVerseCopy } from '../lib/cyberverseCopy';
 import { getTranslations } from '../lib/i18n';
 import type { Language, NavSection, UserSession } from '../lib/types';
 import { CyberVerseLogo } from './CyberVerseLogo';
+import { InstallAppButton, OfflineBanner } from './InstallAppButton';
 
 export type ContrastPreset = 'space' | 'light' | 'contrast' | 'slate' | 'amber';
 
@@ -469,6 +470,7 @@ export function SidebarLayout({
 
       {collapsed ? (
         <div className="flex flex-col items-center gap-2.5 border-t border-slate-800/80 px-2 py-4">
+          <InstallAppButton lang={lang} compact />
           {renderContrastToggle(true)}
           <div
             aria-hidden="true"
@@ -501,6 +503,7 @@ export function SidebarLayout({
         </div>
       ) : (
         <div className="space-y-3 border-t border-slate-800/80 px-4 py-4">
+          <InstallAppButton lang={lang} />
           {renderContrastToggle(false)}
 
           <div className="flex items-center justify-between gap-2">
@@ -795,6 +798,7 @@ export function SidebarLayout({
           );
         })}
       </nav>
+      <OfflineBanner lang={lang} />
     </div>
   );
 }

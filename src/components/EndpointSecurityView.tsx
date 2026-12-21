@@ -22,7 +22,9 @@ import {
   Trash2,
   Upload,
   Usb,
+  Wrench,
 } from 'lucide-react';
+import { PcRepairLabPanel } from './PcRepairLabPanel';
 import { getCyberVerseCopy } from '../lib/cyberverseCopy';
 import {
   INITIAL_HARDWARE_DRIVERS,
@@ -106,8 +108,9 @@ export function EndpointSecurityView({
 
   const [selectedDeviceId, setSelectedDeviceId] = useState(devices[0]?.id ?? '');
   const [activeTab, setActiveTab] = useState<
-    'scanner' | 'localfile' | 'hardening' | 'sockets' | 'hardware' | 'commands' | 'vault'
+    'scanner' | 'repair' | 'localfile' | 'hardening' | 'sockets' | 'hardware' | 'commands' | 'vault'
   >('scanner');
+  const [standaloneRepairOpen, setStandaloneRepairOpen] = useState(false);
   const [riskFilter, setRiskFilter] = useState<'all' | EndpointRiskLevel>('all');
   const [declinedDeviceIds, setDeclinedDeviceIds] = useState<string[]>([]);
   const [scanningDepth, setScanningDepth] = useState<ScanDepth | null>(null);
@@ -365,6 +368,21 @@ export function EndpointSecurityView({
             </span>
             <button
               type="button"
+              onClick={() => {
+                if (device.permissionGranted) {
+                  setActiveTab('repair');
+                  setStandaloneRepairOpen(false);
+                } else {
+                  setStandaloneRepairOpen((prev) => !prev);
+                }
+              }}
+              className="inline-flex items-center gap-1.5 rounded-md bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400 whitespace-nowrap"
+            >
+              <Wrench className="h-3.5 w-3.5" />
+              <span>{lang === 'km' ? 'ជួសជុលកុំព្យូទ័រ' : 'PC Repair Lab'}</span>
+            </button>
+            <button
+              type="button"
               onClick={handleExportEndpointCsv}
               className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#0B1120] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800 whitespace-nowrap"
             >
@@ -421,6 +439,11 @@ export function EndpointSecurityView({
           })}
         </div>
       </section>
+
+      {/* Always-accessible PC Repair Lab when viewing an unauthorized device */}
+      {!device.permissionGranted && standaloneRepairOpen && (
+        <PcRepairLabPanel defaultOs={device.osFamily} lang={lang} />
+      )}
 
       {/* Mandatory First-Time Device Permission Gate */}
       {!device.permissionGranted ? (
@@ -538,6 +561,11 @@ export function EndpointSecurityView({
           >
             {[
               { id: 'scanner' as const, label: copy.tabScanner, icon: ScanSearch },
+              {
+                id: 'repair' as const,
+                label: lang === 'km' ? 'ជួសជុលកុំព្យូទ័រ' : 'PC Repair Lab',
+                icon: Wrench,
+              },
               { id: 'localfile' as const, label: copy.tabLocalFile, icon: FileSearch },
               { id: 'hardening' as const, label: copy.tabHardening, icon: HardDrive },
               {
@@ -578,6 +606,11 @@ export function EndpointSecurityView({
               );
             })}
           </div>
+
+          {/* Tab: Cross-OS Computer Repair Lab */}
+          {activeTab === 'repair' && (
+            <PcRepairLabPanel defaultOs={device.osFamily} lang={lang} />
+          )}
 
           {/* Tab 1: Deep Malware & Risk-Ranked File Scanner */}
           {activeTab === 'scanner' && (

@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "main": "electron/main.cjs",
+  "description": "CyberVerse — Cross-platform security monitoring, universal phone/iPad repair toolkit, and PC repair lab.",
+  "author": "CyberVerse <support@cyberverse.local>",
   "scripts": {
     "dev": "tsx server.ts",
     "start": "node server.ts",

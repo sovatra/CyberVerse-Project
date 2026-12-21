@@ -1,0 +1,70 @@
+appId: com.cyberverse.desktop
+productName: CyberVerse
+copyright: Copyright © 2026 CyberVerse
+
+directories:
+  output: release
+
+files:
+  - dist/**/*
+  - electron/**/*
+  - package.json
+
+asar: true
+
+extraMetadata:
+  main: electron/main.cjs
+
+win:
+  icon: public/icons/cyberverse.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+  artifactName: "${productName}-Setup-${version}-win-${arch}.${ext}"
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: CyberVerse
+  deleteAppDataOnUninstall: false
+
+mac:
+  icon: public/icons/icon-512.png
+  category: public.app-category.utilities
+  target:
+    - target: dmg
+      arch:
+        - arm64
+        - x64
+    - target: zip
+      arch:
+        - arm64
+        - x64
+  artifactName: "${productName}-${version}-mac-${arch}.${ext}"
+
+linux:
+  icon: public/icons/icon-512.png
+  executableName: cyberverse
+  synopsis: Security monitoring, phone/iPad repair toolkit, and PC repair lab
+  category: Utility
+  maintainer: CyberVerse <support@cyberverse.local>
+  target:
+    - target: AppImage
+      arch:
+        - x64
+    - target: deb
+      arch:
+        - x64
+    - target: rpm
+      arch:
+        - x64
+  desktop:
+    entry:
+      Name: CyberVerse
+      Comment: Security & Device Repair Suite
+      Categories: Utility;Security;
+  artifactName: "${productName}-${version}-linux-${arch}.${ext}"
