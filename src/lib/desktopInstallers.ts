@@ -345,3 +345,63 @@ export function getShellInstallSpec(
     uninstallCommand: buildMacUninstallCommand(),
   };
 }
+
+export interface SanitizedGitHubSlug {
+  valid: boolean;
+  slug: string;
+  reason?: string;
+}
+
+const GITHUB_SLUG_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const GITHUB_BRANCH_RE = /^[A-Za-z0-9_./-]+$/;
+
+/**
+ * Validates and normalizes a GitHub repository reference (either `owner/repo`
+ * or `https://github.com/owner/repo(.git)`) so generated shell commands cannot
+ * contain whitespace, quotes, or injection metacharacters.
+ */
+export function sanitizeGitHubRepoSlug(raw: string): SanitizedGitHubSlug {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { valid: false, slug: '', reason: 'empty' };
+  }
+  const stripped = trimmed
+    .replace(/^https:\/\/github\.com\//i, '')
+    .replace(/\/+$/, '')
+    .replace(/\.git$/i, '')
+    .replace(/\/+$/, '');
+
+  if (!GITHUB_SLUG_RE.test(stripped) || stripped.includes('..')) {
+    return { valid: false, slug: '', reason: 'invalid_slug' };
+  }
+  return { valid: true, slug: stripped };
+}
+
+/**
+ * Validates a Git branch name before embedding it inside raw.githubusercontent.com URLs
+ * and one-line installer arguments.
+ */
+export function sanitizeGitBranch(raw: string): SanitizedGitHubSlug {
+  const trimmed = raw.trim() || 'main';
+  if (!GITHUB_BRANCH_RE.test(trimmed) || trimmed.includes('..') || trimmed.startsWith('/')) {
+    return { valid: false, slug: '', reason: 'invalid_branch' };
+  }
+  return { valid: true, slug: trimmed };
+}
+
+export function buildGitHubWindowsOneLiner(repo: string, branch = 'main'): string {
+  const r = sanitizeGitHubRepoSlug(repo);
+  const b = sanitizeGitBranch(branch);
+  if (!r.valid || !b.valid) return '';
+  const rawUrl = `https://raw.githubusercontent.com/${r.slug}/${b.slug}/scripts/install.ps1`;
+  return `& ([scriptblock]::Create((irm '${rawUrl}'))) -Repo '${r.slug}' -Branch '${b.slug}'`;
+}
+
+export function buildGitHubUnixOneLiner(repo: string, branch = 'main'): string {
+  const r = sanitizeGitHubRepoSlug(repo);
+  const b = sanitizeGitBranch(branch);
+  if (!r.valid || !b.valid) return '';
+  const rawUrl = `https://raw.githubusercontent.com/${r.slug}/${b.slug}/scripts/install.sh`;
+  return `curl -fsSL '${rawUrl}' | bash -s -- --repo '${r.slug}' --branch '${b.slug}'`;
+}
+

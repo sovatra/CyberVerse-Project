@@ -7,27 +7,33 @@ import {
   Clipboard,
   Download,
   FileDown,
+  GitBranch,
   Globe,
   Laptop,
   Monitor,
   Package,
   RotateCcw,
+  ShieldCheck,
   Smartphone,
   Terminal,
   Trash2,
   X,
 } from 'lucide-react';
 import {
+  buildGitHubUnixOneLiner,
+  buildGitHubWindowsOneLiner,
   getShellInstallSpec,
   isUnpublishedPreviewUrl,
   resolveInstallAppUrl,
+  sanitizeGitBranch,
+  sanitizeGitHubRepoSlug,
   sanitizeInstallUrl,
   type ShellPlatformId,
 } from '../lib/desktopInstallers';
 import { downloadTextFile } from '../lib/incidentResponse';
 import type { Language } from '../lib/types';
 
-export type InstallModalTab = ShellPlatformId | 'mobile' | 'domain' | 'offline';
+export type InstallModalTab = ShellPlatformId | 'github' | 'mobile' | 'domain' | 'offline';
 
 export interface CrossPlatformInstallModalProps {
   open: boolean;
@@ -58,6 +64,8 @@ export function CrossPlatformInstallModal({
   const defaultUrl = useMemo(() => resolveInstallAppUrl(), []);
   const [tab, setTab] = useState<InstallModalTab>(() => initialTab ?? detectDefaultInstallTab());
   const [targetUrlInput, setTargetUrlInput] = useState<string>(defaultUrl);
+  const [githubRepoInput, setGithubRepoInput] = useState<string>('your-username/cyberverse');
+  const [githubBranchInput, setGithubBranchInput] = useState<string>('main');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [downloadedKey, setDownloadedKey] = useState<string | null>(null);
   const [showScriptPreview, setShowScriptPreview] = useState(false);
@@ -78,6 +86,17 @@ export function CrossPlatformInstallModal({
   const activeUrl = urlCheck.valid ? urlCheck.url : defaultUrl;
   const isPreviewHost = urlCheck.valid && isUnpublishedPreviewUrl(urlCheck.url);
 
+  const repoCheck = useMemo(() => sanitizeGitHubRepoSlug(githubRepoInput), [githubRepoInput]);
+  const branchCheck = useMemo(() => sanitizeGitBranch(githubBranchInput), [githubBranchInput]);
+  const ghWindowsCmd = useMemo(
+    () => (repoCheck.valid && branchCheck.valid ? buildGitHubWindowsOneLiner(repoCheck.slug, branchCheck.slug) : ''),
+    [repoCheck, branchCheck]
+  );
+  const ghUnixCmd = useMemo(
+    () => (repoCheck.valid && branchCheck.valid ? buildGitHubUnixOneLiner(repoCheck.slug, branchCheck.slug) : ''),
+    [repoCheck, branchCheck]
+  );
+
   const activeShellSpec = useMemo(() => {
     if (tab === 'powershell' || tab === 'bash' || tab === 'zsh') {
       return getShellInstallSpec(tab, activeUrl);
@@ -92,6 +111,7 @@ export function CrossPlatformInstallModal({
     label: string;
     icon: React.ComponentType<{ className?: string }>;
   }> = [
+    { id: 'github', label: 'GitHub', icon: GitBranch },
     { id: 'powershell', label: 'PowerShell', icon: Monitor },
     { id: 'bash', label: 'Bash (Linux)', icon: Terminal },
     { id: 'zsh', label: 'Zsh (macOS)', icon: Laptop },
@@ -212,7 +232,8 @@ export function CrossPlatformInstallModal({
             </div>
           )}
 
-          {/* Target App URL Control */}
+          {/* Target App URL Control (shown for hosted shortcut tabs) */}
+          {tab !== 'github' && (
           <div className="rounded-lg border border-slate-800 bg-[#0B1120] p-3.5 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label
@@ -262,6 +283,7 @@ export function CrossPlatformInstallModal({
               </div>
             )}
           </div>
+          )}
 
           {/* Platform Tabs */}
           <div
@@ -282,7 +304,7 @@ export function CrossPlatformInstallModal({
                     setTab(item.id);
                     setShowScriptPreview(false);
                   }}
-                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                  className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                     active
                       ? 'bg-sky-500/15 text-sky-300 ring-1 ring-inset ring-sky-500/40'
                       : 'bg-[#0B1120] text-slate-400 border border-slate-800 hover:bg-slate-800 hover:text-slate-100'
@@ -480,6 +502,132 @@ export function CrossPlatformInstallModal({
                   </button>
                 </div>
               </>
+            )}
+
+            {tab === 'github' && (
+              <div className="space-y-4" data-testid="github-install-panel">
+                <div className="flex items-start gap-2.5 rounded-md border border-emerald-700/45 bg-emerald-950/20 px-3 py-2.5 text-[11px] leading-relaxed text-emerald-200">
+                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                  <span>
+                    {km
+                      ? 'បន្ទាប់ពីចុចប៊ូតុង GitHub ក្នុង Chat ដើម្បី Push កូដឡើង GitHub របស់អ្នក សូមបញ្ចូល owner/repo ខាងក្រោម។ ពាក្យបញ្ជាទាំងនេះនឹងស្នើសុំការអនុញ្ញាតពីអ្នកមុនដំឡើង និងពិនិត្យ Firewall ដោយមិនកែប្រែច្បាប់ឡើយ។'
+                      : 'After pushing this project to your GitHub repo using the GitHub button in chat, enter your owner/repo below. Each command asks explicit device permission first and performs a read-only firewall check before building and installing locally.'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div className="sm:col-span-2 space-y-1.5">
+                    <label htmlFor="cv-github-repo" className="block text-[11px] font-semibold text-slate-200">
+                      {km ? 'GitHub Repository (owner/repo)' : 'GitHub Repository (owner/repo)'}
+                    </label>
+                    <input
+                      id="cv-github-repo"
+                      type="text"
+                      value={githubRepoInput}
+                      onChange={(e) => setGithubRepoInput(e.target.value)}
+                      placeholder="username/cyberverse"
+                      spellCheck={false}
+                      autoComplete="off"
+                      className={`w-full rounded-md border bg-[#111827] px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 ${
+                        repoCheck.valid
+                          ? 'border-slate-700 focus:border-sky-500 focus:ring-sky-500/30'
+                          : 'border-red-700/70 focus:border-red-500 focus:ring-red-500/30'
+                      }`}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label htmlFor="cv-github-branch" className="block text-[11px] font-semibold text-slate-200">
+                      {km ? 'Branch' : 'Branch'}
+                    </label>
+                    <input
+                      id="cv-github-branch"
+                      type="text"
+                      value={githubBranchInput}
+                      onChange={(e) => setGithubBranchInput(e.target.value)}
+                      placeholder="main"
+                      spellCheck={false}
+                      autoComplete="off"
+                      className={`w-full rounded-md border bg-[#111827] px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 ${
+                        branchCheck.valid
+                          ? 'border-slate-700 focus:border-sky-500 focus:ring-sky-500/30'
+                          : 'border-red-700/70 focus:border-red-500 focus:ring-red-500/30'
+                      }`}
+                    />
+                  </div>
+                </div>
+
+                {(!repoCheck.valid || !branchCheck.valid) && (
+                  <p role="alert" className="text-[11px] font-medium text-red-400">
+                    {!repoCheck.valid
+                      ? km
+                        ? 'ទម្រង់ Repository មិនត្រឹមត្រូវ។ សូមប្រើ owner/repo (ឧទាហរណ៍ alice/cyberverse)។'
+                        : 'Invalid repository format. Use owner/repo (e.g. alice/cyberverse) or a valid https://github.com/owner/repo URL.'
+                      : km
+                        ? 'ឈ្មោះ Branch មិនត្រឹមត្រូវ។'
+                        : 'Invalid branch name.'}
+                  </p>
+                )}
+
+                <div className="space-y-3">
+                  {/* Linux (All Distros) & macOS */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-slate-200">
+                        {km
+                          ? 'Linux (Fedora / Ubuntu / Debian / Arch / openSUSE / Alpine) & macOS'
+                          : 'Linux (All Distros) & macOS (Bash / Zsh)'}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={!ghUnixCmd}
+                        onClick={() => void handleCopy('gh-unix', ghUnixCmd)}
+                        className="inline-flex shrink-0 items-center gap-1 rounded border border-slate-700 bg-[#111827] px-2.5 py-1 text-[11px] font-medium text-sky-300 transition-colors hover:bg-slate-800 disabled:opacity-45"
+                      >
+                        {copiedKey === 'gh-unix' ? (
+                          <Check className="h-3 w-3 text-emerald-400" />
+                        ) : (
+                          <Clipboard className="h-3 w-3" />
+                        )}
+                        <span>{copiedKey === 'gh-unix' ? (km ? 'បានចម្លង' : 'Copied') : km ? 'ចម្លង' : 'Copy'}</span>
+                      </button>
+                    </div>
+                    <pre className="block overflow-x-auto whitespace-pre rounded-md border border-slate-800 bg-[#111827] px-3 py-2.5 font-mono text-[11px] leading-relaxed text-sky-300">
+                      <code>{ghUnixCmd || 'Enter a valid owner/repo above'}</code>
+                    </pre>
+                  </div>
+
+                  {/* Windows PowerShell */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-slate-200">
+                        {km ? 'Windows 10 / 11 (PowerShell)' : 'Windows 10 / 11 (PowerShell)'}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={!ghWindowsCmd}
+                        onClick={() => void handleCopy('gh-win', ghWindowsCmd)}
+                        className="inline-flex shrink-0 items-center gap-1 rounded border border-slate-700 bg-[#111827] px-2.5 py-1 text-[11px] font-medium text-sky-300 transition-colors hover:bg-slate-800 disabled:opacity-45"
+                      >
+                        {copiedKey === 'gh-win' ? (
+                          <Check className="h-3 w-3 text-emerald-400" />
+                        ) : (
+                          <Clipboard className="h-3 w-3" />
+                        )}
+                        <span>{copiedKey === 'gh-win' ? (km ? 'បានចម្លង' : 'Copied') : km ? 'ចម្លង' : 'Copy'}</span>
+                      </button>
+                    </div>
+                    <pre className="block overflow-x-auto whitespace-pre rounded-md border border-slate-800 bg-[#111827] px-3 py-2.5 font-mono text-[11px] leading-relaxed text-sky-300">
+                      <code>{ghWindowsCmd || 'Enter a valid owner/repo above'}</code>
+                    </pre>
+                  </div>
+                </div>
+
+                <p className="text-[11px] text-slate-400">
+                  {km
+                    ? 'តម្រូវឱ្យមាន git និង Node.js (npm) លើម៉ាស៊ីន។ Script នឹង clone កូដផ្ទាល់ពី GitHub, build app ក្នុង ~/.local/share/cyberverse-app (ឬ %LOCALAPPDATA%\\CyberVerse) និងបង្កើត Launcher ក្នុងម៉ឺនុយ Apps ដោយមិនបាច់ sudo/Admin។'
+                    : 'Requires git and Node.js (npm). Clones directly from your GitHub repository into ~/.local/share/cyberverse-app (or %LOCALAPPDATA%\\CyberVerse), builds locally, and creates a native desktop/menu launcher with no sudo or Admin rights required.'}
+                </p>
+              </div>
             )}
 
             {tab === 'mobile' && (

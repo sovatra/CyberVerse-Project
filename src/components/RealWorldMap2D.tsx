@@ -11,6 +11,12 @@ import {
   WORLD_OCEAN_LABELS,
   type EarthSurfaceStyle,
 } from '../lib/worldGeoMath';
+import {
+  intensityToRgba,
+  type ContinentHeatMetric,
+  type ContinentId,
+  type HeatHotspot,
+} from '../lib/geoHeatmap';
 import type { GlobeArcLink, GlobeNodeMarker } from './RealisticEarth3D';
 
 interface RealWorldMap2DProps {
@@ -28,6 +34,12 @@ interface RealWorldMap2DProps {
   zoomInLabel?: string;
   zoomOutLabel?: string;
   resetLabel?: string;
+  showHeatmap?: boolean;
+  heatHotspots?: HeatHotspot[];
+  continentMetrics?: ContinentHeatMetric[];
+  highlightContinent?: ContinentId | null;
+  heatLowLabel?: string;
+  heatHighLabel?: string;
 }
 
 export function RealWorldMap2D({
@@ -45,6 +57,12 @@ export function RealWorldMap2D({
   zoomInLabel = 'Zoom in',
   zoomOutLabel = 'Zoom out',
   resetLabel = 'Reset map view',
+  showHeatmap = false,
+  heatHotspots = [],
+  continentMetrics = [],
+  highlightContinent = null,
+  heatLowLabel = 'Low',
+  heatHighLabel = 'Critical',
 }: RealWorldMap2DProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -73,6 +91,10 @@ export function RealWorldMap2D({
     calloutLatLon,
     calloutAccent,
     onSelectNode,
+    showHeatmap,
+    heatHotspots,
+    continentMetrics,
+    highlightContinent,
   });
   propsRef.current = {
     nodes,
@@ -83,6 +105,10 @@ export function RealWorldMap2D({
     calloutLatLon,
     calloutAccent,
     onSelectNode,
+    showHeatmap,
+    heatHotspots,
+    continentMetrics,
+    highlightContinent,
   };
 
   const redrawRef = useRef<() => void>(() => {});
@@ -111,7 +137,18 @@ export function RealWorldMap2D({
 
   useEffect(() => {
     redrawRef.current();
-  }, [nodes, arcs, surfaceStyle, animate, calloutText, calloutLatLon]);
+  }, [
+    nodes,
+    arcs,
+    surfaceStyle,
+    animate,
+    calloutText,
+    calloutLatLon,
+    showHeatmap,
+    heatHotspots,
+    continentMetrics,
+    highlightContinent,
+  ]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -208,6 +245,92 @@ export function RealWorldMap2D({
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.restore();
+
+      // GeoIP Threat Intensity Heatmap Layer (continent regional glow + hotspot thermal plumes)
+      const {
+        showHeatmap: curShowHeatmap,
+        heatHotspots: curHotspots,
+        continentMetrics: curContinents,
+        highlightContinent: curHighlight,
+      } = propsRef.current;
+
+      if (curShowHeatmap) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+
+        // 1. Broad regional density glow per continent
+        for (const region of curContinents) {
+          if (region.vectorCount <= 0 || region.intensity <= 0) continue;
+          const isDimmed = curHighlight !== null && curHighlight !== region.id;
+          const isFocused = curHighlight === region.id;
+          const center = projectToScreen(region.centerLat, region.centerLon, tf);
+          const radiusPx = (region.spreadDeg / 360) * tf.mapW * (isFocused ? 1.15 : 1.0);
+          const baseAlpha = isDimmed ? 0.14 : isFocused ? 0.42 : 0.28;
+
+          const grad = ctx.createRadialGradient(
+            center.x,
+            center.y,
+            radiusPx * 0.08,
+            center.x,
+            center.y,
+            Math.max(24, radiusPx)
+          );
+          grad.addColorStop(0, intensityToRgba(region.intensity, baseAlpha));
+          grad.addColorStop(
+            0.55,
+            intensityToRgba(Math.max(0.1, region.intensity * 0.65), baseAlpha * 0.5)
+          );
+          grad.addColorStop(1, intensityToRgba(0.05, 0));
+
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(center.x, center.y, Math.max(24, radiusPx), 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 2. Crisp per-origin attack hotspots with subtle thermal pulse
+        const pulse =
+          shouldAnimate && !reducedMotion ? 1 + 0.07 * Math.sin(now / 650) : 1;
+        for (const spot of curHotspots) {
+          const isDimmed = curHighlight !== null && curHighlight !== spot.continentId;
+          const p = projectToScreen(spot.lat, spot.lon, tf);
+          const radiusPx =
+            Math.max(18, Math.min(82, (16 + spot.intensity * 36) * Math.sqrt(viewRef.current.zoom))) *
+            pulse;
+          const alpha = isDimmed ? 0.2 : 0.55 + spot.intensity * 0.22;
+
+          const grad = ctx.createRadialGradient(p.x, p.y, 1.5, p.x, p.y, radiusPx);
+          grad.addColorStop(0, intensityToRgba(spot.intensity, Math.min(0.85, alpha)));
+          grad.addColorStop(0.38, intensityToRgba(spot.intensity * 0.82, alpha * 0.52));
+          grad.addColorStop(0.72, intensityToRgba(spot.intensity * 0.48, alpha * 0.18));
+          grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, radiusPx, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.restore();
+
+        // Optional clean dashed focus ring on selected continent
+        if (curHighlight) {
+          const target = curContinents.find((c) => c.id === curHighlight);
+          if (target) {
+            const center = projectToScreen(target.centerLat, target.centerLon, tf);
+            const rRing = Math.max(28, (target.spreadDeg / 360) * tf.mapW * 0.72);
+            ctx.save();
+            ctx.strokeStyle = intensityToRgba(Math.max(0.45, target.intensity), 0.78);
+            ctx.lineWidth = 1.4;
+            ctx.setLineDash([5, 4]);
+            ctx.beginPath();
+            ctx.arc(center.x, center.y, rRing, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.restore();
+          }
+        }
+      }
 
       // Subtle real-world continent & ocean geographic labels
       ctx.save();
@@ -532,6 +655,21 @@ export function RealWorldMap2D({
           <span className="font-mono tabular-nums text-slate-400">
             {formatCoord(hoverInfo.lat, hoverInfo.lon)}
           </span>
+        </div>
+      )}
+
+      {/* Heatmap Thermal Scale Legend */}
+      {showHeatmap && (
+        <div
+          data-testid="geo-heatmap-legend"
+          className="pointer-events-none absolute bottom-3 right-3 z-10 flex items-center gap-2 rounded-md border border-slate-700/80 bg-[#070E1C]/90 px-2.5 py-1.5 text-[10px] font-medium text-slate-300"
+        >
+          <span>{heatLowLabel}</span>
+          <span
+            aria-hidden="true"
+            className="h-2 w-20 rounded-full bg-gradient-to-r from-sky-400 via-amber-400 via-60% to-red-500"
+          />
+          <span className="text-red-300">{heatHighLabel}</span>
         </div>
       )}
     </div>

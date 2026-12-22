@@ -491,6 +491,65 @@ async function startServer() {
     }
   });
 
+  // Privacy-preserving k-anonymity password breach range proxy (accepts ONLY 5 uppercase hex chars)
+  const breachRateBuckets = new Map<string, number[]>();
+  const isBreachRateLimited = (ipKey: string): boolean => {
+    const now = Date.now();
+    const prev = breachRateBuckets.get(ipKey) ?? [];
+    const active = prev.filter((ts) => now - ts < RATE_WINDOW_MS);
+    if (active.length >= 20) {
+      breachRateBuckets.set(ipKey, active);
+      return true;
+    }
+    active.push(now);
+    breachRateBuckets.set(ipKey, active);
+    return false;
+  };
+
+  app.post('/api/password-breach-prefix', async (req, res) => {
+    const clientIp = req.ip || 'unknown';
+    if (isBreachRateLimited(clientIp)) {
+      res.status(429).json({ error: 'Too many breach checks. Please wait a minute and try again.' });
+      return;
+    }
+
+    const rawPrefix = typeof req.body?.prefix === 'string' ? req.body.prefix.trim().toUpperCase() : '';
+    if (!/^[0-9A-F]{5}$/.test(rawPrefix)) {
+      res.status(400).json({ error: 'Invalid SHA-1 prefix. Send exactly 5 hexadecimal characters only.' });
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      const upstream = await fetch(`https://api.pwnedpasswords.com/range/${rawPrefix}`, {
+        method: 'GET',
+        signal: controller.signal,
+        headers: {
+          'Add-Padding': 'true',
+          'User-Agent': 'CyberVerse-Security-Suite/1.0',
+          Accept: 'text/plain',
+        },
+      });
+      if (!upstream.ok) {
+        res.status(502).json({ error: `Breach database responded with HTTP ${upstream.status}.` });
+        return;
+      }
+      const text = await upstream.text();
+      // Keep only valid SUFFIX:COUNT lines, capped safely
+      const suffixes = text
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => /^[0-9A-F]{35}:\d+$/.test(line))
+        .slice(0, 2000);
+      res.json({ prefix: rawPrefix, suffixes });
+    } catch {
+      res.status(502).json({ error: 'Unable to reach Have I Been Pwned range API right now.' });
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+
   if (!IS_PROD) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({

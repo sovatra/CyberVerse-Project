@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  buildGitHubUnixOneLiner,
+  buildGitHubWindowsOneLiner,
   buildLinuxBashScript,
   buildLinuxInstallCommand,
   buildLinuxUninstallCommand,
@@ -14,6 +16,8 @@ import {
   getShellInstallSpec,
   isUnpublishedPreviewUrl,
   resolveInstallAppUrl,
+  sanitizeGitBranch,
+  sanitizeGitHubRepoSlug,
   sanitizeInstallUrl,
 } from './desktopInstallers.ts';
 
@@ -111,4 +115,38 @@ test('uninstall commands and getShellInstallSpec expose consistent metadata', ()
   const macSpec = getShellInstallSpec('zsh', 'https://tools.example.com');
   assert.equal(macSpec.scriptFilename, 'install-cyberverse-macos.zsh');
   assert.equal(macSpec.shellName, 'Zsh');
+});
+
+test('sanitizeGitHubRepoSlug and sanitizeGitBranch reject unsafe input', () => {
+  assert.deepEqual(sanitizeGitHubRepoSlug('alice/cyberverse'), {
+    valid: true,
+    slug: 'alice/cyberverse',
+  });
+  assert.deepEqual(sanitizeGitHubRepoSlug('https://github.com/alice/cyberverse.git/'), {
+    valid: true,
+    slug: 'alice/cyberverse',
+  });
+  assert.equal(sanitizeGitHubRepoSlug('').valid, false);
+  assert.equal(sanitizeGitHubRepoSlug('alice/cyberverse;id').valid, false);
+  assert.equal(sanitizeGitHubRepoSlug('alice/../etc').valid, false);
+  assert.equal(sanitizeGitHubRepoSlug('only-one-part').valid, false);
+
+  assert.deepEqual(sanitizeGitBranch(''), { valid: true, slug: 'main' });
+  assert.deepEqual(sanitizeGitBranch('release/v2.0'), { valid: true, slug: 'release/v2.0' });
+  assert.equal(sanitizeGitBranch('main;whoami').valid, false);
+  assert.equal(sanitizeGitBranch('a..b').valid, false);
+  assert.equal(sanitizeGitBranch('/main').valid, false);
+});
+
+test('GitHub direct install one-liners use validated raw URLs and scripts', () => {
+  const win = buildGitHubWindowsOneLiner('https://github.com/alice/cyberverse.git', 'main');
+  const unix = buildGitHubUnixOneLiner('alice/cyberverse', 'main');
+
+  assert.ok(win.includes('https://raw.githubusercontent.com/alice/cyberverse/main/scripts/install.ps1'));
+  assert.ok(win.includes("-Repo 'alice/cyberverse' -Branch 'main'"));
+  assert.ok(unix.includes('https://raw.githubusercontent.com/alice/cyberverse/main/scripts/install.sh'));
+  assert.ok(unix.includes("--repo 'alice/cyberverse' --branch 'main'"));
+
+  assert.equal(buildGitHubWindowsOneLiner('bad;repo', 'main'), '');
+  assert.equal(buildGitHubUnixOneLiner('alice/cyberverse', 'bad branch'), '');
 });

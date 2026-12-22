@@ -74,7 +74,11 @@ export async function ensureUserProfile(user: User): Promise<{
   const ref = doc(db, 'users', user.uid);
   const displayName = (user.displayName || user.email?.split('@')[0] || 'CyberVerse User').slice(0, 100);
   const email = (user.email || '').slice(0, 200);
-  const defaultRole: 'Security Admin' | 'SOC Analyst' | 'Endpoint Engineer' = 'Security Admin';
+  const isOwnerEmail =
+    Boolean(user.emailVerified) && email.toLowerCase() === 'sovatraa.reth@gmail.com';
+  const defaultRole: 'Security Admin' | 'SOC Analyst' | 'Endpoint Engineer' = isOwnerEmail
+    ? 'Security Admin'
+    : 'SOC Analyst';
 
   try {
     const snap = await getDoc(ref);

@@ -23,6 +23,7 @@ import {
   Wifi,
   Wrench,
 } from 'lucide-react';
+import { RealDeviceHubCard } from './RealDeviceHubCard';
 import { RealDevicePermissionsPanel } from './RealDevicePermissionsPanel';
 import { UniversalMobileRepairPanel } from './UniversalMobileRepairPanel';
 import {
@@ -326,6 +327,9 @@ export function MobileSecurityView({
 
   return (
     <div className="space-y-6">
+      {/* Live Auto-Detected Device Summary & Real Local File Scanner */}
+      <RealDeviceHubCard lang={lang} compact />
+
       {/* Device OS Selector & Top Controls */}
       <section className="rounded-lg border border-slate-800/90 bg-[#111827] p-4 sm:p-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

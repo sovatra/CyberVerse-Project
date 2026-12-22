@@ -1,5 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowRight, Check, Copy, Filter, Globe2, Map as MapIcon, Network, Play, RotateCcw, X } from 'lucide-react';
+import { ArrowRight, Check, Copy, Filter, Flame, Globe2, Map as MapIcon, Network, Play, RotateCcw, X } from 'lucide-react';
+import {
+  buildHeatHotspots,
+  classifyContinent,
+  computeContinentHeatmap,
+  getTierColorClasses,
+  type ContinentId,
+} from '../lib/geoHeatmap';
 import { SOC_DEFENSE_HUBS } from '../lib/geoTelemetry';
 import { getTranslations } from '../lib/i18n';
 import { auditPortManifest, type PortAuditSummary } from '../lib/portAuditor';
@@ -42,6 +49,8 @@ export function NetworkPortsView({
     geoVectors[0]?.id ?? null
   );
   const [regionFilter, setRegionFilter] = useState<string | null>(null);
+  const [continentFilter, setContinentFilter] = useState<ContinentId | null>(null);
+  const [showHeatmap, setShowHeatmap] = useState(true);
   const [selectedNodeId, setSelectedNodeId] = useState(nodes[2]?.id ?? nodes[0]?.id ?? '');
   const [manifestInput, setManifestInput] = useState(SAMPLE_PORT_MANIFEST);
   const [auditResult, setAuditResult] = useState<PortAuditSummary>(() =>
@@ -51,16 +60,39 @@ export function NetworkPortsView({
   const [copiedRules, setCopiedRules] = useState(false);
 
   const selectedNode = nodes.find((n) => n.id === selectedNodeId) ?? nodes[0];
+  const continentMetrics = useMemo(() => computeContinentHeatmap(geoVectors), [geoVectors]);
+  const heatHotspots = useMemo(() => buildHeatHotspots(geoVectors), [geoVectors]);
+
   const filteredGeoVectors = useMemo(() => {
-    if (!regionFilter) return geoVectors;
-    const key = regionFilter.toLowerCase();
-    return geoVectors.filter(
-      (v) =>
-        v.originCountry.toLowerCase().includes(key) ||
-        v.originCity.toLowerCase().includes(key) ||
-        v.targetCity.toLowerCase().includes(key)
-    );
-  }, [geoVectors, regionFilter]);
+    return geoVectors.filter((v) => {
+      if (continentFilter) {
+        const vecContinent = classifyContinent(v.sourceLat, v.sourceLon, v.originCountry);
+        if (vecContinent !== continentFilter) return false;
+      }
+      if (regionFilter) {
+        const key = regionFilter.toLowerCase();
+        const matches =
+          v.originCountry.toLowerCase().includes(key) ||
+          v.originCity.toLowerCase().includes(key) ||
+          v.targetCity.toLowerCase().includes(key);
+        if (!matches) return false;
+      }
+      return true;
+    });
+  }, [geoVectors, regionFilter, continentFilter]);
+
+  const activeContinentMeta = continentFilter
+    ? continentMetrics.find((c) => c.id === continentFilter) ?? null
+    : null;
+
+  const handleToggleHeatmap = () => {
+    if (mapMode === 'globe') {
+      setMapMode('worldmap');
+      setShowHeatmap(true);
+    } else {
+      setShowHeatmap((prev) => !prev);
+    }
+  };
 
   const matchingThreats = useMemo(() => {
     if (!regionFilter) return [];
@@ -206,6 +238,11 @@ export function NetworkPortsView({
               lang={lang}
               mode={mapMode === 'worldmap' ? 'worldmap' : 'globe3d'}
               onFallbackToWorldMap={() => setMapMode('worldmap')}
+              showHeatmap={showHeatmap}
+              onToggleHeatmap={handleToggleHeatmap}
+              heatHotspots={heatHotspots}
+              continentMetrics={continentMetrics}
+              highlightContinent={continentFilter}
             />
           </section>
 
@@ -266,10 +303,13 @@ export function NetworkPortsView({
                     </button>
                   );
                 })}
-                {regionFilter && (
+                {(regionFilter || continentFilter) && (
                   <button
                     type="button"
-                    onClick={() => setRegionFilter(null)}
+                    onClick={() => {
+                      setRegionFilter(null);
+                      setContinentFilter(null);
+                    }}
                     className="ml-auto inline-flex items-center gap-1 rounded border border-slate-700 px-2 py-0.5 text-[11px] text-slate-200 hover:bg-slate-800"
                   >
                     <X className="h-3 w-3" />
@@ -277,6 +317,15 @@ export function NetworkPortsView({
                   </button>
                 )}
               </div>
+              {activeContinentMeta && (
+                <p className="mt-2 text-[11px] text-orange-300">
+                  {t.network.heatmapFilterHint}:{' '}
+                  <strong>
+                    {lang === 'km' ? activeContinentMeta.labelKm : activeContinentMeta.labelEn}
+                  </strong>{' '}
+                  ({activeContinentMeta.totalMbps} Mbps)
+                </p>
+              )}
             </div>
 
             {regionFilter && matchingThreats.length > 0 && (
@@ -311,7 +360,12 @@ export function NetworkPortsView({
                   {filteredGeoVectors.length === 0 ? (
                     <tr>
                       <td colSpan={3} className="px-4 py-8 text-center text-xs text-slate-400">
-                        No active vectors match <strong>{regionFilter}</strong>. Click Clear to view all traffic.
+                        {lang === 'km'
+                          ? 'មិនមានទិន្នន័យវាយប្រហារត្រូវនឹងតម្រងនេះទេ។ ចុច “សម្អាត” ដើម្បីមើលទាំងអស់។'
+                          : `No active vectors match ${
+                              regionFilter ??
+                              (activeContinentMeta ? activeContinentMeta.labelEn : 'this filter')
+                            }. Click Clear to view all traffic.`}
                       </td>
                     </tr>
                   ) : (
@@ -576,6 +630,114 @@ export function NetworkPortsView({
           </section>
         </div>
       )}
+
+      {/* Continent-Level GeoIP Threat Intensity Heatmap Matrix */}
+      <section
+        aria-label={t.network.heatmapTitle}
+        data-testid="continent-heatmap-panel"
+        className="rounded-lg border border-slate-800/90 bg-[#111827] p-5"
+      >
+        <div className="flex flex-col gap-3 border-b border-slate-800/80 pb-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="flex items-center gap-2">
+              <Flame className="h-4 w-4 text-orange-400" />
+              <h2 className="font-display text-base font-semibold text-slate-100">
+                {t.network.heatmapTitle}
+              </h2>
+            </div>
+            <p className="mt-0.5 text-xs text-slate-400">{t.network.heatmapSubtitle}</p>
+          </div>
+          <div className="flex items-center gap-2 text-[11px] text-slate-400 shrink-0">
+            <span>{t.network.heatmapLegendLow}</span>
+            <span
+              aria-hidden="true"
+              className="h-2.5 w-24 rounded-full bg-gradient-to-r from-sky-400 via-amber-400 via-60% to-red-500"
+            />
+            <span className="text-red-400 font-medium">{t.network.heatmapLegendHigh}</span>
+          </div>
+        </div>
+
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+          {continentMetrics.map((region) => {
+            const tierStyle = getTierColorClasses(region.tier);
+            const selected = continentFilter === region.id;
+            const pct = Math.round(region.intensity * 100);
+            const tierLabel =
+              region.tier === 'critical'
+                ? t.severities.critical
+                : region.tier === 'high'
+                  ? t.severities.high
+                  : region.tier === 'moderate'
+                    ? t.severities.medium
+                    : region.tier === 'low'
+                      ? t.severities.low
+                      : t.severities.info;
+
+            return (
+              <button
+                key={region.id}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => {
+                  const next = selected ? null : region.id;
+                  setContinentFilter(next);
+                  if (next) {
+                    setMapMode('worldmap');
+                    setShowHeatmap(true);
+                  }
+                }}
+                className={`flex flex-col rounded-lg border p-3 text-left transition-colors ${
+                  selected
+                    ? 'border-orange-400 bg-orange-950/25 ring-1 ring-orange-400/40'
+                    : `${tierStyle.border} bg-[#0B1120] hover:border-slate-600`
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-[11px] font-semibold text-slate-400">
+                    {region.shortCode}
+                  </span>
+                  <span
+                    className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${tierStyle.badgeBg} ${tierStyle.text}`}
+                  >
+                    {tierLabel}
+                  </span>
+                </div>
+
+                <p className="mt-2 truncate text-xs font-semibold text-slate-100">
+                  {lang === 'km' ? region.labelKm : region.labelEn}
+                </p>
+
+                <div className="mt-2 flex items-baseline justify-between gap-1 font-mono tabular-nums">
+                  <span className="text-sm font-semibold text-slate-50">
+                    {region.totalMbps} <span className="text-[10px] font-normal text-slate-400">Mbps</span>
+                  </span>
+                  <span className="text-[11px] text-slate-400">
+                    {region.vectorCount} {region.vectorCount === 1 ? 'vec' : 'vecs'}
+                  </span>
+                </div>
+
+                <div
+                  className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-800"
+                  aria-hidden="true"
+                >
+                  <div
+                    className={`h-full rounded-full transition-all duration-300 ${tierStyle.bar}`}
+                    style={{ width: `${region.vectorCount > 0 ? Math.max(10, pct) : 0}%` }}
+                  />
+                </div>
+
+                <p className="mt-2 truncate text-[10px] text-slate-400">
+                  {region.countries.length > 0
+                    ? region.countries.join(', ')
+                    : lang === 'km'
+                      ? 'គ្មានចរាចរណ៍វាយប្រហារ'
+                      : 'No active attack traffic'}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+      </section>
 
       {/* Real-Time Bandwidth Utilization Graphs */}
       <BandwidthChartsPanel lang={lang} tickOffset={bandwidthTick} />

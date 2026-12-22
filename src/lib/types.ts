@@ -5,6 +5,7 @@ export type IncidentStatus = 'open' | 'investigating' | 'contained' | 'resolved'
 export type NavSection =
   | 'endpoint'
   | 'mobile'
+  | 'hub'
   | 'overview'
   | 'threats'
   | 'vulnerabilities'
@@ -13,7 +14,8 @@ export type NavSection =
   | 'sqli'
   | 'toolkit'
   | 'alerts'
-  | 'reports';
+  | 'reports'
+  | 'admin';
 
 export interface ThreatEvent {
   id: string;

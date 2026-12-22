@@ -25,6 +25,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { PcRepairLabPanel } from './PcRepairLabPanel';
+import { RealDeviceHubCard } from './RealDeviceHubCard';
 import { RealDevicePermissionsPanel } from './RealDevicePermissionsPanel';
 import { getCyberVerseCopy } from '../lib/cyberverseCopy';
 import {
@@ -352,6 +353,9 @@ export function EndpointSecurityView({
 
   return (
     <div className="space-y-6">
+      {/* Live Auto-Detected Real Device + Multi-File Malware Scanner + Breach Check */}
+      <RealDeviceHubCard lang={lang} />
+
       {/* Multi-OS Computer Device Selector */}
       <section
         aria-label={copy.deviceSelectorTitle}

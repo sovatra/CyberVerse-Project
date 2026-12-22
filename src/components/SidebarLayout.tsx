@@ -1,17 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  Activity,
+  ArrowLeft,
   Bell,
-  ChevronDown,
-  ChevronRight,
-  Code2,
+  Check,
   Contrast,
   FileDown,
-  FileText,
   Globe,
-  KeyRound,
   Laptop,
-  LayoutDashboard,
+  LayoutGrid,
   Lock,
   LogOut,
   Menu,
@@ -20,7 +16,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Search,
-  ShieldAlert,
+  ShieldCheck,
   Smartphone,
   Sun,
   UserCheck,
@@ -44,6 +40,7 @@ interface SidebarLayoutProps {
   onOpenAlertsDrawer?: () => void;
   onSignOut: () => void;
   session: UserSession;
+  isAppAdmin?: boolean;
   openIncidentCount: number;
   openVulnCount: number;
   activeRuleCount: number;
@@ -61,6 +58,18 @@ interface SidebarLayoutProps {
 
 const SIDEBAR_STORAGE_KEY = 'cyberverse_sidebar_collapsed_v1';
 
+const SOC_SUB_SECTIONS = new Set<NavSection>([
+  'overview',
+  'threats',
+  'vulnerabilities',
+  'network',
+  'tls',
+  'sqli',
+  'toolkit',
+  'alerts',
+  'reports',
+]);
+
 export function SidebarLayout({
   activeSection,
   onSelectSection,
@@ -71,6 +80,7 @@ export function SidebarLayout({
   onOpenAlertsDrawer,
   onSignOut,
   session,
+  isAppAdmin = false,
   openIncidentCount,
   openVulnCount,
   activeRuleCount,
@@ -86,8 +96,9 @@ export function SidebarLayout({
   children,
 }: SidebarLayoutProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [socSuiteOpen, setSocSuiteOpen] = useState(true);
+  const [modeMenuOpen, setModeMenuOpen] = useState(false);
   const [guestBannerDismissed, setGuestBannerDismissed] = useState(false);
+  const modeMenuRef = useRef<HTMLDivElement | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === 'true';
@@ -96,9 +107,31 @@ export function SidebarLayout({
     }
   });
 
+  useEffect(() => {
+    if (!modeMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (modeMenuRef.current && !modeMenuRef.current.contains(e.target as Node)) {
+        setModeMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setModeMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [modeMenuOpen]);
+
   const t = getTranslations(lang);
   const authCopy = getCyberVerseCopy(lang).auth;
   const isGuest = session.mode === 'guest';
+  const isInsideSocSuite = activeSection === 'hub' || SOC_SUB_SECTIONS.has(activeSection);
+  const isInsideSocSubModule = SOC_SUB_SECTIONS.has(activeSection);
+  const totalSocBadge = openIncidentCount + openVulnCount;
+  void activeRuleCount;
 
   const toggleSidebarCollapsed = () => {
     setSidebarCollapsed((prev) => {
@@ -110,32 +143,6 @@ export function SidebarLayout({
       }
       return next;
     });
-  };
-
-  const socSuiteItems: Array<{
-    id: NavSection;
-    label: string;
-    icon: React.ComponentType<{ className?: string }>;
-    guestLocked?: boolean;
-  }> = [
-    { id: 'overview', label: t.navItems.overview, icon: LayoutDashboard },
-    { id: 'threats', label: t.navItems.threats, icon: Activity },
-    { id: 'vulnerabilities', label: t.navItems.vulnerabilities, icon: ShieldAlert },
-    { id: 'network', label: t.navItems.network, icon: Network },
-    { id: 'tls', label: t.navItems.tls, icon: Lock },
-    { id: 'sqli', label: t.navItems.sqli, icon: Code2 },
-    { id: 'toolkit', label: t.navItems.toolkit, icon: KeyRound },
-    { id: 'alerts', label: t.navItems.alerts, icon: Bell, guestLocked: true },
-    { id: 'reports', label: t.navItems.reports, icon: FileText, guestLocked: true },
-  ];
-
-  const getCountForSection = (id: NavSection): number | null => {
-    if (id === 'endpoint') return activeEndpointThreats;
-    if (id === 'mobile') return activeMobileFindings;
-    if (id === 'threats') return openIncidentCount;
-    if (id === 'vulnerabilities') return openVulnCount;
-    if (id === 'alerts') return activeRuleCount;
-    return null;
   };
 
   const handleNavigate = (id: NavSection) => {
@@ -187,78 +194,17 @@ export function SidebarLayout({
     label: string;
     labelKm: string;
     hint: string;
+    swatch: string;
   }> = [
-    { id: 'space', label: 'Dark', labelKm: 'ងងឹត', hint: '24/7 SOC deep navy' },
-    { id: 'light', label: 'Light', labelKm: 'ភ្លឺ', hint: 'Daylight office & PDF briefings' },
-    { id: 'contrast', label: 'High', labelKm: 'ច្បាស់', hint: 'OLED obsidian high contrast' },
-    { id: 'slate', label: 'Slate', labelKm: 'ស្រាល', hint: 'Soft low-glare daytime dark' },
-    { id: 'amber', label: 'Night', labelKm: 'យប់', hint: 'Warm low-blue-light amber' },
+    { id: 'space', label: 'Dark', labelKm: 'ងងឹត', hint: 'Deep navy SOC', swatch: '#0B1120' },
+    { id: 'light', label: 'Light', labelKm: 'ភ្លឺ', hint: 'Daylight clean', swatch: '#F8FAFC' },
+    { id: 'contrast', label: 'High', labelKm: 'ច្បាស់', hint: 'OLED high contrast', swatch: '#020617' },
+    { id: 'slate', label: 'Slate', labelKm: 'ស្រាល', hint: 'Soft low-glare', swatch: '#1E293B' },
+    { id: 'amber', label: 'Night', labelKm: 'យប់', hint: 'Warm low-blue light', swatch: '#1F160D' },
   ];
 
-  const renderContrastToggle = (compact: boolean) => {
-    if (!onChangeContrastPreset) return null;
-    if (compact) {
-      const nextIdx =
-        (contrastOptions.findIndex((o) => o.id === contrastPreset) + 1) % contrastOptions.length;
-      const nextPreset = contrastOptions[nextIdx].id;
-      const Icon = contrastPreset === 'light' ? Sun : contrastPreset === 'amber' ? Moon : Contrast;
-      return (
-        <button
-          type="button"
-          onClick={() => onChangeContrastPreset(nextPreset)}
-          title={
-            lang === 'km'
-              ? `ប្តូរទម្រង់ពន្លឺ (${contrastPreset})`
-              : `Cycle display mode (${contrastPreset})`
-          }
-          aria-label="Cycle display mode"
-          className="flex h-9 w-9 items-center justify-center rounded-md border border-slate-800 bg-[#0B1120] text-slate-300 transition-colors hover:border-slate-700 hover:text-sky-400"
-        >
-          <Icon className="h-4 w-4" />
-        </button>
-      );
-    }
-
-    return (
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between text-xs text-slate-400">
-          <span className="inline-flex items-center gap-1.5">
-            {contrastPreset === 'light' ? (
-              <Sun className="h-3.5 w-3.5" aria-hidden="true" />
-            ) : (
-              <Contrast className="h-3.5 w-3.5" aria-hidden="true" />
-            )}
-            <span>{lang === 'km' ? 'ទម្រង់អេក្រង់' : 'Display Mode'}</span>
-          </span>
-          <span className="font-mono text-[10px] uppercase text-sky-400">
-            {contrastOptions.find((o) => o.id === contrastPreset)?.label ?? 'Dark'}
-          </span>
-        </div>
-        <div
-          role="group"
-          aria-label={lang === 'km' ? 'ទម្រង់ពន្លឺអេក្រង់' : 'Display theme mode'}
-          className="grid grid-cols-5 gap-0.5 rounded-md border border-slate-800 bg-[#0B1120] p-0.5"
-        >
-          {contrastOptions.map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              title={opt.hint}
-              onClick={() => onChangeContrastPreset(opt.id)}
-              aria-pressed={contrastPreset === opt.id}
-              className={`rounded px-1 py-1 text-[10px] font-medium transition-colors whitespace-nowrap ${
-                contrastPreset === opt.id
-                  ? 'bg-slate-800 text-sky-300'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              {lang === 'km' ? opt.labelKm : opt.label}
-            </button>
-          ))}
-        </div>
-      </div>
-    );
-  };
+  const activeContrastOpt = contrastOptions.find((o) => o.id === contrastPreset) ?? contrastOptions[0];
+  const HeaderModeIcon = contrastPreset === 'light' ? Sun : contrastPreset === 'amber' ? Moon : Contrast;
 
   const renderSidebarNav = (suffix: string, collapsed = false) => (
     <div className="flex h-full flex-col justify-between">
@@ -274,7 +220,7 @@ export function SidebarLayout({
             title="CyberVerse"
             className="flex items-center text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400"
           >
-            <CyberVerseLogo size={collapsed ? 28 : 26} showWordmark={!collapsed} />
+            <CyberVerseLogo size={collapsed ? 30 : 28} showWordmark={!collapsed} />
           </button>
 
           {!collapsed && (
@@ -315,12 +261,12 @@ export function SidebarLayout({
 
         <nav
           aria-label="Primary security modules"
-          className={collapsed ? 'space-y-3 px-2 py-4' : 'space-y-5 px-3 py-5'}
+          className={collapsed ? 'space-y-2.5 px-2 py-4' : 'space-y-6 px-3 py-5'}
         >
-          {/* New Primary Tool: Cross-OS Endpoint Shield */}
-          <div>
+          {/* Core Device Protection */}
+          <div className="space-y-1">
             {!collapsed && (
-              <p className="px-3 pb-2 text-xs font-medium text-slate-500">
+              <p className="px-3 pb-1.5 text-[11px] font-medium uppercase tracking-wider text-slate-500">
                 {t.navGroups.endpoint}
               </p>
             )}
@@ -330,11 +276,11 @@ export function SidebarLayout({
               title={t.navItems.endpoint}
               aria-label={collapsed ? t.navItems.endpoint : undefined}
               aria-current={activeSection === 'endpoint' ? 'page' : undefined}
-              className={`relative flex w-full items-center rounded-md text-sm font-medium transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${
+              className={`relative flex w-full items-center rounded-lg text-sm font-medium transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${
                 collapsed ? 'justify-center p-2.5' : 'justify-between px-3 py-2.5'
               } ${
                 activeSection === 'endpoint'
-                  ? 'bg-slate-800/90 text-slate-50'
+                  ? 'bg-sky-500/15 text-slate-50 ring-1 ring-inset ring-sky-500/30'
                   : 'text-slate-300 hover:bg-slate-900 hover:text-slate-100'
               }`}
             >
@@ -346,14 +292,13 @@ export function SidebarLayout({
                 />
                 {!collapsed && <span className="truncate">{t.navItems.endpoint}</span>}
               </span>
-              {collapsed ? (
-                activeEndpointThreats > 0 && (
-                  <span className="absolute right-1 top-1 font-mono text-[9px] font-semibold text-amber-400">
-                    {activeEndpointThreats}
-                  </span>
-                )
-              ) : (
+              {!collapsed && activeEndpointThreats > 0 && (
                 <span className="ml-2 font-mono text-xs tabular-nums text-amber-400 shrink-0">
+                  {activeEndpointThreats}
+                </span>
+              )}
+              {collapsed && activeEndpointThreats > 0 && (
+                <span className="absolute right-1 top-1 font-mono text-[9px] font-semibold text-amber-400">
                   {activeEndpointThreats}
                 </span>
               )}
@@ -365,11 +310,11 @@ export function SidebarLayout({
               title={t.navItems.mobile}
               aria-label={collapsed ? t.navItems.mobile : undefined}
               aria-current={activeSection === 'mobile' ? 'page' : undefined}
-              className={`relative mt-1 flex w-full items-center rounded-md text-sm font-medium transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${
+              className={`relative flex w-full items-center rounded-lg text-sm font-medium transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${
                 collapsed ? 'justify-center p-2.5' : 'justify-between px-3 py-2.5'
               } ${
                 activeSection === 'mobile'
-                  ? 'bg-slate-800/90 text-slate-50'
+                  ? 'bg-sky-500/15 text-slate-50 ring-1 ring-inset ring-sky-500/30'
                   : 'text-slate-300 hover:bg-slate-900 hover:text-slate-100'
               }`}
             >
@@ -381,97 +326,103 @@ export function SidebarLayout({
                 />
                 {!collapsed && <span className="truncate">{t.navItems.mobile}</span>}
               </span>
-              {collapsed ? (
-                activeMobileFindings > 0 && (
-                  <span className="absolute right-1 top-1 font-mono text-[9px] font-semibold text-amber-400">
-                    {activeMobileFindings}
-                  </span>
-                )
-              ) : (
+              {!collapsed && activeMobileFindings > 0 && (
                 <span className="ml-2 font-mono text-xs tabular-nums text-amber-400 shrink-0">
+                  {activeMobileFindings}
+                </span>
+              )}
+              {collapsed && activeMobileFindings > 0 && (
+                <span className="absolute right-1 top-1 font-mono text-[9px] font-semibold text-amber-400">
                   {activeMobileFindings}
                 </span>
               )}
             </button>
           </div>
 
-          {/* Unified Collapsible Suite containing ALL prior tools */}
-          <div className="border-t border-slate-800/70 pt-4">
+          {/* Clean Single-Entry SOC Defense Tools Hub Box */}
+          <div className="space-y-1 border-t border-slate-800/70 pt-4">
             {!collapsed && (
+              <p className="px-3 pb-1.5 text-[11px] font-medium uppercase tracking-wider text-slate-500">
+                {t.navGroups.socSuite}
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={() => handleNavigate('hub')}
+              title={t.navItems.hub}
+              aria-label={collapsed ? t.navItems.hub : undefined}
+              aria-current={isInsideSocSuite ? 'page' : undefined}
+              className={`relative flex w-full items-center rounded-xl border text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${
+                collapsed ? 'justify-center p-2.5' : 'flex-col items-stretch gap-2 p-3'
+              } ${
+                isInsideSocSuite
+                  ? 'border-sky-500/40 bg-sky-500/10 text-slate-50'
+                  : 'border-slate-800 bg-[#0B1120] text-slate-200 hover:border-slate-700 hover:bg-slate-900'
+              }`}
+            >
+              {collapsed ? (
+                <LayoutGrid className={`h-4 w-4 ${isInsideSocSuite ? 'text-sky-400' : 'text-slate-400'}`} />
+              ) : (
+                <>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-2 text-sm font-semibold">
+                      <LayoutGrid className="h-4 w-4 text-sky-400 shrink-0" />
+                      <span>{t.navItems.hub}</span>
+                    </span>
+                    <span className="font-mono text-[11px] text-slate-400">9</span>
+                  </div>
+                  <p className="text-[11px] leading-snug text-slate-400">
+                    {lang === 'km'
+                      ? 'បណ្តុំឧបករណ៍វិភាគ, ផែនទី 3D, TLS, SQLi & PDF'
+                      : 'Overview, Threats, 3D Map, TLS, SQLi & Reports'}
+                  </p>
+                  {totalSocBadge > 0 && (
+                    <span className="font-mono text-[10px] text-amber-400">
+                      {openIncidentCount} {lang === 'km' ? 'ឧប្បត្តិហេតុ' : 'incidents'} · {openVulnCount}{' '}
+                      {lang === 'km' ? 'ចំណុចខ្សោយ' : 'findings'}
+                    </span>
+                  )}
+                </>
+              )}
+            </button>
+          </div>
+
+          {/* Owner / Admin Console (hidden for non-admins) */}
+          {isAppAdmin && (
+            <div className="space-y-1 border-t border-slate-800/70 pt-4">
+              {!collapsed && (
+                <p className="px-3 pb-1.5 text-[11px] font-medium uppercase tracking-wider text-emerald-500/80">
+                  {lang === 'km' ? 'ម្ចាស់កម្មវិធី' : 'Administration'}
+                </p>
+              )}
               <button
                 type="button"
-                onClick={() => setSocSuiteOpen((prev) => !prev)}
-                aria-expanded={socSuiteOpen}
-                className="flex w-full items-center justify-between rounded-md px-3 py-2 text-xs font-medium text-slate-400 transition-colors hover:text-slate-200"
+                onClick={() => handleNavigate('admin')}
+                title={t.navItems.admin}
+                aria-label={collapsed ? t.navItems.admin : undefined}
+                aria-current={activeSection === 'admin' ? 'page' : undefined}
+                className={`relative flex w-full items-center rounded-lg text-sm font-medium transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 ${
+                  collapsed ? 'justify-center p-2.5' : 'justify-between px-3 py-2.5'
+                } ${
+                  activeSection === 'admin'
+                    ? 'bg-emerald-500/15 text-emerald-100 ring-1 ring-inset ring-emerald-500/35'
+                    : 'text-emerald-300/90 hover:bg-emerald-950/30 hover:text-emerald-200'
+                }`}
               >
-                <span className="truncate">{t.navGroups.socSuite}</span>
-                {socSuiteOpen ? (
-                  <ChevronDown className="h-3.5 w-3.5 shrink-0" />
-                ) : (
-                  <ChevronRight className="h-3.5 w-3.5 shrink-0" />
-                )}
+                <span className="flex min-w-0 items-center gap-2.5 truncate">
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400" />
+                  {!collapsed && <span className="truncate">{t.navItems.admin}</span>}
+                </span>
               </button>
-            )}
-
-            {(socSuiteOpen || collapsed) && (
-              <ul className="mt-1 space-y-1">
-                {socSuiteItems.map((item) => {
-                  const Icon = item.icon;
-                  const active = activeSection === item.id;
-                  const count = getCountForSection(item.id);
-                  return (
-                    <li key={item.id}>
-                      <button
-                        type="button"
-                        onClick={() => handleNavigate(item.id)}
-                        title={item.label}
-                        aria-label={collapsed ? item.label : undefined}
-                        aria-current={active ? 'page' : undefined}
-                        className={`relative flex w-full items-center rounded-md text-sm font-medium transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${
-                          collapsed ? 'justify-center p-2.5' : 'justify-between px-3 py-2'
-                        } ${
-                          active
-                            ? 'bg-slate-800/90 text-slate-50'
-                            : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200'
-                        }`}
-                      >
-                        <span className="flex min-w-0 items-center gap-2.5 truncate">
-                          <Icon
-                            className={`h-4 w-4 shrink-0 ${
-                              active ? 'text-sky-400' : 'text-slate-500'
-                            }`}
-                          />
-                          {!collapsed && <span className="truncate">{item.label}</span>}
-                        </span>
-                        {!collapsed && (
-                          <span className="ml-2 flex items-center gap-1.5 shrink-0">
-                            {isGuest && item.guestLocked && (
-                              <Lock
-                                className="h-3 w-3 text-amber-400/90"
-                                aria-label={authCopy.loginRequired}
-                              />
-                            )}
-                            {count !== null && (
-                              <span className="font-mono text-xs tabular-nums text-slate-400">
-                                {count}
-                              </span>
-                            )}
-                          </span>
-                        )}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </div>
+            </div>
+          )}
         </nav>
       </div>
 
+      {/* Bottom Sidebar Area — Display Mode Switcher intentionally removed per user request (lives in top header only) */}
       {collapsed ? (
         <div className="flex flex-col items-center gap-2.5 border-t border-slate-800/80 px-2 py-4">
           <InstallAppButton lang={lang} compact />
-          {renderContrastToggle(true)}
           <div
             aria-hidden="true"
             title={`${session.name} (${isGuest ? authCopy.guestBadge : session.role})`}
@@ -504,7 +455,6 @@ export function SidebarLayout({
       ) : (
         <div className="space-y-3 border-t border-slate-800/80 px-4 py-4">
           <InstallAppButton lang={lang} />
-          {renderContrastToggle(false)}
 
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs text-slate-400">{t.langLabel}</span>
@@ -569,26 +519,27 @@ export function SidebarLayout({
     onClick: () => void;
   }> = [
     {
-      id: 'overview',
-      label: lang === 'km' ? 'ទិដ្ឋភាព' : 'Overview',
-      icon: LayoutDashboard,
-      active: activeSection === 'overview',
-      onClick: () => handleNavigate('overview'),
-    },
-    {
-      id: 'network',
-      label: lang === 'km' ? 'បណ្តាញ' : 'Network',
-      icon: Network,
-      active: activeSection === 'network',
-      onClick: () => handleNavigate('network'),
-    },
-    {
       id: 'endpoint',
-      label: lang === 'km' ? 'កុំព្យូទ័រ' : 'Endpoint',
+      label: lang === 'km' ? 'កុំព្យូទ័រ' : 'PC Shield',
       icon: Laptop,
       active: activeSection === 'endpoint',
       badge: activeEndpointThreats > 0 ? activeEndpointThreats : undefined,
       onClick: () => handleNavigate('endpoint'),
+    },
+    {
+      id: 'mobile',
+      label: lang === 'km' ? 'ទូរស័ព្ទ' : 'Mobile',
+      icon: Smartphone,
+      active: activeSection === 'mobile',
+      badge: activeMobileFindings > 0 ? activeMobileFindings : undefined,
+      onClick: () => handleNavigate('mobile'),
+    },
+    {
+      id: 'hub',
+      label: lang === 'km' ? 'SOC Hub' : 'SOC Hub',
+      icon: Network,
+      active: isInsideSocSuite,
+      onClick: () => handleNavigate('hub'),
     },
     {
       id: 'alerts',
@@ -640,7 +591,7 @@ export function SidebarLayout({
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="cv-header sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-slate-800/80 bg-[#0B1120]/95 px-4 backdrop-blur-sm sm:px-6 lg:h-16 lg:px-8">
-          <div className="flex min-w-0 items-center gap-3">
+          <div className="flex min-w-0 items-center gap-2.5">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
@@ -649,6 +600,16 @@ export function SidebarLayout({
             >
               <Menu className="h-5 w-5" />
             </button>
+            {isInsideSocSubModule && (
+              <button
+                type="button"
+                onClick={() => handleNavigate('hub')}
+                className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-800 bg-[#111827] px-2.5 py-1 text-xs font-medium text-sky-400 transition-colors hover:border-sky-500/40 hover:bg-slate-800 whitespace-nowrap"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">{lang === 'km' ? 'ត្រឡប់ Hub' : 'SOC Hub'}</span>
+              </button>
+            )}
             <div className="flex min-w-0 items-center gap-2 text-sm">
               <span className="hidden items-center gap-1.5 text-slate-500 sm:inline-flex">
                 <CyberVerseLogo size={18} />
@@ -680,39 +641,74 @@ export function SidebarLayout({
               </button>
             )}
             {headerAlerts}
+
+            {/* Top-Header-Only 5-Mode Display Mode Popover */}
             {onChangeContrastPreset && (
-              <button
-                type="button"
-                onClick={() =>
-                  onChangeContrastPreset(contrastPreset === 'light' ? 'space' : 'light')
-                }
-                aria-label={
-                  contrastPreset === 'light'
-                    ? lang === 'km'
-                      ? 'ប្តូរទៅ Dark Mode'
-                      : 'Switch to Dark Mode'
-                    : lang === 'km'
-                      ? 'ប្តូរទៅ Light Mode'
-                      : 'Switch to Light Mode'
-                }
-                title={
-                  contrastPreset === 'light'
-                    ? lang === 'km'
-                      ? 'ប្តូរទៅ Dark Mode'
-                      : 'Switch to Dark Mode'
-                    : lang === 'km'
-                      ? 'ប្តូរទៅ Light Mode'
-                      : 'Switch to Light Mode'
-                }
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-slate-800 bg-[#0B1120] text-slate-300 transition-colors hover:border-slate-700 hover:text-sky-400"
-              >
-                {contrastPreset === 'light' ? (
-                  <Moon className="h-4 w-4" />
-                ) : (
-                  <Sun className="h-4 w-4" />
+              <div className="relative shrink-0" ref={modeMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => setModeMenuOpen((prev) => !prev)}
+                  aria-haspopup="menu"
+                  aria-expanded={modeMenuOpen}
+                  aria-label={lang === 'km' ? 'ជ្រើសរើសទម្រង់ពន្លឺអេក្រង់' : 'Display mode menu'}
+                  title={lang === 'km' ? 'ទម្រង់អេក្រង់' : 'Display Mode'}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-md border border-slate-800 bg-[#0B1120] px-2.5 text-xs font-medium text-slate-200 transition-colors hover:border-slate-700 hover:text-sky-400 whitespace-nowrap"
+                >
+                  <HeaderModeIcon className="h-4 w-4 shrink-0" />
+                  <span className="hidden md:inline">
+                    {lang === 'km' ? activeContrastOpt.labelKm : activeContrastOpt.label}
+                  </span>
+                </button>
+
+                {modeMenuOpen && (
+                  <div
+                    role="menu"
+                    aria-label={lang === 'km' ? 'ទម្រង់ពន្លឺអេក្រង់' : 'Display modes'}
+                    className="absolute right-0 top-11 z-50 w-52 rounded-xl border border-slate-700/80 bg-[#0E1626] p-1.5 shadow-2xl"
+                  >
+                    <p className="px-2.5 py-1 text-[11px] font-medium text-slate-400">
+                      {lang === 'km' ? 'ទម្រង់អេក្រង់' : 'Display Mode'}
+                    </p>
+                    {contrastOptions.map((opt) => {
+                      const active = opt.id === contrastPreset;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={active}
+                          onClick={() => {
+                            onChangeContrastPreset(opt.id);
+                            setModeMenuOpen(false);
+                          }}
+                          className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors ${
+                            active
+                              ? 'bg-sky-500/15 text-sky-300'
+                              : 'text-slate-200 hover:bg-slate-800/80'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2.5">
+                            <span
+                              className="h-3.5 w-3.5 rounded-full border border-slate-500/60 shrink-0"
+                              style={{ backgroundColor: opt.swatch }}
+                              aria-hidden="true"
+                            />
+                            <span>
+                              <span className="block font-medium">
+                                {lang === 'km' ? opt.labelKm : opt.label}
+                              </span>
+                              <span className="block text-[10px] text-slate-400">{opt.hint}</span>
+                            </span>
+                          </span>
+                          {active && <Check className="h-3.5 w-3.5 text-sky-400 shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
                 )}
-              </button>
+              </div>
             )}
+
             <div className="hidden sm:block">{renderLanguageToggle('topbar')}</div>
             <button
               type="button"
@@ -762,7 +758,7 @@ export function SidebarLayout({
         </main>
       </div>
 
-      {/* Mobile Thumb-Friendly Bottom Tab Bar (56px height, keeps sticky total <= 15% of 844px) */}
+      {/* Mobile Thumb-Friendly Bottom Tab Bar */}
       <nav
         aria-label={lang === 'km' ? 'ការរុករកចល័ត' : 'Mobile quick navigation'}
         className="cv-sidebar fixed inset-x-0 bottom-0 z-40 grid h-14 grid-cols-4 border-t border-slate-800/90 bg-[#0E1626]/95 backdrop-blur-md lg:hidden"

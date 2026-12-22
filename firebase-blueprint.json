@@ -249,9 +249,100 @@
         }
       },
       "required": ["ownerId", "incidentId", "status", "assignee", "completedSteps", "updatedAt"]
+    },
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Global CyberVerse feature flags and maintenance settings managed exclusively by verified app admins.",
+      "type": "object",
+      "properties": {
+        "endpointShieldEnabled": { "type": "boolean" },
+        "mobileRepairEnabled": { "type": "boolean" },
+        "liveDomainAuditEnabled": { "type": "boolean" },
+        "wifiRecoveryEnabled": { "type": "boolean" },
+        "guestAccessEnabled": { "type": "boolean" },
+        "maintenanceMode": { "type": "boolean" },
+        "maintenanceMessage": { "type": "string", "maxLength": 400 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "endpointShieldEnabled",
+        "mobileRepairEnabled",
+        "liveDomainAuditEnabled",
+        "wifiRecoveryEnabled",
+        "guestAccessEnabled",
+        "maintenanceMode",
+        "maintenanceMessage",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "ModerationUserRecord": {
+      "title": "ModerationUserRecord",
+      "description": "Privacy-respecting user status record for owner moderation (contains NO private files, passwords, or device contents).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "maskedEmail": { "type": "string", "maxLength": 200 },
+        "role": { "type": "string", "enum": ["Security Admin", "SOC Analyst", "Endpoint Engineer"] },
+        "status": { "type": "string", "enum": ["active", "suspended"] },
+        "abuseFlags": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 300 },
+        "lastSeenAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "maskedEmail", "role", "status", "abuseFlags", "reason", "lastSeenAt", "updatedAt"]
+    },
+    "AbuseReportRecord": {
+      "title": "AbuseReportRecord",
+      "description": "Security or abuse incident report submitted by verified users for admin review.",
+      "type": "object",
+      "properties": {
+        "reporterUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetUid": { "type": "string", "maxLength": 128 },
+        "category": { "type": "string", "enum": ["spam", "abuse", "unauthorized_access", "bug_exploit", "other"] },
+        "summary": { "type": "string", "minLength": 5, "maxLength": 500 },
+        "status": { "type": "string", "enum": ["open", "reviewed", "resolved", "dismissed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterUid", "targetUid", "category", "summary", "status", "createdAt", "updatedAt"]
+    },
+    "AdminAuditLogRecord": {
+      "title": "AdminAuditLogRecord",
+      "description": "Immutable administrative action log for accountability.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "action": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "target": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "detail": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "action", "target", "detail", "createdAt"]
     }
   },
   "firestore": {
+    "/admins/{adminUid}": {
+      "description": "Owner-managed whitelist of delegated admin UIDs."
+    },
+    "/appConfig/{configId}": {
+      "schema": { "$ref": "#/entities/AppConfig" },
+      "description": "Global feature toggles and maintenance mode configuration."
+    },
+    "/moderationUsers/{userId}": {
+      "schema": { "$ref": "#/entities/ModerationUserRecord" },
+      "description": "Privacy-safe user access/suspension registry visible only to owner/admin and the user themselves."
+    },
+    "/abuseReports/{reportId}": {
+      "schema": { "$ref": "#/entities/AbuseReportRecord" },
+      "description": "Abuse and security violation reports triaged by admins."
+    },
+    "/adminAuditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminAuditLogRecord" },
+      "description": "Immutable audit trail of admin actions."
+    },
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
       "description": "Owner-only CyberVerse user profile containing private email and role."

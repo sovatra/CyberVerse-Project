@@ -5,6 +5,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
+import { AdminDashboardView } from './components/AdminDashboardView';
 import { AlertRulesView } from './components/AlertRulesView';
 import { AuthGateModal } from './components/AuthGateModal';
 import { CommandPaletteModal } from './components/CommandPaletteModal';
@@ -23,10 +24,19 @@ import {
   type SecurityUtilityTab,
 } from './components/SecurityUtilitiesView';
 import { SidebarLayout, type ContrastPreset } from './components/SidebarLayout';
+import { SocToolsHub } from './components/SocToolsHub';
 import { SqliDetectorView } from './components/SqliDetectorView';
 import { ThreatFeedView } from './components/ThreatFeedView';
 import { TlsAnalyzerView } from './components/TlsAnalyzerView';
 import { VulnScannerView } from './components/VulnScannerView';
+import {
+  checkIsDelegatedAdmin,
+  DEFAULT_APP_CONFIG,
+  fetchGlobalAppConfig,
+  isOwnerAdminUser,
+  syncOwnModerationRecord,
+  type AppFeatureConfig,
+} from './lib/adminSync';
 import { evaluateEventAgainstRules } from './lib/alertEngine';
 import {
   canPerformProtectedAction,
@@ -241,6 +251,9 @@ export default function App() {
   );
   const [cloudUid, setCloudUid] = useState<string | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [appConfig, setAppConfig] = useState<AppFeatureConfig>(DEFAULT_APP_CONFIG);
+  const [isAppAdmin, setIsAppAdmin] = useState(false);
+  const [userSuspendedReason, setUserSuspendedReason] = useState<string | null>(null);
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -366,14 +379,28 @@ export default function App() {
     completedStepsByIncident,
   ]);
 
-  // Startup Firestore connectivity test + Auth state gate
+  // Startup Firestore connectivity test + global appConfig + Auth state gate
   useEffect(() => {
     void testConnection();
+    void fetchGlobalAppConfig().then((cfg) => setAppConfig(cfg));
     const unsub = onAuthStateChanged(auth, async (fbUser) => {
       if (fbUser && fbUser.emailVerified) {
         setCloudUid(fbUser.uid);
         try {
-          const profile = await ensureUserProfile(fbUser);
+          const [profile, delegated] = await Promise.all([
+            ensureUserProfile(fbUser),
+            isOwnerAdminUser(fbUser) ? Promise.resolve(true) : checkIsDelegatedAdmin(fbUser.uid),
+          ]);
+          const ownerOrAdmin = isOwnerAdminUser(fbUser) || delegated;
+          setIsAppAdmin(ownerOrAdmin);
+          const modRecord = await syncOwnModerationRecord(fbUser, profile.role).catch(() => null);
+          if (modRecord?.status === 'suspended' && !ownerOrAdmin) {
+            setUserSuspendedReason(
+              modRecord.reason || 'Your account has been suspended by the app administrator.'
+            );
+          } else {
+            setUserSuspendedReason(null);
+          }
           setSession((prev) =>
             prev?.authProvider === 'firebase-google' && prev.id === fbUser.uid
               ? prev
@@ -426,6 +453,8 @@ export default function App() {
         }
       } else {
         setCloudUid(null);
+        setIsAppAdmin(false);
+        setUserSuspendedReason(null);
       }
       setAuthReady(true);
     });
@@ -661,6 +690,8 @@ export default function App() {
     if (session?.authProvider === 'firebase-google') {
       void signOut(auth).catch((err) => console.error(err));
     }
+    setIsAppAdmin(false);
+    setUserSuspendedReason(null);
     setSession(null);
   };
 
@@ -865,6 +896,69 @@ export default function App() {
     );
   }
 
+  // Enforce suspended user block (never blocks owner/admin)
+  if (userSuspendedReason && !isAppAdmin) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#0B1120] p-6 text-slate-100">
+        <div className="max-w-md rounded-2xl border border-red-800/70 bg-[#111827] p-6 text-center">
+          <h1 className="font-display text-lg font-semibold text-red-300">
+            {lang === 'km' ? 'គណនីត្រូវបានផ្អាកបណ្តោះអាសន្ន' : 'Account Suspended'}
+          </h1>
+          <p className="mt-2 text-xs leading-relaxed text-slate-300">{userSuspendedReason}</p>
+          <button
+            type="button"
+            onClick={handleSignOut}
+            className="mt-5 rounded-md bg-slate-800 px-4 py-2 text-xs font-medium text-slate-100 hover:bg-slate-700"
+          >
+            {lang === 'km' ? 'ចាកចេញ' : 'Sign Out'}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // Enforce global maintenance mode (owner/admin always retains full access)
+  if (appConfig.maintenanceMode && !isAppAdmin) {
+    return (
+      <>
+        <div className="flex min-h-screen items-center justify-center bg-[#0B1120] p-6 text-slate-100">
+          <div className="max-w-md rounded-2xl border border-amber-700/60 bg-[#111827] p-6 text-center">
+            <h1 className="font-display text-lg font-semibold text-amber-300">
+              {lang === 'km' ? 'កំពុងថែទាំប្រព័ន្ធ' : 'Scheduled Maintenance'}
+            </h1>
+            <p className="mt-2 text-xs leading-relaxed text-slate-300">
+              {appConfig.maintenanceMessage}
+            </p>
+            <div className="mt-5 flex justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => openLoginModal()}
+                className="rounded-md bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400"
+              >
+                {lang === 'km' ? 'ចូលជា Admin' : 'Owner Sign In'}
+              </button>
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="rounded-md border border-slate-700 bg-[#0B1120] px-4 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800"
+              >
+                {lang === 'km' ? 'ចាកចេញ' : 'Back'}
+              </button>
+            </div>
+          </div>
+        </div>
+        <AuthGateModal
+          open={authModalState.open}
+          reason={authModalState.reason}
+          accounts={accounts}
+          lang={lang}
+          onClose={() => setAuthModalState({ open: false })}
+          onAuthenticated={handleAuthenticated}
+        />
+      </>
+    );
+  }
+
   return (
     <>
       <SidebarLayout
@@ -877,6 +971,7 @@ export default function App() {
         onOpenAlertsDrawer={() => setAlertsDrawerOpen(true)}
         onSignOut={handleSignOut}
         session={session}
+        isAppAdmin={isAppAdmin}
         openIncidentCount={openIncidentCount}
         openVulnCount={openVulnCount}
         activeRuleCount={activeRuleCount}
@@ -908,63 +1003,100 @@ export default function App() {
         }
       >
 
-        {activeSection === 'endpoint' && (
-          <EndpointSecurityView
-            devices={devices}
-            findings={endpointFindings}
-            persistence={persistence}
-            processes={processes}
-            isGuest={isGuest}
+        {activeSection === 'endpoint' &&
+          (!appConfig.endpointShieldEnabled && !isAppAdmin ? (
+            <div className="rounded-xl border border-amber-700/50 bg-[#111827] p-8 text-center text-sm text-amber-200">
+              {lang === 'km'
+                ? 'មុខងារការពារកុំព្យូទ័រត្រូវបានផ្អាកបណ្តោះអាសន្នដោយ Admin។'
+                : 'Endpoint Shield is temporarily paused by the administrator.'}
+            </div>
+          ) : (
+            <EndpointSecurityView
+              devices={devices}
+              findings={endpointFindings}
+              persistence={persistence}
+              processes={processes}
+              isGuest={isGuest}
+              lang={lang}
+              onAuthorizeDevice={handleAuthorizeDevice}
+              onRunScan={handleRunEndpointScan}
+              onQuarantineFile={handleQuarantineFile}
+              onDeleteFiles={handleDeleteFiles}
+              onRestoreFile={handleRestoreFile}
+              onTogglePersistence={handleTogglePersistence}
+              onTerminateProcess={handleTerminateProcess}
+              onToggleDeviceSetting={handleToggleDeviceSetting}
+              onRequireLogin={(reason) => openLoginModal(reason)}
+            />
+          ))}
+
+        {activeSection === 'mobile' &&
+          (!appConfig.mobileRepairEnabled && !isAppAdmin ? (
+            <div className="rounded-xl border border-amber-700/50 bg-[#111827] p-8 text-center text-sm text-amber-200">
+              {lang === 'km'
+                ? 'មុខងារជួសជុលទូរស័ព្ទត្រូវបានផ្អាកបណ្តោះអាសន្នដោយ Admin។'
+                : 'Mobile & iPad Repair Hub is temporarily paused by the administrator.'}
+            </div>
+          ) : (
+            <MobileSecurityView
+              devices={mobileDevices}
+              findings={mobileFindings}
+              completedRepairSteps={completedRepairSteps}
+              completedHardeningIds={completedHardeningIds}
+              isGuest={isGuest}
+              lang={lang}
+              onAuthorizeDevice={(deviceId) =>
+                setMobileDevices((prev) =>
+                  prev.map((d) =>
+                    d.id === deviceId
+                      ? { ...d, authorized: true, lastCheckedAt: new Date().toISOString() }
+                      : d
+                  )
+                )
+              }
+              onUpdateFindingStatus={(findingId, status) =>
+                setMobileFindings((prev) =>
+                  prev.map((f) => (f.id === findingId ? { ...f, status } : f))
+                )
+              }
+              onToggleRepairStep={(stepId) =>
+                setCompletedRepairSteps((prev) =>
+                  prev.includes(stepId) ? prev.filter((id) => id !== stepId) : [...prev, stepId]
+                )
+              }
+              onToggleHardeningItem={(itemId) =>
+                setCompletedHardeningIds((prev) =>
+                  prev.includes(itemId) ? prev.filter((id) => id !== itemId) : [...prev, itemId]
+                )
+              }
+              onRequireLogin={(reason) => openLoginModal(reason)}
+              onOpenSavedWifi={() => {
+                setUtilityInitialTab('savedwifi');
+                setActiveSection('toolkit');
+              }}
+            />
+          ))}
+
+        {activeSection === 'hub' && (
+          <SocToolsHub
             lang={lang}
-            onAuthorizeDevice={handleAuthorizeDevice}
-            onRunScan={handleRunEndpointScan}
-            onQuarantineFile={handleQuarantineFile}
-            onDeleteFiles={handleDeleteFiles}
-            onRestoreFile={handleRestoreFile}
-            onTogglePersistence={handleTogglePersistence}
-            onTerminateProcess={handleTerminateProcess}
-            onToggleDeviceSetting={handleToggleDeviceSetting}
-            onRequireLogin={(reason) => openLoginModal(reason)}
+            isGuest={isGuest}
+            openIncidentCount={openIncidentCount}
+            openVulnCount={openVulnCount}
+            activeRuleCount={activeRuleCount}
+            liveDomainAuditEnabled={appConfig.liveDomainAuditEnabled}
+            wifiRecoveryEnabled={appConfig.wifiRecoveryEnabled}
+            onSelectSection={setActiveSection}
           />
         )}
 
-        {activeSection === 'mobile' && (
-          <MobileSecurityView
-            devices={mobileDevices}
-            findings={mobileFindings}
-            completedRepairSteps={completedRepairSteps}
-            completedHardeningIds={completedHardeningIds}
-            isGuest={isGuest}
+        {activeSection === 'admin' && isAppAdmin && cloudUid && (
+          <AdminDashboardView
             lang={lang}
-            onAuthorizeDevice={(deviceId) =>
-              setMobileDevices((prev) =>
-                prev.map((d) =>
-                  d.id === deviceId
-                    ? { ...d, authorized: true, lastCheckedAt: new Date().toISOString() }
-                    : d
-                )
-              )
-            }
-            onUpdateFindingStatus={(findingId, status) =>
-              setMobileFindings((prev) =>
-                prev.map((f) => (f.id === findingId ? { ...f, status } : f))
-              )
-            }
-            onToggleRepairStep={(stepId) =>
-              setCompletedRepairSteps((prev) =>
-                prev.includes(stepId) ? prev.filter((id) => id !== stepId) : [...prev, stepId]
-              )
-            }
-            onToggleHardeningItem={(itemId) =>
-              setCompletedHardeningIds((prev) =>
-                prev.includes(itemId) ? prev.filter((id) => id !== itemId) : [...prev, itemId]
-              )
-            }
-            onRequireLogin={(reason) => openLoginModal(reason)}
-            onOpenSavedWifi={() => {
-              setUtilityInitialTab('savedwifi');
-              setActiveSection('toolkit');
-            }}
+            actorUid={cloudUid}
+            actorEmail={session.email}
+            config={appConfig}
+            onConfigChange={setAppConfig}
           />
         )}
 

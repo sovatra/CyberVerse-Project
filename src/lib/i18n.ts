@@ -113,6 +113,12 @@ export interface TranslationDictionary {
     portAuditorSub: string;
     auditButton: string;
     resetSample: string;
+    heatmapToggle: string;
+    heatmapTitle: string;
+    heatmapSubtitle: string;
+    heatmapLegendLow: string;
+    heatmapLegendHigh: string;
+    heatmapFilterHint: string;
   };
   severities: Record<Severity, string>;
   statuses: Record<IncidentStatus, string>;
@@ -131,6 +137,7 @@ const EN_DICT: TranslationDictionary = {
   navItems: {
     endpoint: 'Endpoint Shield',
     mobile: 'Mobile Shield & Repair',
+    hub: 'SOC Tools Hub',
     overview: 'SOC Overview',
     threats: 'Threat Feed',
     vulnerabilities: 'Vulnerability Scanner',
@@ -140,10 +147,12 @@ const EN_DICT: TranslationDictionary = {
     toolkit: 'Hygiene & Forensics',
     alerts: 'Alert Rules',
     reports: 'Reports & Team',
+    admin: 'Admin Console',
   },
   sectionTitles: {
     endpoint: 'CyberVerse Endpoint Shield',
     mobile: 'Mobile Shield & Repair Hub',
+    hub: 'SOC Defense Tools Hub',
     overview: 'SOC Overview',
     threats: 'Real-Time Threat Feed',
     vulnerabilities: 'Automated Vulnerability Scanner',
@@ -153,6 +162,7 @@ const EN_DICT: TranslationDictionary = {
     toolkit: 'Hygiene & Forensics Utilities',
     alerts: 'Customizable Alert Rules',
     reports: 'PDF Reports & Team Collaboration',
+    admin: 'Owner Admin Dashboard',
   },
   header: {
     exportPdf: 'Export PDF Report',
@@ -255,6 +265,12 @@ const EN_DICT: TranslationDictionary = {
     portAuditorSub: 'Audit internal port inventory output locally and generate defensive firewall rules',
     auditButton: 'Audit Port Manifest',
     resetSample: 'Reset Sample',
+    heatmapToggle: 'Heatmap Layer',
+    heatmapTitle: 'GeoIP Threat Intensity Heatmap (By Continent)',
+    heatmapSubtitle: 'Attack traffic density aggregated across all 6 continents by volume and severity weight — click any continent to filter',
+    heatmapLegendLow: 'Low',
+    heatmapLegendHigh: 'Critical',
+    heatmapFilterHint: 'Showing continent',
   },
   severities: {
     critical: 'Critical',
@@ -284,6 +300,7 @@ const KM_DICT: TranslationDictionary = {
   navItems: {
     endpoint: 'ការពារប្រព័ន្ធ & មេរោគ',
     mobile: 'ការពារ & ជួសជុលទូរស័ព្ទ',
+    hub: 'បណ្តុំឧបករណ៍ SOC',
     overview: 'ទិដ្ឋភាពរួម SOC',
     threats: 'លំហូរការគំរាមកំហែង',
     vulnerabilities: 'ស្កេនចំណុចខ្សោយ',
@@ -293,10 +310,12 @@ const KM_DICT: TranslationDictionary = {
     toolkit: 'សុវត្ថិភាពពាក្យសម្ងាត់ & អ៊ីមែល',
     alerts: 'ច្បាប់ជូនដំណឹង',
     reports: 'របាយការណ៍ PDF & ក្រុម',
+    admin: 'ផ្ទាំងគ្រប់គ្រង Admin',
   },
   sectionTitles: {
     endpoint: 'ការពារប្រព័ន្ធកុំព្យូទ័រ និងស្វែងរកមេរោគ (CyberVerse)',
     mobile: 'មជ្ឈមណ្ឌលការពារ និងជួសជុលទូរស័ព្ទ (iOS / Android / OS ផ្សេង)',
+    hub: 'បណ្តុំឧបករណ៍ SOC ទាំងអស់',
     overview: 'ទិដ្ឋភាពរួមមជ្ឈមណ្ឌលប្រតិបត្តិការសន្តិសុខ (SOC)',
     threats: 'ការតាមដានការគំរាមកំហែងតាមពេលវេលាជាក់ស្តែង',
     vulnerabilities: 'ឧបករណ៍ស្កេនចំណុចខ្សោយដោយស្វ័យប្រវត្តិ',
@@ -306,6 +325,7 @@ const KM_DICT: TranslationDictionary = {
     toolkit: 'ឧបករណ៍ពាក្យសម្ងាត់, វិភាគអ៊ីមែល & Wi-Fi',
     alerts: 'ការកំណត់ច្បាប់ជូនដំណឹងបន្ទាន់',
     reports: 'របាយការណ៍ PDF និងកិច្ចសហការក្រុម',
+    admin: 'ផ្ទាំងគ្រប់គ្រងម្ចាស់កម្មវិធី (Admin Dashboard)',
   },
   header: {
     exportPdf: 'ទាញយករបាយការណ៍ PDF',
@@ -408,6 +428,12 @@ const KM_DICT: TranslationDictionary = {
     portAuditorSub: 'វិភាគបញ្ជីច្រកបណ្តាញ និងបង្កើតច្បាប់ការពារ Firewall ដោយស្វ័យប្រវត្តិ',
     auditButton: 'វិភាគបញ្ជីច្រកបណ្តាញ',
     resetSample: 'កំណត់គំរូដើមវិញ',
+    heatmapToggle: 'ស្រទាប់កម្តៅ GeoIP',
+    heatmapTitle: 'ផែនទីកម្តៅអាំងតង់ស៊ីតេការគំរាមកំហែង GeoIP (តាមទ្វីប)',
+    heatmapSubtitle: 'ដង់ស៊ីតេចរាចរណ៍វាយប្រហារសរុបតាមទ្វីបទាំង ៦ គិតតាមទំហំ Mbps និងកម្រិតហានិភ័យ — ចុចលើទ្វីបណាមួយដើម្បីតម្រង',
+    heatmapLegendLow: 'ទាប',
+    heatmapLegendHigh: 'ធ្ងន់ធ្ងរ',
+    heatmapFilterHint: 'កំពុងបង្ហាញទ្វីប',
   },
   severities: {
     critical: 'ធ្ងន់ធ្ងរ',

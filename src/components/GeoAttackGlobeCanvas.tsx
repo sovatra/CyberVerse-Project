@@ -1,5 +1,10 @@
 import { useMemo, useState } from 'react';
-import { Pause, Play, ShieldAlert } from 'lucide-react';
+import { Flame, Pause, Play, ShieldAlert } from 'lucide-react';
+import type {
+  ContinentHeatMetric,
+  ContinentId,
+  HeatHotspot,
+} from '../lib/geoHeatmap';
 import { SOC_DEFENSE_HUBS } from '../lib/geoTelemetry';
 import { getTranslations } from '../lib/i18n';
 import type { GeoAttackVector, Language } from '../lib/types';
@@ -20,6 +25,11 @@ interface GeoAttackGlobeCanvasProps {
   lang: Language;
   mode?: MapViewMode;
   onFallbackToWorldMap?: () => void;
+  showHeatmap?: boolean;
+  onToggleHeatmap?: () => void;
+  heatHotspots?: HeatHotspot[];
+  continentMetrics?: ContinentHeatMetric[];
+  highlightContinent?: ContinentId | null;
 }
 
 export function GeoAttackGlobeCanvas({
@@ -31,6 +41,11 @@ export function GeoAttackGlobeCanvas({
   lang,
   mode = 'globe3d',
   onFallbackToWorldMap,
+  showHeatmap = false,
+  onToggleHeatmap,
+  heatHotspots = [],
+  continentMetrics = [],
+  highlightContinent = null,
 }: GeoAttackGlobeCanvasProps) {
   const t = getTranslations(lang);
   const [autoRotate, setAutoRotate] = useState(true);
@@ -175,6 +190,26 @@ export function GeoAttackGlobeCanvas({
             </button>
           </div>
 
+          {onToggleHeatmap && (
+            <button
+              type="button"
+              aria-pressed={showHeatmap && mode === 'worldmap'}
+              onClick={onToggleHeatmap}
+              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                showHeatmap && mode === 'worldmap'
+                  ? 'border-orange-500/70 bg-orange-950/40 text-orange-200 hover:bg-orange-950/60'
+                  : 'border-slate-700 bg-[#0B1120] text-slate-200 hover:bg-slate-800'
+              }`}
+            >
+              <Flame
+                className={`h-3.5 w-3.5 ${
+                  showHeatmap && mode === 'worldmap' ? 'text-orange-400' : 'text-slate-400'
+                }`}
+              />
+              <span>{t.network.heatmapToggle}</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => setAutoRotate((prev) => !prev)}
@@ -247,6 +282,12 @@ export function GeoAttackGlobeCanvas({
             calloutAccent={calloutAccent}
             onSelectNode={handleNodeClick}
             ariaLabel={t.network.worldMapTitle}
+            showHeatmap={showHeatmap}
+            heatHotspots={heatHotspots}
+            continentMetrics={continentMetrics}
+            highlightContinent={highlightContinent}
+            heatLowLabel={t.network.heatmapLegendLow}
+            heatHighLabel={t.network.heatmapLegendHigh}
           />
         )}
       </div>
