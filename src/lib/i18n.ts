@@ -137,6 +137,7 @@ const EN_DICT: TranslationDictionary = {
   navItems: {
     endpoint: 'Endpoint Shield',
     mobile: 'Mobile Shield & Repair',
+    itspro: 'System Command Hub',
     hub: 'SOC Tools Hub',
     overview: 'SOC Overview',
     threats: 'Threat Feed',
@@ -147,11 +148,13 @@ const EN_DICT: TranslationDictionary = {
     toolkit: 'Hygiene & Forensics',
     alerts: 'Alert Rules',
     reports: 'Reports & Team',
+    settings: 'Profile & Settings',
     admin: 'Admin Console',
   },
   sectionTitles: {
     endpoint: 'CyberVerse Endpoint Shield',
     mobile: 'Mobile Shield & Repair Hub',
+    itspro: 'System Command Hub',
     hub: 'SOC Defense Tools Hub',
     overview: 'SOC Overview',
     threats: 'Real-Time Threat Feed',
@@ -162,6 +165,7 @@ const EN_DICT: TranslationDictionary = {
     toolkit: 'Hygiene & Forensics Utilities',
     alerts: 'Customizable Alert Rules',
     reports: 'PDF Reports & Team Collaboration',
+    settings: 'Profile & App Settings',
     admin: 'Owner Admin Dashboard',
   },
   header: {
@@ -300,6 +304,7 @@ const KM_DICT: TranslationDictionary = {
   navItems: {
     endpoint: 'ការពារប្រព័ន្ធ & មេរោគ',
     mobile: 'ការពារ & ជួសជុលទូរស័ព្ទ',
+    itspro: 'មជ្ឈមណ្ឌលបច្ចេកទេស',
     hub: 'បណ្តុំឧបករណ៍ SOC',
     overview: 'ទិដ្ឋភាពរួម SOC',
     threats: 'លំហូរការគំរាមកំហែង',
@@ -310,11 +315,13 @@ const KM_DICT: TranslationDictionary = {
     toolkit: 'សុវត្ថិភាពពាក្យសម្ងាត់ & អ៊ីមែល',
     alerts: 'ច្បាប់ជូនដំណឹង',
     reports: 'របាយការណ៍ PDF & ក្រុម',
+    settings: 'ប្រវត្តិរូប & ការកំណត់',
     admin: 'ផ្ទាំងគ្រប់គ្រង Admin',
   },
   sectionTitles: {
     endpoint: 'ការពារប្រព័ន្ធកុំព្យូទ័រ និងស្វែងរកមេរោគ (CyberVerse)',
     mobile: 'មជ្ឈមណ្ឌលការពារ និងជួសជុលទូរស័ព្ទ (iOS / Android / OS ផ្សេង)',
+    itspro: 'មជ្ឈមណ្ឌលបច្ចេកទេស',
     hub: 'បណ្តុំឧបករណ៍ SOC ទាំងអស់',
     overview: 'ទិដ្ឋភាពរួមមជ្ឈមណ្ឌលប្រតិបត្តិការសន្តិសុខ (SOC)',
     threats: 'ការតាមដានការគំរាមកំហែងតាមពេលវេលាជាក់ស្តែង',
@@ -325,6 +332,7 @@ const KM_DICT: TranslationDictionary = {
     toolkit: 'ឧបករណ៍ពាក្យសម្ងាត់, វិភាគអ៊ីមែល & Wi-Fi',
     alerts: 'ការកំណត់ច្បាប់ជូនដំណឹងបន្ទាន់',
     reports: 'របាយការណ៍ PDF និងកិច្ចសហការក្រុម',
+    settings: 'ប្រវត្តិរូប & ការកំណត់កម្មវិធី',
     admin: 'ផ្ទាំងគ្រប់គ្រងម្ចាស់កម្មវិធី (Admin Dashboard)',
   },
   header: {

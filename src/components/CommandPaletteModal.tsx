@@ -14,10 +14,13 @@ import {
   Search,
   Server,
   ShieldAlert,
+  ShieldCheck,
   Smartphone,
+  Wrench,
   X,
 } from 'lucide-react';
 import { getTranslations } from '../lib/i18n';
+import { ITS_REPAIR_ACTIONS } from '../lib/itsProData';
 import type {
   EndpointFileFinding,
   Language,
@@ -30,6 +33,7 @@ interface CommandPaletteModalProps {
   open: boolean;
   onClose: () => void;
   lang: Language;
+  isAppAdmin?: boolean;
   threats: ThreatEvent[];
   endpointFindings: EndpointFileFinding[];
   nodes: NetworkNode[];
@@ -52,6 +56,7 @@ export function CommandPaletteModal({
   open,
   onClose,
   lang,
+  isAppAdmin = false,
   threats,
   endpointFindings,
   nodes,
@@ -81,6 +86,7 @@ export function CommandPaletteModal({
     const tools: Array<{ id: NavSection; label: string; desc: string }> = [
       { id: 'endpoint', label: t.navItems.endpoint, desc: 'Windows, macOS, Linux, SHA-256 inspector' },
       { id: 'mobile', label: t.navItems.mobile, desc: 'iOS, Android, HarmonyOS repair, APK/QR/SMS scanner, ADB' },
+      { id: 'itspro', label: t.navItems.itspro, desc: '43 Quick Repairs, BSOD, Anti-Hack, Subnet/RJ45, CCTV RTSP/PoE/HDD' },
       { id: 'overview', label: t.navItems.overview, desc: 'SOC KPIs, posture score, and active alerts' },
       { id: 'threats', label: t.navItems.threats, desc: 'Real-time threat feed, timelines & playbooks' },
       { id: 'vulnerabilities', label: t.navItems.vulnerabilities, desc: 'Automated posture & header scanning' },
@@ -91,6 +97,13 @@ export function CommandPaletteModal({
       { id: 'alerts', label: t.navItems.alerts, desc: 'Custom alert routing & escalation rules' },
       { id: 'reports', label: t.navItems.reports, desc: 'Executive PDF exports & team notes' },
     ];
+    if (isAppAdmin) {
+      tools.push({
+        id: 'admin',
+        label: t.navItems.admin,
+        desc: 'Owner feature controls, moderation, and audit log',
+      });
+    }
 
     const list: SearchItem[] = tools.map((tool) => ({
       id: `nav-${tool.id}`,
@@ -151,8 +164,24 @@ export function CommandPaletteModal({
       });
     }
 
+    for (const repair of ITS_REPAIR_ACTIONS) {
+      list.push({
+        id: `its-${repair.id}`,
+        group: lang === 'km' ? 'ជួសជុលប្រព័ន្ធ' : 'System Repairs',
+        title: `#${repair.num} · ${lang === 'km' ? repair.titleKm : repair.titleEn}`,
+        subtitle: `${repair.permission} · ${repair.category} · ${repair.summaryEn.slice(0, 56)}`,
+        keywords: `itspro repair ${repair.num} ${repair.titleEn} ${repair.titleKm} ${repair.keywords} ${repair.permission}`,
+        icon: 'nav',
+        navIcon: 'itspro',
+        onSelect: () => {
+          onNavigateSection('itspro');
+          onClose();
+        },
+      });
+    }
+
     return list;
-  }, [endpointFindings, lang, nodes, onClose, onInspectThreat, onNavigateSection, t, threats]);
+  }, [endpointFindings, isAppAdmin, lang, nodes, onClose, onInspectThreat, onNavigateSection, t, threats]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -198,6 +227,8 @@ export function CommandPaletteModal({
         return <Laptop className="h-4 w-4 text-sky-400" />;
       case 'mobile':
         return <Smartphone className="h-4 w-4 text-sky-400" />;
+      case 'itspro':
+        return <Wrench className="h-4 w-4 text-sky-400" />;
       case 'overview':
         return <LayoutDashboard className="h-4 w-4 text-sky-400" />;
       case 'threats':
@@ -216,6 +247,8 @@ export function CommandPaletteModal({
         return <Bell className="h-4 w-4 text-sky-400" />;
       case 'reports':
         return <FileText className="h-4 w-4 text-sky-400" />;
+      case 'admin':
+        return <ShieldCheck className="h-4 w-4 text-emerald-400" />;
       default:
         return <Search className="h-4 w-4 text-sky-400" />;
     }
@@ -230,7 +263,7 @@ export function CommandPaletteModal({
     >
       <div className="fixed inset-0" onClick={onClose} />
 
-      <div className="relative z-10 w-full max-w-xl overflow-hidden rounded-xl border border-slate-700/80 bg-[#0E1626] shadow-2xl">
+      <div className="lg-glass relative z-10 w-full max-w-xl overflow-hidden rounded-[24px] shadow-2xl">
         <div className="flex items-center gap-3 border-b border-slate-800 px-4 py-3">
           <Search className="h-4 w-4 shrink-0 text-sky-400" />
           <input

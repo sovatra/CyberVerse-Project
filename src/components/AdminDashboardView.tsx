@@ -24,6 +24,7 @@ import {
 import type { Language } from '../lib/types';
 
 interface AdminDashboardViewProps {
+  isAuthorized: boolean;
   lang: Language;
   actorUid: string;
   actorEmail: string;
@@ -34,6 +35,7 @@ interface AdminDashboardViewProps {
 type AdminTab = 'users' | 'features' | 'reports' | 'audit';
 
 export function AdminDashboardView({
+  isAuthorized,
   lang,
   actorUid,
   actorEmail,
@@ -64,6 +66,7 @@ export function AdminDashboardView({
   }, [config]);
 
   const loadAll = async () => {
+    if (!isAuthorized || !actorUid) return;
     setLoading(true);
     setErrorMsg('');
     try {
@@ -87,8 +90,9 @@ export function AdminDashboardView({
   };
 
   useEffect(() => {
+    if (!isAuthorized || !actorUid) return;
     void loadAll();
-  }, []);
+  }, [isAuthorized, actorUid]);
 
   const filteredUsers = useMemo(() => {
     const q = userSearch.trim().toLowerCase();
@@ -100,6 +104,10 @@ export function AdminDashboardView({
         u.role.toLowerCase().includes(q)
     );
   }, [users, userSearch]);
+
+  if (!isAuthorized || !actorUid) {
+    return null;
+  }
 
   const suspendedCount = users.filter((u) => u.status === 'suspended').length;
   const openReportsCount = reports.filter((r) => r.status === 'open').length;

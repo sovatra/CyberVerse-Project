@@ -16,10 +16,12 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Search,
+  Settings,
   ShieldCheck,
   Smartphone,
   Sun,
   UserCheck,
+  Wrench,
   X,
 } from 'lucide-react';
 import { getCyberVerseCopy } from '../lib/cyberverseCopy';
@@ -161,7 +163,7 @@ export function SidebarLayout({
     <div
       role="group"
       aria-label={t.switchLanguageAria}
-      className="inline-flex items-center rounded-md border border-slate-800 bg-[#0B1120] p-0.5 shrink-0"
+      className="lg-glass-input inline-flex items-center rounded-xl p-0.5 shrink-0"
     >
       <Globe className="ml-1.5 mr-1 h-3.5 w-3.5 text-slate-400 shrink-0" aria-hidden="true" />
       <button
@@ -196,11 +198,11 @@ export function SidebarLayout({
     hint: string;
     swatch: string;
   }> = [
-    { id: 'space', label: 'Dark', labelKm: 'ងងឹត', hint: 'Deep navy SOC', swatch: '#0B1120' },
-    { id: 'light', label: 'Light', labelKm: 'ភ្លឺ', hint: 'Daylight clean', swatch: '#F8FAFC' },
-    { id: 'contrast', label: 'High', labelKm: 'ច្បាស់', hint: 'OLED high contrast', swatch: '#020617' },
-    { id: 'slate', label: 'Slate', labelKm: 'ស្រាល', hint: 'Soft low-glare', swatch: '#1E293B' },
-    { id: 'amber', label: 'Night', labelKm: 'យប់', hint: 'Warm low-blue light', swatch: '#1F160D' },
+    { id: 'space', label: 'Liquid Dark', labelKm: 'កញ្ចក់ងងឹត', hint: 'Translucent sapphire glass', swatch: '#0B1428' },
+    { id: 'light', label: 'Liquid Light', labelKm: 'កញ្ចក់ភ្លឺ', hint: 'Airy frosted daylight glass', swatch: '#EEF4FC' },
+    { id: 'contrast', label: 'Obsidian', labelKm: 'ច្បាស់ខ្លាំង', hint: 'Deep OLED high contrast', swatch: '#020617' },
+    { id: 'slate', label: 'Slate Mist', labelKm: 'ស្រាលភ្នែក', hint: 'Soft low-glare frost', swatch: '#192640' },
+    { id: 'amber', label: 'Night Shift', labelKm: 'យប់កក់ក្ដៅ', hint: 'Warm low-blue glass', swatch: '#1E1610' },
   ];
 
   const activeContrastOpt = contrastOptions.find((o) => o.id === contrastPreset) ?? contrastOptions[0];
@@ -310,12 +312,12 @@ export function SidebarLayout({
               title={t.navItems.mobile}
               aria-label={collapsed ? t.navItems.mobile : undefined}
               aria-current={activeSection === 'mobile' ? 'page' : undefined}
-              className={`relative flex w-full items-center rounded-lg text-sm font-medium transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${
+              className={`relative flex w-full items-center rounded-xl text-sm font-medium transition-all whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${
                 collapsed ? 'justify-center p-2.5' : 'justify-between px-3 py-2.5'
               } ${
                 activeSection === 'mobile'
-                  ? 'bg-sky-500/15 text-slate-50 ring-1 ring-inset ring-sky-500/30'
-                  : 'text-slate-300 hover:bg-slate-900 hover:text-slate-100'
+                  ? 'bg-sky-500/20 text-slate-50 ring-1 ring-inset ring-sky-400/40 shadow-sm'
+                  : 'text-slate-300 hover:bg-white/5 hover:text-slate-100'
               }`}
             >
               <span className="flex min-w-0 items-center gap-2.5 truncate">
@@ -334,6 +336,35 @@ export function SidebarLayout({
               {collapsed && activeMobileFindings > 0 && (
                 <span className="absolute right-1 top-1 font-mono text-[9px] font-semibold text-amber-400">
                   {activeMobileFindings}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleNavigate('itspro')}
+              title={t.navItems.itspro}
+              aria-label={collapsed ? t.navItems.itspro : undefined}
+              aria-current={activeSection === 'itspro' ? 'page' : undefined}
+              className={`relative flex w-full items-center rounded-xl text-sm font-medium transition-all whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${
+                collapsed ? 'justify-center p-2.5' : 'justify-between px-3 py-2.5'
+              } ${
+                activeSection === 'itspro'
+                  ? 'bg-sky-500/20 text-slate-50 ring-1 ring-inset ring-sky-400/40 shadow-sm'
+                  : 'text-slate-300 hover:bg-white/5 hover:text-slate-100'
+              }`}
+            >
+              <span className="flex min-w-0 items-center gap-2.5 truncate">
+                <Wrench
+                  className={`h-4 w-4 shrink-0 ${
+                    activeSection === 'itspro' ? 'text-sky-400' : 'text-slate-400'
+                  }`}
+                />
+                {!collapsed && <span className="truncate">{t.navItems.itspro}</span>}
+              </span>
+              {!collapsed && (
+                <span className="ml-2 font-mono text-xs tabular-nums text-sky-400 shrink-0">
+                  43
                 </span>
               )}
             </button>
@@ -387,8 +418,8 @@ export function SidebarLayout({
             </button>
           </div>
 
-          {/* Owner / Admin Console (hidden for non-admins) */}
-          {isAppAdmin && (
+          {/* Owner / Admin Console (strictly hidden for guests, local users, and non-admins) */}
+          {isAppAdmin && session.mode === 'user' && session.authProvider === 'firebase-google' && (
             <div className="space-y-1 border-t border-slate-800/70 pt-4">
               {!collapsed && (
                 <p className="px-3 pb-1.5 text-[11px] font-medium uppercase tracking-wider text-emerald-500/80">
@@ -423,20 +454,36 @@ export function SidebarLayout({
       {collapsed ? (
         <div className="flex flex-col items-center gap-2.5 border-t border-slate-800/80 px-2 py-4">
           <InstallAppButton lang={lang} compact />
-          <div
-            aria-hidden="true"
+          <button
+            type="button"
+            onClick={() => handleNavigate('settings')}
+            title={t.navItems.settings}
+            aria-label={t.navItems.settings}
+            aria-current={activeSection === 'settings' ? 'page' : undefined}
+            className={`inline-flex h-9 w-9 items-center justify-center rounded-xl transition-colors ${
+              activeSection === 'settings'
+                ? 'bg-sky-500/20 text-sky-300 ring-1 ring-inset ring-sky-400/40'
+                : 'lg-glass-button text-slate-300 hover:text-sky-300'
+            }`}
+          >
+            <Settings className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => handleNavigate('settings')}
             title={`${session.name} (${isGuest ? authCopy.guestBadge : session.role})`}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-slate-700 bg-slate-800 font-display text-xs font-semibold text-slate-200"
+            aria-label={session.name}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-700/70 bg-slate-800/80 font-display text-xs font-semibold text-slate-200 hover:border-sky-400/50"
           >
             {initials}
-          </div>
+          </button>
           {isGuest ? (
             <button
               type="button"
               onClick={onOpenLogin}
               title={lang === 'km' ? 'ចូលប្រើ' : 'Sign In'}
               aria-label={lang === 'km' ? 'ចូលប្រើ' : 'Sign In'}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-md bg-sky-500 text-slate-950 transition-colors hover:bg-sky-400"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-sky-500 text-slate-950 transition-colors hover:bg-sky-400"
             >
               <UserCheck className="h-4 w-4" />
             </button>
@@ -446,7 +493,7 @@ export function SidebarLayout({
               onClick={onSignOut}
               title={authCopy.signOut}
               aria-label={authCopy.signOut}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-slate-700 bg-[#0B1120] text-slate-300 transition-colors hover:bg-slate-800"
+              className="lg-glass-button inline-flex h-9 w-9 items-center justify-center rounded-xl text-slate-300 hover:text-red-300"
             >
               <LogOut className="h-4 w-4" />
             </button>
@@ -461,27 +508,36 @@ export function SidebarLayout({
             {renderLanguageToggle(suffix)}
           </div>
 
-          <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => handleNavigate('settings')}
+            aria-current={activeSection === 'settings' ? 'page' : undefined}
+            className={`flex w-full items-center gap-3 rounded-xl p-2 text-left transition-all ${
+              activeSection === 'settings'
+                ? 'bg-sky-500/18 ring-1 ring-inset ring-sky-400/40'
+                : 'hover:bg-white/5'
+            }`}
+          >
             <div
               aria-hidden="true"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-slate-700 bg-slate-800 font-display text-xs font-semibold text-slate-200"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-700/70 bg-slate-800/80 font-display text-xs font-semibold text-slate-200"
             >
               {initials}
             </div>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium text-slate-200">{session.name}</p>
-              <p className="truncate text-xs text-slate-400">
-                {isGuest ? authCopy.guestBadge : session.role} ·{' '}
-                {streamActive ? t.header.feedLive : t.header.feedPaused}
+              <p className="truncate text-[11px] text-slate-400">
+                {isGuest ? authCopy.guestBadge : session.role} · {t.navItems.settings}
               </p>
             </div>
-          </div>
+            <Settings className="h-4 w-4 shrink-0 text-slate-400" />
+          </button>
 
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={onOpenLanding}
-              className="flex-1 rounded-md border border-slate-700 bg-[#0B1120] px-2.5 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:bg-slate-800 whitespace-nowrap"
+              className="lg-glass-button flex-1 rounded-xl px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:text-white whitespace-nowrap"
             >
               {authCopy.globalHub}
             </button>
@@ -489,7 +545,7 @@ export function SidebarLayout({
               <button
                 type="button"
                 onClick={onOpenLogin}
-                className="inline-flex flex-1 items-center justify-center gap-1 rounded-md bg-sky-500 px-2.5 py-1.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400 whitespace-nowrap"
+                className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-sky-500 px-2.5 py-1.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400 whitespace-nowrap"
               >
                 <UserCheck className="h-3.5 w-3.5 shrink-0" />
                 <span>{lang === 'km' ? 'ចូលប្រើ' : 'Sign In'}</span>
@@ -498,7 +554,7 @@ export function SidebarLayout({
               <button
                 type="button"
                 onClick={onSignOut}
-                className="inline-flex flex-1 items-center justify-center gap-1 rounded-md border border-slate-700 bg-[#0B1120] px-2.5 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:bg-slate-800 whitespace-nowrap"
+                className="lg-glass-button inline-flex flex-1 items-center justify-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:text-red-300 whitespace-nowrap"
               >
                 <LogOut className="h-3.5 w-3.5" />
                 <span>{authCopy.signOut}</span>
@@ -558,14 +614,14 @@ export function SidebarLayout({
   ];
 
   return (
-    <div className="cv-canvas flex min-h-screen overflow-x-clip bg-[#0B1120] text-slate-100">
-      {/* Collapsible Desktop Sidebar */}
+    <div className="cv-canvas flex min-h-screen overflow-x-clip text-slate-100">
+      {/* Floating macOS Tahoe Liquid Glass Sidebar */}
       <aside
-        className={`cv-sidebar hidden shrink-0 border-r border-slate-800/80 bg-[#0E1626] transition-[width] duration-200 lg:block ${
-          sidebarCollapsed ? 'w-[72px]' : 'w-64'
+        className={`hidden shrink-0 p-3 pr-0 transition-[width] duration-200 lg:block ${
+          sidebarCollapsed ? 'w-[84px]' : 'w-[272px]'
         }`}
       >
-        <div className="sticky top-0 h-screen overflow-y-auto">
+        <div className="cv-sidebar sticky top-3 h-[calc(100vh-1.5rem)] overflow-y-auto rounded-[24px] border">
           {renderSidebarNav('desktop-side', sidebarCollapsed)}
         </div>
       </aside>
@@ -579,10 +635,10 @@ export function SidebarLayout({
           aria-label="Navigation menu"
         >
           <div
-            className="fixed inset-0 bg-slate-950/75"
+            className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <aside className="cv-sidebar relative z-10 w-72 max-w-[85vw] overflow-y-auto border-r border-slate-800 bg-[#0E1626]">
+          <aside className="cv-sidebar relative z-10 m-2 w-72 max-w-[85vw] overflow-y-auto rounded-[24px] border">
             {renderSidebarNav('mobile-drawer', false)}
           </aside>
         </div>
@@ -590,13 +646,14 @@ export function SidebarLayout({
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="cv-header sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-slate-800/80 bg-[#0B1120]/95 px-4 backdrop-blur-sm sm:px-6 lg:h-16 lg:px-8">
-          <div className="flex min-w-0 items-center gap-2.5">
+        <div className="sticky top-0 z-30 px-2.5 pt-2.5 sm:px-5 sm:pt-3 lg:px-6">
+          <header className="cv-header flex h-14 items-center justify-between gap-2 rounded-[20px] border px-2.5 sm:gap-3 sm:px-5 lg:h-[60px]">
+          <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label={t.header.openMenu}
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-slate-800 bg-[#111827] text-slate-300 hover:bg-slate-800 hover:text-slate-100 lg:hidden"
+              className="lg-glass-button inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-300 hover:text-slate-100 lg:hidden"
             >
               <Menu className="h-5 w-5" />
             </button>
@@ -618,24 +675,24 @@ export function SidebarLayout({
               <span aria-hidden="true" className="hidden text-slate-600 sm:inline">
                 /
               </span>
-              <h1 className="truncate font-display text-base font-semibold text-slate-100 sm:text-lg">
+              <h1 className="truncate font-display text-sm font-semibold text-slate-100 sm:text-base lg:text-lg">
                 {t.sectionTitles[activeSection]}
               </h1>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0 sm:gap-2">
             {onOpenSearch && (
               <button
                 type="button"
                 onClick={onOpenSearch}
                 aria-label={lang === 'km' ? 'ស្វែងរករហ័ស (Ctrl+K)' : 'Quick Search (Ctrl+K)'}
                 title={lang === 'km' ? 'ស្វែងរករហ័ស (Ctrl+K)' : 'Quick Search (Ctrl+K)'}
-                className="inline-flex h-9 items-center gap-2 rounded-md border border-slate-800 bg-[#0B1120] px-2.5 text-xs text-slate-400 transition-colors hover:border-slate-700 hover:text-slate-100 whitespace-nowrap shrink-0"
+                className="lg-glass-button hidden h-9 items-center gap-2 rounded-xl px-2.5 text-xs text-slate-300 transition-colors hover:text-slate-100 whitespace-nowrap shrink-0 sm:inline-flex"
               >
                 <Search className="h-3.5 w-3.5 shrink-0 text-slate-400" />
                 <span className="hidden md:inline">{lang === 'km' ? 'ស្វែងរក...' : 'Search...'}</span>
-                <kbd className="hidden rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] text-slate-400 lg:inline">
+                <kbd className="hidden rounded-md border border-slate-700/70 bg-slate-900/60 px-1.5 py-0.5 font-mono text-[10px] text-slate-400 lg:inline">
                   Ctrl K
                 </kbd>
               </button>
@@ -652,7 +709,7 @@ export function SidebarLayout({
                   aria-expanded={modeMenuOpen}
                   aria-label={lang === 'km' ? 'ជ្រើសរើសទម្រង់ពន្លឺអេក្រង់' : 'Display mode menu'}
                   title={lang === 'km' ? 'ទម្រង់អេក្រង់' : 'Display Mode'}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-md border border-slate-800 bg-[#0B1120] px-2.5 text-xs font-medium text-slate-200 transition-colors hover:border-slate-700 hover:text-sky-400 whitespace-nowrap"
+                  className="lg-glass-button inline-flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium text-slate-200 transition-colors hover:text-sky-400 whitespace-nowrap"
                 >
                   <HeaderModeIcon className="h-4 w-4 shrink-0" />
                   <span className="hidden md:inline">
@@ -664,7 +721,7 @@ export function SidebarLayout({
                   <div
                     role="menu"
                     aria-label={lang === 'km' ? 'ទម្រង់ពន្លឺអេក្រង់' : 'Display modes'}
-                    className="absolute right-0 top-11 z-50 w-52 rounded-xl border border-slate-700/80 bg-[#0E1626] p-1.5 shadow-2xl"
+                    className="lg-glass absolute right-0 top-11 z-50 w-52 rounded-2xl p-1.5 shadow-2xl"
                   >
                     <p className="px-2.5 py-1 text-[11px] font-medium text-slate-400">
                       {lang === 'km' ? 'ទម្រង់អេក្រង់' : 'Display Mode'}
@@ -713,7 +770,9 @@ export function SidebarLayout({
             <button
               type="button"
               onClick={onQuickExportPdf}
-              className="inline-flex items-center gap-2 rounded-md bg-sky-500 px-3 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300 sm:px-3.5"
+              aria-label={t.header.exportPdf}
+              title={t.header.exportPdf}
+              className="inline-flex h-9 items-center gap-2 rounded-xl bg-sky-500 px-2.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300 sm:px-3.5"
             >
               {isGuest ? (
                 <Lock className="h-3.5 w-3.5 shrink-0" />
@@ -721,12 +780,12 @@ export function SidebarLayout({
                 <FileDown className="h-4 w-4 shrink-0" />
               )}
               <span className="hidden sm:inline">{t.header.exportPdf}</span>
-              <span className="sm:hidden">PDF</span>
             </button>
           </div>
         </header>
+        </div>
 
-        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 pb-20 pt-5 sm:px-6 lg:px-8 lg:py-6">
+        <main className="mx-auto w-full max-w-[1520px] flex-1 px-3.5 pb-[max(6rem,calc(4.75rem+env(safe-area-inset-bottom)))] pt-4 sm:px-6 sm:pt-5 lg:px-6 lg:py-6">
           {isGuest && !guestBannerDismissed && (
             <div className="mb-4 flex items-center justify-between gap-3 rounded-md border border-amber-700/40 bg-amber-950/20 px-3 py-1.5 text-xs text-amber-200/95">
               <span className="min-w-0 truncate">
@@ -758,10 +817,10 @@ export function SidebarLayout({
         </main>
       </div>
 
-      {/* Mobile Thumb-Friendly Bottom Tab Bar */}
+      {/* Floating Mobile Liquid Glass Dock */}
       <nav
         aria-label={lang === 'km' ? 'ការរុករកចល័ត' : 'Mobile quick navigation'}
-        className="cv-sidebar fixed inset-x-0 bottom-0 z-40 grid h-14 grid-cols-4 border-t border-slate-800/90 bg-[#0E1626]/95 backdrop-blur-md lg:hidden"
+        className="cv-sidebar fixed inset-x-3 bottom-[max(0.625rem,env(safe-area-inset-bottom))] z-40 grid h-14 grid-cols-4 rounded-[22px] border lg:hidden"
       >
         {mobileTabs.map((tab) => {
           const Icon = tab.icon;

@@ -15,6 +15,7 @@ import {
 import type { User } from 'firebase/auth';
 import { db, handleFirestoreError, OperationType } from './firebase';
 import type { LiveDomainDiagnosticResult } from './domainDiagnostics';
+import { sanitizeItsWorkspace, type ItsWorkspaceState } from './itsWorkspace';
 import type {
   AlertRule,
   CollaborationNote,
@@ -365,6 +366,53 @@ export async function saveIncidentStateCloud(
         updatedAt: serverTimestamp(),
       });
     }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function loadItsWorkspaceCloud(uid: string): Promise<ItsWorkspaceState | null> {
+  const path = `users/${uid}/itsWorkspace/state`;
+  try {
+    const snap = await getDoc(doc(db, 'users', uid, 'itsWorkspace', 'state'));
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    const parseArray = (raw: unknown): unknown[] => {
+      if (typeof raw !== 'string') return [];
+      try {
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    };
+    return sanitizeItsWorkspace({
+      checkedRepairIds: Array.isArray(data.checkedRepairIds) ? data.checkedRepairIds : [],
+      tickets: parseArray(data.ticketsJson),
+      cctvProfiles: parseArray(data.cctvProfilesJson),
+      subnetPresets: parseArray(data.subnetPresetsJson),
+      updatedAt: tsToIso(data.updatedAt),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function saveItsWorkspaceCloud(
+  uid: string,
+  state: ItsWorkspaceState
+): Promise<void> {
+  const path = `users/${uid}/itsWorkspace/state`;
+  const clean = sanitizeItsWorkspace(state);
+  try {
+    await setDoc(doc(db, 'users', uid, 'itsWorkspace', 'state'), {
+      ownerId: uid,
+      checkedRepairIds: clean.checkedRepairIds.slice(0, 50),
+      ticketsJson: JSON.stringify(clean.tickets.slice(0, 20)).slice(0, 32000),
+      cctvProfilesJson: JSON.stringify(clean.cctvProfiles.slice(0, 15)).slice(0, 16000),
+      subnetPresetsJson: JSON.stringify(clean.subnetPresets.slice(0, 15)).slice(0, 8000),
+      updatedAt: serverTimestamp(),
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }

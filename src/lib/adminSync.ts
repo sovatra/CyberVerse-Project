@@ -99,6 +99,38 @@ export function sanitizeMaintenanceMessage(msg: string): string {
   return msg.trim().slice(0, 400);
 }
 
+/**
+ * Prevents non-admin sessions from entering or remaining on the admin dashboard route.
+ */
+export function resolveSafeSection<T extends string>(
+  requested: T,
+  isAuthorizedAdmin: boolean,
+  fallback: T
+): T {
+  if (requested === 'admin' && !isAuthorizedAdmin) {
+    return fallback;
+  }
+  return requested;
+}
+
+/**
+ * Strict UI gate requiring both a verified Firebase admin check and an active
+ * Firebase Google user session (never guests or local browser accounts).
+ */
+export function canRenderAdminDashboard(
+  isAppAdmin: boolean,
+  cloudUid: string | null,
+  session: { mode?: string; authProvider?: string } | null
+): boolean {
+  return Boolean(
+    isAppAdmin &&
+      cloudUid &&
+      session &&
+      session.mode === 'user' &&
+      session.authProvider === 'firebase-google'
+  );
+}
+
 function tsToIso(val: unknown): string {
   if (val instanceof Timestamp) return val.toDate().toISOString();
   if (typeof val === 'string') return val;

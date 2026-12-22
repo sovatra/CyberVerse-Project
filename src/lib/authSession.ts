@@ -37,12 +37,29 @@ export const DEFAULT_ACCOUNTS: StoredAccount[] = [
   {
     id: 'USR-DEMO-01',
     name: 'Elena Vance',
-    email: 'admin@cyberverse.sec',
-    role: 'Security Admin',
+    email: 'analyst@cyberverse.sec',
+    role: 'SOC Analyst',
     passwordHash: hashLocalPassword('CyberVerse2026!'),
     createdAt: '2026-12-01T00:00:00Z',
   },
 ];
+
+/**
+ * Migrates cached browser accounts by replacing any legacy `admin@cyberverse.sec`
+ * demo entry with the non-admin `analyst@cyberverse.sec` SOC Analyst account.
+ */
+export function migrateDemoAccounts(stored: StoredAccount[]): StoredAccount[] {
+  const cleaned = stored.filter(
+    (acc) => acc.email.trim().toLowerCase() !== 'admin@cyberverse.sec'
+  );
+  const hasDemo = cleaned.some(
+    (acc) => acc.email.trim().toLowerCase() === 'analyst@cyberverse.sec'
+  );
+  if (!hasDemo) {
+    return [...DEFAULT_ACCOUNTS, ...cleaned];
+  }
+  return cleaned;
+}
 
 export function createGuestSession(): UserSession {
   return {
@@ -132,4 +149,106 @@ export function registerLocalAccount(
 
 export function canPerformProtectedAction(session: UserSession | null): boolean {
   return session?.mode === 'user';
+}
+
+export function updateLocalAccountProfile(
+  accounts: StoredAccount[],
+  accountId: string,
+  nextName: string,
+  nextEmail: string
+): { ok: true; accounts: StoredAccount[]; account: StoredAccount } | { ok: false; error: string } {
+  const cleanName = nextName.trim();
+  const normalizedEmail = nextEmail.trim().toLowerCase();
+
+  if (cleanName.length < 2) {
+    return { ok: false, error: 'Display name must be at least 2 characters.' };
+  }
+  if (!isValidEmail(normalizedEmail)) {
+    return { ok: false, error: 'Please enter a valid email address.' };
+  }
+  if (normalizedEmail === 'admin@cyberverse.sec') {
+    return { ok: false, error: 'This email address is reserved and cannot be used.' };
+  }
+
+  const target = accounts.find((a) => a.id === accountId);
+  if (!target) {
+    return { ok: false, error: 'Local account not found.' };
+  }
+
+  const conflict = accounts.some(
+    (a) => a.id !== accountId && a.email.trim().toLowerCase() === normalizedEmail
+  );
+  if (conflict) {
+    return { ok: false, error: 'Another local account already uses that email address.' };
+  }
+
+  const updated: StoredAccount = {
+    ...target,
+    name: cleanName.slice(0, 80),
+    email: normalizedEmail,
+  };
+  return {
+    ok: true,
+    account: updated,
+    accounts: accounts.map((a) => (a.id === accountId ? updated : a)),
+  };
+}
+
+export function changeLocalPassword(
+  accounts: StoredAccount[],
+  accountId: string,
+  currentPassword: string,
+  newPassword: string
+): { ok: true; accounts: StoredAccount[] } | { ok: false; error: string } {
+  const target = accounts.find((a) => a.id === accountId);
+  if (!target) {
+    return { ok: false, error: 'Local account not found.' };
+  }
+  if (target.passwordHash !== hashLocalPassword(currentPassword)) {
+    return { ok: false, error: 'Current password is incorrect.' };
+  }
+  if (newPassword.length < 6) {
+    return { ok: false, error: 'New password must be at least 6 characters.' };
+  }
+  if (newPassword === currentPassword) {
+    return { ok: false, error: 'New password must be different from your current password.' };
+  }
+
+  const nextHash = hashLocalPassword(newPassword);
+  return {
+    ok: true,
+    accounts: accounts.map((a) => (a.id === accountId ? { ...a, passwordHash: nextHash } : a)),
+  };
+}
+
+export function resetLocalPasswordByEmail(
+  accounts: StoredAccount[],
+  email: string,
+  newPassword: string
+): { ok: true; accounts: StoredAccount[]; account: StoredAccount } | { ok: false; error: string } {
+  const normalizedEmail = email.trim().toLowerCase();
+  if (!isValidEmail(normalizedEmail)) {
+    return { ok: false, error: 'Please enter a valid email address.' };
+  }
+  if (normalizedEmail === 'admin@cyberverse.sec') {
+    return { ok: false, error: 'Password reset is not available for reserved accounts.' };
+  }
+  if (newPassword.length < 6) {
+    return { ok: false, error: 'New password must be at least 6 characters.' };
+  }
+
+  const target = accounts.find((a) => a.email.trim().toLowerCase() === normalizedEmail);
+  if (!target) {
+    return { ok: false, error: 'No local account found for that email address.' };
+  }
+
+  const updated: StoredAccount = {
+    ...target,
+    passwordHash: hashLocalPassword(newPassword),
+  };
+  return {
+    ok: true,
+    account: updated,
+    accounts: accounts.map((a) => (a.id === target.id ? updated : a)),
+  };
 }

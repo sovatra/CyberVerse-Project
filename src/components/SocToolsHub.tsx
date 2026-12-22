@@ -100,8 +100,8 @@ export function SocToolsHub({
       disabledNote: liveDomainAuditEnabled
         ? undefined
         : isKm
-          ? 'Admin បានផ្អាកបណ្តោះអាសន្ន'
-          : 'Paused by Admin',
+          ? 'បានផ្អាកបណ្តោះអាសន្ន'
+          : 'Temporarily paused',
     },
     {
       id: 'sqli',
@@ -123,8 +123,8 @@ export function SocToolsHub({
       disabledNote: wifiRecoveryEnabled
         ? undefined
         : isKm
-          ? 'Wi-Fi Guide ផ្អាកដោយ Admin'
-          : 'Limited by Admin',
+          ? 'Wi-Fi Guide ផ្អាកបណ្តោះអាសន្ន'
+          : 'Temporarily unavailable',
     },
     {
       id: 'alerts',
@@ -159,8 +159,8 @@ export function SocToolsHub({
   const visible = groupFilter === 'all' ? tools : tools.filter((t) => t.group === groupFilter);
 
   return (
-    <section className="rounded-2xl border border-slate-800/90 bg-[#111827] p-5 sm:p-6">
-      <div className="flex flex-col gap-4 border-b border-slate-800/80 pb-5 sm:flex-row sm:items-center sm:justify-between">
+    <section className="lg-glass rounded-[24px] p-5 sm:p-6">
+      <div className="flex flex-col gap-4 border-b border-slate-700/40 pb-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="font-display text-lg font-semibold text-slate-50 sm:text-xl">
             {isKm ? 'បណ្តុំឧបករណ៍ SOC ទាំងអស់' : 'SOC Defense Suite Hub'}
@@ -175,7 +175,7 @@ export function SocToolsHub({
         <div
           role="group"
           aria-label="Filter SOC tools"
-          className="inline-flex flex-wrap gap-1 rounded-lg border border-slate-800 bg-[#0B1120] p-1"
+          className="lg-glass-input inline-flex flex-wrap gap-1 rounded-xl p-1"
         >
           {groups.map((g) => (
             <button
@@ -183,9 +183,9 @@ export function SocToolsHub({
               type="button"
               onClick={() => setGroupFilter(g.id)}
               aria-pressed={groupFilter === g.id}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                 groupFilter === g.id
-                  ? 'bg-slate-800 text-sky-300'
+                  ? 'bg-sky-500/20 text-sky-300 ring-1 ring-inset ring-sky-400/35'
                   : 'text-slate-400 hover:text-slate-100'
               }`}
             >
@@ -204,11 +204,11 @@ export function SocToolsHub({
               key={tool.id}
               type="button"
               onClick={() => onSelectSection(tool.id)}
-              className="group flex flex-col justify-between rounded-xl border border-slate-800/90 bg-[#0B1120] p-4 text-left transition-all hover:border-sky-500/50 hover:bg-[#0F1A2E] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400"
+              className="lg-glass-subtle group flex flex-col justify-between rounded-[20px] p-4 text-left transition-all hover:border-sky-400/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400"
             >
               <div>
                 <div className="flex items-start justify-between gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-800 bg-[#111827] text-sky-400 transition-colors group-hover:border-sky-500/40 group-hover:bg-sky-500/10">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-sky-500/10 text-sky-400 transition-colors group-hover:border-sky-400/40 group-hover:bg-sky-500/20">
                     <Icon className="h-5 w-5" />
                   </div>
                   <div className="flex items-center gap-2">

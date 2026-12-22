@@ -15,9 +15,11 @@ import {
 } from './components/CriticalAlertCenter';
 import { CyberVerseLanding } from './components/CyberVerseLanding';
 import { EndpointSecurityView } from './components/EndpointSecurityView';
+import { ItsProSuiteView } from './components/ItsProSuiteView';
 import { MobileSecurityView } from './components/MobileSecurityView';
 import { NetworkPortsView } from './components/NetworkPortsView';
 import { OverviewView } from './components/OverviewView';
+import { ProfileSettingsView } from './components/ProfileSettingsView';
 import { ReportsTeamView } from './components/ReportsTeamView';
 import {
   SecurityUtilitiesView,
@@ -30,18 +32,24 @@ import { ThreatFeedView } from './components/ThreatFeedView';
 import { TlsAnalyzerView } from './components/TlsAnalyzerView';
 import { VulnScannerView } from './components/VulnScannerView';
 import {
+  canRenderAdminDashboard,
   checkIsDelegatedAdmin,
   DEFAULT_APP_CONFIG,
   fetchGlobalAppConfig,
   isOwnerAdminUser,
+  resolveSafeSection,
   syncOwnModerationRecord,
   type AppFeatureConfig,
 } from './lib/adminSync';
 import { evaluateEventAgainstRules } from './lib/alertEngine';
 import {
   canPerformProtectedAction,
+  changeLocalPassword,
   createGuestSession,
   DEFAULT_ACCOUNTS,
+  migrateDemoAccounts,
+  resetLocalPasswordByEmail,
+  updateLocalAccountProfile,
   type StoredAccount,
 } from './lib/authSession';
 import {
@@ -183,12 +191,18 @@ const INITIAL_CRITICAL_ALERTS: CriticalAlertNotification[] = INITIAL_THREAT_EVEN
 export default function App() {
   const [lang, setLang] = useState<Language>(() => loadStored<Language>(STORAGE_KEYS.lang, 'en'));
   const [accounts, setAccounts] = useState<StoredAccount[]>(() =>
-    dedupeById(loadStored(STORAGE_KEYS.accounts, DEFAULT_ACCOUNTS))
+    dedupeById(migrateDemoAccounts(loadStored(STORAGE_KEYS.accounts, DEFAULT_ACCOUNTS)))
   );
   const [session, setSession] = useState<UserSession | null>(() =>
     loadStored<UserSession | null>(STORAGE_KEYS.session, null)
   );
-  const [authModalState, setAuthModalState] = useState<{ open: boolean; reason?: string }>({
+  const sessionRef = useRef<UserSession | null>(session);
+  sessionRef.current = session;
+  const [authModalState, setAuthModalState] = useState<{
+    open: boolean;
+    reason?: string;
+    initialTab?: 'signin' | 'register' | 'reset';
+  }>({
     open: false,
   });
 
@@ -384,6 +398,15 @@ export default function App() {
     void testConnection();
     void fetchGlobalAppConfig().then((cfg) => setAppConfig(cfg));
     const unsub = onAuthStateChanged(auth, async (fbUser) => {
+      // Never let a background Firebase owner token overwrite an explicit local or guest session.
+      const currentSession = sessionRef.current;
+      if (currentSession && (currentSession.mode === 'guest' || currentSession.authProvider === 'local')) {
+        setCloudUid(null);
+        setIsAppAdmin(false);
+        setUserSuspendedReason(null);
+        setAuthReady(true);
+        return;
+      }
       if (fbUser && fbUser.emailVerified) {
         setCloudUid(fbUser.uid);
         try {
@@ -391,6 +414,14 @@ export default function App() {
             ensureUserProfile(fbUser),
             isOwnerAdminUser(fbUser) ? Promise.resolve(true) : checkIsDelegatedAdmin(fbUser.uid),
           ]);
+          // Re-check after async calls in case user switched to guest/local mid-flight.
+          const latest = sessionRef.current;
+          if (latest && (latest.mode === 'guest' || latest.authProvider === 'local')) {
+            setCloudUid(null);
+            setIsAppAdmin(false);
+            setAuthReady(true);
+            return;
+          }
           const ownerOrAdmin = isOwnerAdminUser(fbUser) || delegated;
           setIsAppAdmin(ownerOrAdmin);
           const modRecord = await syncOwnModerationRecord(fbUser, profile.role).catch(() => null);
@@ -587,12 +618,34 @@ export default function App() {
     [endpointFindings]
   );
 
-  const openLoginModal = (reason?: string) => setAuthModalState({ open: true, reason });
+  const verifiedAdminAccess = canRenderAdminDashboard(isAppAdmin, cloudUid, session);
+
+  const navigateSection = (section: NavSection) => {
+    setActiveSection(resolveSafeSection(section, verifiedAdminAccess, 'endpoint'));
+  };
+
+  useEffect(() => {
+    if (activeSection === 'admin' && !verifiedAdminAccess) {
+      setActiveSection('endpoint');
+    }
+  }, [activeSection, verifiedAdminAccess]);
+
+  const openLoginModal = (reason?: string, initialTab?: 'signin' | 'register' | 'reset') =>
+    setAuthModalState({ open: true, reason, initialTab });
 
   const handleAuthenticated = (nextSession: UserSession, newAccount?: StoredAccount) => {
     if (newAccount) {
       setAccounts((prev) => dedupeById([newAccount, ...prev]));
     }
+    if (nextSession.authProvider !== 'firebase-google') {
+      // Sign out any lingering Firebase Auth owner token when switching to a local/demo account.
+      void signOut(auth).catch(() => {});
+      setIsAppAdmin(false);
+      setCloudUid(null);
+      setUserSuspendedReason(null);
+      setActiveSection((prev) => resolveSafeSection(prev, false, 'endpoint'));
+    }
+    sessionRef.current = nextSession;
     setSession(nextSession);
     setAuthModalState({ open: false });
   };
@@ -687,12 +740,85 @@ export default function App() {
   };
 
   const handleSignOut = () => {
-    if (session?.authProvider === 'firebase-google') {
-      void signOut(auth).catch((err) => console.error(err));
-    }
+    void signOut(auth).catch(() => {});
     setIsAppAdmin(false);
+    setCloudUid(null);
     setUserSuspendedReason(null);
+    setActiveSection('endpoint');
+    sessionRef.current = null;
     setSession(null);
+  };
+
+  const handleUpdateProfile = (nextName: string, nextEmail: string): { ok: boolean; message: string } => {
+    if (!session || session.mode !== 'user') {
+      return { ok: false, message: lang === 'km' ? 'សូមចូលប្រើជាមុនសិន។' : 'Please sign in first.' };
+    }
+    if (session.authProvider === 'firebase-google') {
+      const cleanName = nextName.trim();
+      if (cleanName.length < 2) {
+        return {
+          ok: false,
+          message: lang === 'km' ? 'ឈ្មោះត្រូវមានយ៉ាងតិច 2 តួអក្សរ។' : 'Display name must be at least 2 characters.',
+        };
+      }
+      setSession((prev) => (prev ? { ...prev, name: cleanName.slice(0, 80) } : prev));
+      return {
+        ok: true,
+        message: lang === 'km' ? 'បានរក្សាទុកឈ្មោះបង្ហាញជោគជ័យ។' : 'Display name updated successfully.',
+      };
+    }
+    const res = updateLocalAccountProfile(accounts, session.id, nextName, nextEmail);
+    if (!res.ok) return { ok: false, message: res.error };
+    setAccounts(res.accounts);
+    setSession((prev) => (prev ? { ...prev, name: res.account.name, email: res.account.email } : prev));
+    return {
+      ok: true,
+      message: lang === 'km' ? 'បានកែប្រែព័ត៌មានប្រវត្តិរូបជោគជ័យ។' : 'Profile updated successfully.',
+    };
+  };
+
+  const handleChangePassword = (
+    currentPassword: string,
+    newPassword: string
+  ): { ok: boolean; message: string } => {
+    if (!session || session.mode !== 'user' || session.authProvider === 'firebase-google') {
+      return { ok: false, message: 'Password changes apply only to local accounts.' };
+    }
+    const res = changeLocalPassword(accounts, session.id, currentPassword, newPassword);
+    if (!res.ok) return { ok: false, message: res.error };
+    setAccounts(res.accounts);
+    return {
+      ok: true,
+      message: lang === 'km' ? 'បានផ្លាស់ប្តូរពាក្យសម្ងាត់ជោគជ័យ!' : 'Password changed successfully.',
+    };
+  };
+
+  const handleResetPassword = (
+    targetEmail: string,
+    newPassword: string
+  ): { ok: boolean; message: string } => {
+    const res = resetLocalPasswordByEmail(accounts, targetEmail, newPassword);
+    if (!res.ok) return { ok: false, message: res.error };
+    setAccounts(res.accounts);
+    return {
+      ok: true,
+      message:
+        lang === 'km'
+          ? `បានកំណត់ពាក្យសម្ងាត់ថ្មីសម្រាប់ ${res.account.email}`
+          : `Password reset for ${res.account.email}.`,
+    };
+  };
+
+  const handleClearLocalCache = () => {
+    try {
+      window.localStorage.removeItem('cyberverse_its_workspace_v1');
+      window.localStorage.removeItem(STORAGE_KEYS.scanHistory);
+      window.localStorage.removeItem(STORAGE_KEYS.checklists);
+    } catch {
+      // Ignore storage errors
+    }
+    setScanHistory([]);
+    setCompletedStepsByIncident({});
   };
 
   const handleAddScanFindings = (newFindings: VulnerabilityFinding[]) => {
@@ -880,17 +1006,25 @@ export default function App() {
           onChangeLanguage={setLang}
           onOpenLogin={() => openLoginModal()}
           onEnterGuest={() => {
-            setSession(createGuestSession());
+            void signOut(auth).catch(() => {});
+            const guest = createGuestSession();
+            sessionRef.current = guest;
+            setIsAppAdmin(false);
+            setCloudUid(null);
+            setUserSuspendedReason(null);
+            setSession(guest);
             setActiveSection('endpoint');
           }}
         />
         <AuthGateModal
           open={authModalState.open}
           reason={authModalState.reason}
+          initialTab={authModalState.initialTab}
           accounts={accounts}
           lang={lang}
           onClose={() => setAuthModalState({ open: false })}
           onAuthenticated={handleAuthenticated}
+          onPasswordReset={setAccounts}
         />
       </>
     );
@@ -935,7 +1069,7 @@ export default function App() {
                 onClick={() => openLoginModal()}
                 className="rounded-md bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400"
               >
-                {lang === 'km' ? 'ចូលជា Admin' : 'Owner Sign In'}
+                {lang === 'km' ? 'ចូលប្រើ' : 'Sign In'}
               </button>
               <button
                 type="button"
@@ -950,10 +1084,12 @@ export default function App() {
         <AuthGateModal
           open={authModalState.open}
           reason={authModalState.reason}
+          initialTab={authModalState.initialTab}
           accounts={accounts}
           lang={lang}
           onClose={() => setAuthModalState({ open: false })}
           onAuthenticated={handleAuthenticated}
+          onPasswordReset={setAccounts}
         />
       </>
     );
@@ -963,7 +1099,7 @@ export default function App() {
     <>
       <SidebarLayout
         activeSection={activeSection}
-        onSelectSection={setActiveSection}
+        onSelectSection={navigateSection}
         onQuickExportPdf={handleQuickExportPdf}
         onOpenLanding={() => setSession(null)}
         onOpenLogin={() => openLoginModal()}
@@ -971,7 +1107,7 @@ export default function App() {
         onOpenAlertsDrawer={() => setAlertsDrawerOpen(true)}
         onSignOut={handleSignOut}
         session={session}
-        isAppAdmin={isAppAdmin}
+        isAppAdmin={verifiedAdminAccess}
         openIncidentCount={openIncidentCount}
         openVulnCount={openVulnCount}
         activeRuleCount={activeRuleCount}
@@ -1004,11 +1140,11 @@ export default function App() {
       >
 
         {activeSection === 'endpoint' &&
-          (!appConfig.endpointShieldEnabled && !isAppAdmin ? (
+          (!appConfig.endpointShieldEnabled && !verifiedAdminAccess ? (
             <div className="rounded-xl border border-amber-700/50 bg-[#111827] p-8 text-center text-sm text-amber-200">
               {lang === 'km'
-                ? 'មុខងារការពារកុំព្យូទ័រត្រូវបានផ្អាកបណ្តោះអាសន្នដោយ Admin។'
-                : 'Endpoint Shield is temporarily paused by the administrator.'}
+                ? 'មុខងារការពារកុំព្យូទ័រត្រូវបានផ្អាកបណ្តោះអាសន្នដើម្បីថែទាំប្រព័ន្ធ។'
+                : 'Endpoint Shield is temporarily paused for maintenance.'}
             </div>
           ) : (
             <EndpointSecurityView
@@ -1031,11 +1167,11 @@ export default function App() {
           ))}
 
         {activeSection === 'mobile' &&
-          (!appConfig.mobileRepairEnabled && !isAppAdmin ? (
+          (!appConfig.mobileRepairEnabled && !verifiedAdminAccess ? (
             <div className="rounded-xl border border-amber-700/50 bg-[#111827] p-8 text-center text-sm text-amber-200">
               {lang === 'km'
-                ? 'មុខងារជួសជុលទូរស័ព្ទត្រូវបានផ្អាកបណ្តោះអាសន្នដោយ Admin។'
-                : 'Mobile & iPad Repair Hub is temporarily paused by the administrator.'}
+                ? 'មុខងារជួសជុលទូរស័ព្ទត្រូវបានផ្អាកបណ្តោះអាសន្នដើម្បីថែទាំប្រព័ន្ធ។'
+                : 'Mobile & iPad Repair Hub is temporarily paused for maintenance.'}
             </div>
           ) : (
             <MobileSecurityView
@@ -1077,6 +1213,10 @@ export default function App() {
             />
           ))}
 
+        {activeSection === 'itspro' && (
+          <ItsProSuiteView lang={lang} technicianName={session.name} cloudUid={cloudUid} />
+        )}
+
         {activeSection === 'hub' && (
           <SocToolsHub
             lang={lang}
@@ -1090,8 +1230,9 @@ export default function App() {
           />
         )}
 
-        {activeSection === 'admin' && isAppAdmin && cloudUid && (
+        {activeSection === 'admin' && verifiedAdminAccess && cloudUid && (
           <AdminDashboardView
+            isAuthorized={verifiedAdminAccess}
             lang={lang}
             actorUid={cloudUid}
             actorEmail={session.email}
@@ -1203,26 +1344,50 @@ export default function App() {
             onAddNote={handleAddNote}
           />
         )}
+
+        {activeSection === 'settings' && (
+          <ProfileSettingsView
+            lang={lang}
+            session={session}
+            cloudUid={cloudUid}
+            contrastPreset={contrastPreset}
+            alertSoundEnabled={alertSoundEnabled}
+            streamActive={streamActive}
+            onChangeLanguage={setLang}
+            onChangeContrastPreset={setContrastPreset}
+            onToggleAlertSound={() => setAlertSoundEnabled((prev) => !prev)}
+            onToggleStreamActive={() => setStreamActive((prev) => !prev)}
+            onUpdateProfile={handleUpdateProfile}
+            onChangePassword={handleChangePassword}
+            onResetPassword={handleResetPassword}
+            onClearLocalCache={handleClearLocalCache}
+            onOpenLogin={(initialTab) => openLoginModal(undefined, initialTab)}
+            onSignOut={handleSignOut}
+          />
+        )}
       </SidebarLayout>
 
       <CommandPaletteModal
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
         lang={lang}
+        isAppAdmin={verifiedAdminAccess}
         threats={threats}
         endpointFindings={endpointFindings}
         nodes={INITIAL_NETWORK_NODES}
-        onNavigateSection={setActiveSection}
+        onNavigateSection={navigateSection}
         onInspectThreat={handleInspectThreat}
       />
 
       <AuthGateModal
         open={authModalState.open}
         reason={authModalState.reason}
+        initialTab={authModalState.initialTab}
         accounts={accounts}
         lang={lang}
         onClose={() => setAuthModalState({ open: false })}
         onAuthenticated={handleAuthenticated}
+        onPasswordReset={setAccounts}
       />
     </>
   );

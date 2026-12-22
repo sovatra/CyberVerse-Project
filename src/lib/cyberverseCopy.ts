@@ -27,6 +27,12 @@ export interface CyberVerseCopy {
     suiteSectionTitle: string;
     suiteSectionDesc: string;
     suiteHighlights: string[];
+    commandHubTitle: string;
+    commandHubDesc: string;
+    commandHubHighlights: string[];
+    mobileSectionTitle: string;
+    mobileSectionDesc: string;
+    mobileHighlights: string[];
     footerNote: string;
   };
   auth: {
@@ -109,14 +115,14 @@ const EN_COPY: CyberVerseCopy = {
     navEndpoint: 'Endpoint Shield',
     navSuite: 'SOC Suite',
     navSignIn: 'Sign In',
-    kicker: 'Global Cyber Defense Platform',
-    headline: 'Unified Security Systems and Deep Endpoint Protection.',
+    kicker: 'Cross-Platform Cyber Defense & Field Ops',
+    headline: 'Unified Endpoint Protection, Field Repairs & SOC Defense.',
     subhead:
-      'Monitor global defense nodes on a live security globe, inspect Windows, macOS, Linux, and other operating systems for hidden malware, and operate the complete CyberVerse SOC suite from one workspace.',
+      'Protect Windows, macOS, Linux, and mobile devices with permission-first tools. Run 43 zero-data-loss repairs, inspect real file magic bytes and SHA-256 hashes, calculate IPv4/CCTV specs, and operate all 9 SOC modules from one Liquid Glass workspace.',
     signInBtn: 'Sign In to CyberVerse',
-    guestBtn: 'Try as Guest',
+    guestBtn: 'Explore as Guest',
     guestNote:
-      'Guest mode opens monitoring and inspection tools right away. Destructive actions like file deletion, quarantine purge, alert rule editing, and PDF export require signing in.',
+      'Guest mode opens diagnostics and calculators right away with local saving. Sign in to sync workspaces to the cloud, customize alert rules, delete flagged files, and export PDF reports.',
     globeCaption: 'Realistic 3D Earth · Drag to rotate · Scroll to zoom · Click a hub to focus',
     mapCaption: 'Real World Map (Natural Earth) · Drag to pan · Scroll to zoom · Hover any country',
     viewGlobe3D: '3D Earth',
@@ -126,30 +132,48 @@ const EN_COPY: CyberVerseCopy = {
     pauseGlobe: 'Pause',
     resumeGlobe: 'Rotate',
     metrics: [
-      { label: 'Global Defense Hubs', value: '6', note: 'Cross-continental telemetry' },
-      { label: 'Supported OS Families', value: '4', note: 'Windows · macOS · Linux · Other' },
-      { label: 'Malware Risk Tiers', value: '4', note: 'Low to Critical removal' },
-      { label: 'Integrated SOC Tools', value: '8', note: 'Unified under one suite' },
+      { label: 'Zero-Data-Loss Repairs', value: '43', note: 'Win PS · Linux · macOS commands' },
+      { label: 'Unified SOC Tools', value: '9', note: 'Threats, 3D Map, TLS, SQLi & PDF' },
+      { label: 'Supported OS Families', value: '4', note: 'Windows · macOS · Linux · Mobile' },
+      { label: 'Command Hub Modules', value: '7', note: 'Repairs, Anti-Hack, DNS & CCTV' },
     ],
     endpointSectionTitle: '01. CyberVerse Endpoint Shield',
     endpointSectionDesc:
       'Request explicit permission before connecting to any device. Run quick or deep rootkit sweeps, classify suspicious files across four risk tiers, inspect real local file SHA-256 hashes in your browser, and approve every file deletion before it executes.',
     endpointHighlights: [
       'Windows, macOS, Linux & appliance OS profiles',
-      'Mandatory first-time device permission consent',
+      'Mandatory permission consent before every action',
       'Risk-ranked files: Low, Medium, High, Critical',
-      'Real in-browser SHA-256 & byte entropy checker',
+      '100% private in-browser SHA-256 & entropy scan',
     ],
-    suiteSectionTitle: '02. Unified SOC Defense Suite',
+    commandHubTitle: '02. System Command Hub (43 Safe Repairs)',
+    commandHubDesc:
+      'Built for IT support and field engineers: search 43 non-destructive repairs in English or Khmer, launch commands with permission verification, inspect real file magic bytes (MZ, ELF, APK) against fake .pdf.exe traps, import OS JSON diagnostic snapshots, and save tickets, IPv4 presets, and CCTV site profiles.',
+    commandHubHighlights: [
+      '43 Zero-Data-Loss repairs with Run & permission prompt',
+      'Magic-byte spoofing & double-extension detector',
+      'OS script generator + JSON diagnostic importer',
+      'IPv4 CIDR/RJ45 & CCTV/RTSP/PoE calculators',
+    ],
+    mobileSectionTitle: '03. Mobile Shield & Repair Hub',
+    mobileSectionDesc:
+      'Diagnose iPhone, iPad, and Android security posture with permission-first checklists, privacy hardening guides, battery/storage optimization steps, and saved Wi-Fi hygiene.',
+    mobileHighlights: [
+      'iOS, iPadOS & Android posture checks',
+      'Permission risk review & hardening checklist',
+      'Guided repair workflow with progress sync',
+      'Cross-device responsive mobile dock',
+    ],
+    suiteSectionTitle: '04. Unified SOC Defense Suite (9 Tools)',
     suiteSectionDesc:
-      'Every previously built CyberVerse tool now sits cleanly inside one collapsible workspace suite so teams can pivot seamlessly between global threat feeds, network maps, vulnerability audits, SSL/TLS grading, SQLi detection, alert rules, and PDF reports.',
+      'All 9 specialized security tools organized cleanly inside one Liquid Glass hub — pivot smoothly between live threat streams, GeoIP threat heatmaps, port audits, SSL/TLS grading, SQLi detection, email/password forensics, alert rules, and executive PDF reports.',
     suiteHighlights: [
-      'Real-time threat stream & critical event banners',
-      '3D Geo-IP attack globe & bandwidth charts',
-      'Automated vulnerability, port, TLS & SQLi analyzers',
-      'Custom alert rules & exportable PDF reports',
+      'Overview, live threat stream & critical alerts',
+      '3D Earth, World Map & continent GeoIP heatmap',
+      'Vulnerability, port, TLS & SQLi engines',
+      'Hygiene forensics, alert rules & PDF reports',
     ],
-    footerNote: 'CyberVerse · Browser-safe security diagnostics and posture workbench.',
+    footerNote: 'CyberVerse · Permission-first cross-platform security diagnostics and field operations.',
   },
   auth: {
     signInTab: 'Sign In',
@@ -264,14 +288,14 @@ const KM_COPY: CyberVerseCopy = {
     navEndpoint: 'ការពារកុំព្យូទ័រ',
     navSuite: 'បណ្តុំឧបករណ៍ SOC',
     navSignIn: 'ចូលប្រើប្រាស់',
-    kicker: 'វេទិកាការពារសន្តិសុខសាយប័រសកល',
-    headline: 'ប្រព័ន្ធសន្តិសុខសកល និងការការពារកុំព្យូទ័រកម្រិតជ្រៅ។',
+    kicker: 'វេទិកាការពារសាយប័រ & ប្រតិបត្តិការបច្ចេកទេស',
+    headline: 'ការពារប្រព័ន្ធ ជួសជុលឧបករណ៍ និងមជ្ឈមណ្ឌល SOC ក្នុងកន្លែងតែមួយ។',
     subhead:
-      'តាមដានប្រព័ន្ធសន្តិសុខជុំវិញពិភពលោកលើផែនដី 3D ទំនើប ត្រួតពិនិត្យ និងកម្ចាត់មេរោគលើ Windows, macOS, Linux និង OS ផ្សេងៗ ព្រមទាំងប្រើប្រាស់បណ្តុំឧបករណ៍ SOC របស់ CyberVerse នៅកន្លែងតែមួយ។',
-    signInBtn: 'ចូលប្រើប្រាស់ CyberVerse (Login)',
-    guestBtn: 'សាកប្រើដោយមិនចាំបាច់ Login',
+      'ការពារ Windows, macOS, Linux និងទូរស័ព្ទដោយសុំការអនុញ្ញាតជាមុនជានិច្ច។ ប្រើមុខងារជួសជុលសុវត្ថិភាព 43 មុខ ពិនិត្យ Magic Bytes និង SHA-256 ឯកសារពិត គណនា IPv4/CCTV និងគ្រប់គ្រងឧបករណ៍ SOC ទាំង 9 ក្នុងរចនាបថ Liquid Glass ទំនើប។',
+    signInBtn: 'ចូលប្រើ CyberVerse (Login)',
+    guestBtn: 'សាកប្រើជា Guest',
     guestNote:
-      'មុខងារ Guest អនុញ្ញាតឲ្យសាកមើល និងពិនិត្យទិន្នន័យសុវត្ថិភាពបានភ្លាមៗ។ ប៉ុន្តែមុខងារសំខាន់ៗដូចជា លុបឯកសារមេរោគ កំណត់ច្បាប់ជូនដំណឹង និងទាញយករបាយការណ៍ PDF ត្រូវ Login ជា User សិន។',
+      'មុខងារ Guest អនុញ្ញាតឱ្យប្រើឧបករណ៍ពិនិត្យ និងរក្សាទុកក្នុងម៉ាស៊ីនភ្លាមៗ។ ចូលប្រើគណនីដើម្បី Sync ទៅ Cloud កំណត់ច្បាប់ជូនដំណឹង លុបឯកសារសង្ស័យ និងទាញយករបាយការណ៍ PDF។',
     globeCaption: 'ផែនដី 3D ពិតប្រាកដ · ទាញដើម្បីបង្វិល · រមូរដើម្បីពង្រីក · ចុចមជ្ឈមណ្ឌលដើម្បីមើល',
     mapCaption: 'ផែនទីពិភពលោកពិត (Natural Earth) · ទាញដើម្បីផ្លាស់ទី · ដាក់ Mouse លើប្រទេសណាមួយ',
     viewGlobe3D: 'ផែនដី 3D',
@@ -281,30 +305,48 @@ const KM_COPY: CyberVerseCopy = {
     pauseGlobe: 'ផ្អាក',
     resumeGlobe: 'បង្វិល',
     metrics: [
-      { label: 'មជ្ឈមណ្ឌលសន្តិសុខសកល', value: '6', note: 'តាមដានជុំវិញពិភពលោក' },
-      { label: 'ប្រព័ន្ធប្រតិបត្តិការគាំទ្រ', value: '4', note: 'Windows · macOS · Linux · Other' },
-      { label: 'កម្រិតហានិភ័យមេរោគ', value: '4', note: 'ទាប ដល់ ធ្ងន់ធ្ងរលុបបន្ទាន់' },
-      { label: 'ឧបករណ៍ SOC រួមបញ្ចូល', value: '8', note: 'បង្រួមចូលជាផ្នែកតែមួយ' },
+      { label: 'មុខងារជួសជុលសុវត្ថិភាព', value: '43', note: 'Win PS · Linux · macOS' },
+      { label: 'ឧបករណ៍ SOC រួមបញ្ចូល', value: '9', note: 'ផែនទី 3D, TLS, SQLi & PDF' },
+      { label: 'ប្រព័ន្ធប្រតិបត្តិការគាំទ្រ', value: '4', note: 'Windows · macOS · Linux · Mobile' },
+      { label: 'ម៉ូឌុលបច្ចេកទេសសំខាន់', value: '7', note: 'ជួសជុល, Anti-Hack, DNS & CCTV' },
     ],
     endpointSectionTitle: '01. ឧបករណ៍ការពារប្រព័ន្ធកុំព្យូទ័រ (Endpoint Shield)',
     endpointSectionDesc:
-      'សុំការអនុញ្ញាតពីឧបករណ៍ជាមុនសិន រួចស្កេនរកមេរោគ និង Rootkit ជ្រៅៗលើ Windows, macOS, Linux និង OS ផ្សេងៗ។ បង្ហាញឯកសារសង្ស័យតាមកម្រិត ទាប មធ្យម ខ្ពស់ និងធ្ងន់ធ្ងរត្រូវលុបជាបន្ទាន់ ដោយសុំការអនុញ្ញាតមុនពេលលុបជានិច្ច។',
+      'សុំការអនុញ្ញាតពីឧបករណ៍ជាមុនសិន រួចស្កេនរកមេរោគ និង Rootkit ជ្រៅៗលើ Windows, macOS, Linux និង OS ផ្សេងៗ។ ចែកកម្រិតឯកសារសង្ស័យជា 4 កម្រិត និងពិនិត្យ SHA-256 ផ្ទាល់ក្នុង Browser ដោយសុវត្ថិភាព។',
     endpointHighlights: [
       'គាំទ្រ Windows, macOS, Linux និង OS ផ្សេងៗ',
-      'សុំការអនុញ្ញាតពី Device ជាមុនពេលចូលឆែក',
+      'សុំការអនុញ្ញាតពី Device ជាមុនរាល់ពេលដំណើរការ',
       'ចែកកម្រិតឯកសារ៖ ទាប, មធ្យម, ខ្ពស់, ធ្ងន់ធ្ងរ',
-      'ពិនិត្យ SHA-256 ឯកសារផ្ទាល់ក្នុង Browser ដោយសុវត្ថិភាព',
+      'ពិនិត្យ SHA-256 និង Entropy ផ្ទាល់ក្នុងម៉ាស៊ីន',
     ],
-    suiteSectionTitle: '02. បណ្តុំឧបករណ៍ SOC ទាំងអស់',
+    commandHubTitle: '02. មជ្ឈមណ្ឌលបច្ចេកទេស (43 មុខងារជួសជុល)',
+    commandHubDesc:
+      'បង្កើតឡើងសម្រាប់អ្នកបច្ចេកទេស IT និងសន្តិសុខ៖ ស្វែងរកមុខងារជួសជុល 43 មុខជាភាសាខ្មែរ/EN ចុចដំណើរការដោយសុំការអនុញ្ញាតជាមុន ពិនិត្យ Magic Bytes (MZ, ELF, APK) ប្រឆាំងឯកសារក្លែងក្លាយ .pdf.exe នាំចូល JSON Diagnostics និងរក្សាទុក Ticket/Subnet/CCTV។',
+    commandHubHighlights: [
+      '43 មុខងារជួសជុលសុវត្ថិភាព មានប៊ូតុងដំណើរការ',
+      'រកមើលឯកសារក្លែងបន្លំ Magic Bytes & .pdf.exe',
+      'បង្កើត Script វិភាគ OS និងនាំចូលលទ្ធផល JSON',
+      'គណនា IPv4 CIDR/RJ45 និង CCTV/RTSP/PoE',
+    ],
+    mobileSectionTitle: '03. មជ្ឈមណ្ឌលការពារ & ជួសជុលទូរស័ព្ទ',
+    mobileSectionDesc:
+      'ត្រួតពិនិត្យសុវត្ថិភាព iPhone, iPad និង Android តាមរយៈបញ្ជីផ្ទៀងផ្ទាត់សិទ្ធិ ការណែនាំពង្រឹងសុវត្ថិភាព ជំហានជួសជុល និងការពិនិត្យ Wi-Fi។',
+    mobileHighlights: [
+      'គាំទ្រ iOS, iPadOS និង Android',
+      'ពិនិត្យហានិភ័យសិទ្ធិកម្មវិធី & Hardening',
+      'ជំហានជួសជុលតាមលំដាប់ មានរក្សាទុកវឌ្ឍនភាព',
+      'រចនាសមស្របនឹងអេក្រង់ទូរស័ព្ទ & Tablet',
+    ],
+    suiteSectionTitle: '04. បណ្តុំឧបករណ៍ SOC ទាំងអស់ (9 ឧបករណ៍)',
     suiteSectionDesc:
-      'រាល់មុខងារដែលបានបង្កើតពីមុនទាំងអស់ ត្រូវបានបង្រួមចូលក្នុងផ្នែក SOC Defense Suite តែមួយ ដើម្បីងាយស្រួលគ្រប់គ្រង និងតាមដានសុវត្ថិភាព ២៤/៧។',
+      'រាល់ឧបករណ៍សន្តិសុខទាំង 9 ត្រូវបានរៀបចំយ៉ាងមានរបៀបក្នុងប្រអប់ Liquid Glass តែមួយ ដើម្បីងាយស្រួលតាមដាន 24/7 រួមមាន ផែនទីកម្តៅ GeoIP, វិភាគ TLS, SQLi, សវនកម្មច្រកបណ្តាញ និងរបាយការណ៍ PDF។',
     suiteHighlights: [
-      'លំហូរការគំរាមកំហែង និងការជូនដំណឹងបន្ទាន់ផ្ទាល់',
-      'ផែនទី Geo-IP 3D និងក្រាហ្វិក Bandwidth',
-      'ស្កេនចំណុចខ្សោយ, ច្រកបណ្តាញ, TLS និង SQLi',
-      'ច្បាប់ជូនដំណឹងផ្ទាល់ខ្លួន និងរបាយការណ៍ PDF',
+      'ទិដ្ឋភាពរួម លំហូរការគំរាមកំហែង & ដំណឹងបន្ទាន់',
+      'ផែនដី 3D, ផែនទីពិភពលោក & ស្រទាប់កម្តៅ GeoIP',
+      'ស្កេនចំណុចខ្សោយ ច្រកបណ្តាញ TLS & SQLi',
+      'ឧបករណ៍ពាក្យសម្ងាត់/អ៊ីមែល ច្បាប់ដំណឹង & PDF',
     ],
-    footerNote: 'CyberVerse · វេទិកាត្រួតពិនិត្យ និងការពារសុវត្ថិភាពប្រព័ន្ធ។',
+    footerNote: 'CyberVerse · វេទិកាសន្តិសុខ និងប្រតិបត្តិការបច្ចេកទេសដែលសុំការអនុញ្ញាតជាមុនជានិច្ច។',
   },
   auth: {
     signInTab: 'ចូលប្រើ (Sign In)',

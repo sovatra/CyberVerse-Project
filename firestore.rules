@@ -240,6 +240,20 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidItsWorkspace(data, userId) {
+      return data.keys().hasAll(['ownerId', 'checkedRepairIds', 'ticketsJson', 'cctvProfilesJson', 'subnetPresetsJson', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'checkedRepairIds', 'ticketsJson', 'cctvProfilesJson', 'subnetPresetsJson', 'updatedAt'])
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && data.checkedRepairIds is list
+        && data.checkedRepairIds.size() <= 50
+        && isValidBoundedString(data.ticketsJson, 2, 32000)
+        && isValidBoundedString(data.cctvProfilesJson, 2, 16000)
+        && isValidBoundedString(data.subnetPresetsJson, 2, 8000)
+        && data.updatedAt is timestamp;
+    }
+
     // --- Owner Admin Collections ---
     match /admins/{adminUid} {
       allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
@@ -424,6 +438,17 @@ service cloud.firestore {
           && isValidTimestamp(incoming().updatedAt)
           && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'assignee', 'completedSteps', 'updatedAt']);
         allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(incidentId);
+      }
+
+      // Subcollection: System Command Hub Workspace (checked repairs, tickets, CCTV profiles, subnet presets)
+      match /itsWorkspace/{docId} {
+        allow get: if isValidId(userId) && docId == 'state' && isOwner(userId);
+        allow list: if false;
+        allow create, update: if isVerifiedOwner(userId)
+          && isValidId(userId) && docId == 'state'
+          && isValidItsWorkspace(incoming(), userId)
+          && isValidTimestamp(incoming().updatedAt);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && docId == 'state';
       }
     }
   }

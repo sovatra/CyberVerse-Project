@@ -13,6 +13,7 @@ import {
   Monitor,
   Package,
   RotateCcw,
+  Settings2,
   ShieldCheck,
   Smartphone,
   Terminal,
@@ -32,6 +33,7 @@ import {
 } from '../lib/desktopInstallers';
 import { downloadTextFile } from '../lib/incidentResponse';
 import type { Language } from '../lib/types';
+import { CyberVerseBrandEmblem } from './CyberVerseLogo';
 
 export type InstallModalTab = ShellPlatformId | 'github' | 'mobile' | 'domain' | 'offline';
 
@@ -62,8 +64,10 @@ export function CrossPlatformInstallModal({
   initialTab,
 }: CrossPlatformInstallModalProps) {
   const defaultUrl = useMemo(() => resolveInstallAppUrl(), []);
-  const [tab, setTab] = useState<InstallModalTab>(() => initialTab ?? detectDefaultInstallTab());
+  const detectedTab = useMemo(() => detectDefaultInstallTab(), []);
+  const [tab, setTab] = useState<InstallModalTab>(() => initialTab ?? detectedTab);
   const [targetUrlInput, setTargetUrlInput] = useState<string>(defaultUrl);
+  const [showUrlEditor, setShowUrlEditor] = useState(false);
   const [githubRepoInput, setGithubRepoInput] = useState<string>('your-username/cyberverse');
   const [githubBranchInput, setGithubBranchInput] = useState<string>('main');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -89,11 +93,17 @@ export function CrossPlatformInstallModal({
   const repoCheck = useMemo(() => sanitizeGitHubRepoSlug(githubRepoInput), [githubRepoInput]);
   const branchCheck = useMemo(() => sanitizeGitBranch(githubBranchInput), [githubBranchInput]);
   const ghWindowsCmd = useMemo(
-    () => (repoCheck.valid && branchCheck.valid ? buildGitHubWindowsOneLiner(repoCheck.slug, branchCheck.slug) : ''),
+    () =>
+      repoCheck.valid && branchCheck.valid
+        ? buildGitHubWindowsOneLiner(repoCheck.slug, branchCheck.slug)
+        : '',
     [repoCheck, branchCheck]
   );
   const ghUnixCmd = useMemo(
-    () => (repoCheck.valid && branchCheck.valid ? buildGitHubUnixOneLiner(repoCheck.slug, branchCheck.slug) : ''),
+    () =>
+      repoCheck.valid && branchCheck.valid
+        ? buildGitHubUnixOneLiner(repoCheck.slug, branchCheck.slug)
+        : '',
     [repoCheck, branchCheck]
   );
 
@@ -106,16 +116,24 @@ export function CrossPlatformInstallModal({
 
   if (!open) return null;
 
-  const tabs: Array<{
+  const primaryOsCards: Array<{
+    id: InstallModalTab;
+    label: string;
+    hint: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }> = [
+    { id: 'powershell', label: 'Windows', hint: 'PowerShell', icon: Monitor },
+    { id: 'bash', label: 'Linux', hint: 'Bash / Fedora', icon: Terminal },
+    { id: 'zsh', label: 'macOS', hint: 'Zsh / App', icon: Laptop },
+    { id: 'mobile', label: km ? 'ទូរស័ព្ទ' : 'Mobile', hint: 'iOS / Android', icon: Smartphone },
+  ];
+
+  const advancedTabs: Array<{
     id: InstallModalTab;
     label: string;
     icon: React.ComponentType<{ className?: string }>;
   }> = [
-    { id: 'github', label: 'GitHub', icon: GitBranch },
-    { id: 'powershell', label: 'PowerShell', icon: Monitor },
-    { id: 'bash', label: 'Bash (Linux)', icon: Terminal },
-    { id: 'zsh', label: 'Zsh (macOS)', icon: Laptop },
-    { id: 'mobile', label: km ? 'ទូរស័ព្ទ' : 'Mobile', icon: Smartphone },
+    { id: 'github', label: km ? 'GitHub Repo' : 'GitHub Repo', icon: GitBranch },
     { id: 'domain', label: km ? 'Domain ផ្ទាល់ខ្លួន' : 'Own Domain', icon: Globe },
     { id: 'offline', label: km ? 'Build Offline' : 'Offline Build', icon: Package },
   ];
@@ -143,35 +161,25 @@ export function CrossPlatformInstallModal({
     window.setTimeout(() => setDownloadedKey((prev) => (prev === key ? null : prev)), 2200);
   };
 
-  const renderUrlValidationMessage = () => {
-    if (urlCheck.valid) return null;
-    if (urlCheck.reason === 'unsafe_chars') {
-      return km
-        ? 'URL មិនអាចមានចន្លោះ ឬសញ្ញាពិសេសដូចជា quotes, ;, |, $, & ឡើយ។'
-        : 'URL cannot contain spaces, quotes, or shell characters (;, |, $, &, <, >).';
-    }
-    return km
-      ? 'សូមបញ្ចូល URL ដែលចាប់ផ្តើមដោយ https:// ឬ http://'
-      : 'Enter a valid URL starting with https:// or http://';
-  };
-
   const offlineCommands = [
     {
       key: 'offline-win',
-      label: km ? 'Windows (.exe Installer)' : 'Windows (.exe Installer)',
+      label: 'Windows (.exe Installer)',
       command: 'powershell -ExecutionPolicy Bypass -File scripts\\build-windows.ps1',
     },
     {
       key: 'offline-lin',
-      label: km ? 'Linux · Fedora / Ubuntu (.AppImage / .deb / .rpm)' : 'Linux · Fedora / Ubuntu (.AppImage / .deb / .rpm)',
+      label: 'Linux · Fedora / Ubuntu (.AppImage / .deb / .rpm)',
       command: 'bash scripts/build-fedora.sh',
     },
     {
       key: 'offline-mac',
-      label: km ? 'macOS (.dmg Apple Silicon & Intel)' : 'macOS (.dmg Apple Silicon & Intel)',
+      label: 'macOS (.dmg Apple Silicon & Intel)',
       command: 'bash scripts/build-macos.sh',
     },
   ];
+
+  const showTargetUrlBlock = tab !== 'github' && (showUrlEditor || !urlCheck.valid);
 
   return (
     <div
@@ -181,50 +189,54 @@ export function CrossPlatformInstallModal({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-3 sm:p-5 backdrop-blur-sm"
+      className="fixed inset-0 z-[70] flex items-end justify-center bg-slate-950/65 p-0 backdrop-blur-md sm:items-center sm:p-5"
     >
-      <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-slate-800 bg-[#0E1626] shadow-2xl">
-        {/* Modal Header */}
-        <div className="flex items-start justify-between gap-4 border-b border-slate-800/80 px-5 py-4 sm:px-6">
-          <div className="min-w-0">
-            <h2
-              id="cv-cross-platform-modal-title"
-              className="font-display text-lg font-semibold text-slate-50"
-            >
-              {km
-                ? 'ដំឡើង CyberVerse លើគ្រប់ប្រព័ន្ធ'
-                : 'Cross-Platform Install'}
-            </h2>
-            <p className="mt-1 text-xs leading-relaxed text-slate-400">
-              {km
-                ? 'ជ្រើសរើស Script តែ 1 ចុចសម្រាប់ PowerShell (Windows), Bash (Linux), ឬ Zsh (macOS) — ប្រើបានភ្លាមៗពី Folder ណាក៏បាន ដោយមិនបាច់ទាញ ZIP ឬ sudo។'
-                : 'One-click installer scripts for PowerShell (Windows), Bash (Linux/Fedora/Ubuntu), and Zsh (macOS). Run from any folder with zero ZIP export, npm build, or sudo.'}
-            </p>
+      <div className="lg-glass flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-[28px] sm:rounded-[28px]">
+        {/* Header */}
+        <div className="flex items-center justify-between gap-4 border-b border-white/10 px-5 py-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <CyberVerseBrandEmblem size={38} />
+            <div className="min-w-0">
+              <h2
+                id="cv-cross-platform-modal-title"
+                className="font-display text-base font-semibold text-slate-50 sm:text-lg"
+              >
+                {km ? 'ដំឡើង CyberVerse លើគ្រប់ឧបករណ៍' : 'Install CyberVerse'}
+              </h2>
+              <p className="text-xs leading-snug text-slate-400">
+                {km
+                  ? 'ជ្រើសប្រព័ន្ធប្រតិបត្តិការ — ដំឡើងដោយមិនបាច់ sudo ឬ Admin'
+                  : 'Choose your device — clean setup with zero sudo or admin rights'}
+              </p>
+            </div>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label={km ? 'បិទ' : 'Close'}
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-800 hover:text-slate-100"
+            className="lg-glass-button inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-300 hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {/* Scrollable Body */}
-        <div className="flex-1 overflow-y-auto px-5 py-4 sm:px-6 space-y-4">
+        <div className="flex-1 space-y-4 overflow-y-auto px-5 py-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-6">
           {/* Instant Browser PWA Prompt */}
           {canPrompt && onTriggerPrompt && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-sky-700/40 bg-sky-950/20 px-3.5 py-2.5 text-xs">
-              <span className="text-slate-200">
-                {km
-                  ? 'Browser នេះគាំទ្រការដំឡើងផ្ទាល់ភ្លាមៗ (1-Click)។'
-                  : 'Your browser supports instant 1-click installation.'}
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-400/35 bg-sky-500/12 px-4 py-3 text-xs">
+              <div className="flex items-center gap-2.5 text-slate-100">
+                <Download className="h-4 w-4 shrink-0 text-sky-400" />
+                <span>
+                  {km
+                    ? 'Browser នេះអាចដំឡើង CyberVerse ជា App ផ្ទាល់ភ្លាមៗ'
+                    : 'Your browser can install CyberVerse as an app right now'}
+                </span>
+              </div>
               <button
                 type="button"
                 onClick={() => void onTriggerPrompt().then((ok) => ok && onClose())}
-                className="inline-flex items-center gap-1.5 rounded-md bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400 whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400 whitespace-nowrap"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span>{km ? 'ដំឡើងឥឡូវ' : 'Install Now'}</span>
@@ -232,113 +244,172 @@ export function CrossPlatformInstallModal({
             </div>
           )}
 
-          {/* Target App URL Control (shown for hosted shortcut tabs) */}
-          {tab !== 'github' && (
-          <div className="rounded-lg border border-slate-800 bg-[#0B1120] p-3.5 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label
-                htmlFor="cv-install-target-url"
-                className="text-xs font-semibold text-slate-200"
-              >
-                {km ? 'URL កម្មវិធីគោលដៅ (Target App URL)' : 'Target App URL'}
-              </label>
-              {targetUrlInput !== defaultUrl && (
+          {/* Primary 4 OS Cards */}
+          <div>
+            <p className="mb-2 text-[11px] font-medium uppercase tracking-wider text-slate-400">
+              {km ? 'ជ្រើសឧបករណ៍របស់អ្នក' : 'Select Your Device'}
+            </p>
+            <div
+              role="tablist"
+              aria-label={km ? 'ជ្រើសរើសប្រព័ន្ធប្រតិបត្តិការ' : 'Choose platform installer'}
+              className="grid grid-cols-2 gap-2.5 sm:grid-cols-4"
+            >
+              {primaryOsCards.map((item) => {
+                const Icon = item.icon;
+                const active = tab === item.id;
+                const isDetected = item.id === detectedTab;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => {
+                      setTab(item.id);
+                      setShowScriptPreview(false);
+                    }}
+                    className={`relative flex flex-col items-start gap-2 rounded-2xl border p-3.5 text-left transition-all ${
+                      active
+                        ? 'border-sky-400/60 bg-sky-500/18 text-slate-50 shadow-sm ring-1 ring-inset ring-sky-400/30'
+                        : 'lg-glass-subtle text-slate-300 hover:border-sky-400/30 hover:text-slate-100'
+                    }`}
+                  >
+                    <div className="flex w-full items-center justify-between">
+                      <Icon className={`h-5 w-5 ${active ? 'text-sky-300' : 'text-slate-400'}`} />
+                      {isDetected && (
+                        <span className="text-[10px] font-medium text-sky-400">
+                          {km ? 'ឧបករណ៍នេះ' : 'Detected'}
+                        </span>
+                      )}
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold leading-tight">{item.label}</p>
+                      <p className="mt-0.5 text-[11px] text-slate-400">{item.hint}</p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Compact Secondary Row */}
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {advancedTabs.map((item) => {
+                  const Icon = item.icon;
+                  const active = tab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => {
+                        setTab(item.id);
+                        setShowScriptPreview(false);
+                      }}
+                      className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                        active
+                          ? 'bg-sky-500/20 text-sky-200 ring-1 ring-inset ring-sky-400/35'
+                          : 'text-slate-400 hover:bg-white/5 hover:text-slate-100'
+                      }`}
+                    >
+                      <Icon className="h-3.5 w-3.5 shrink-0" />
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {tab !== 'github' && (
                 <button
                   type="button"
-                  onClick={() => setTargetUrlInput(defaultUrl)}
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-400 hover:text-sky-300"
+                  onClick={() => setShowUrlEditor((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11px] font-medium text-slate-400 transition-colors hover:bg-white/5 hover:text-sky-300 whitespace-nowrap"
                 >
-                  <RotateCcw className="h-3 w-3" />
-                  <span>{km ? 'ប្រើ URL ដើមវិញ' : 'Reset to default URL'}</span>
+                  <Settings2 className="h-3.5 w-3.5" />
+                  <span>{showTargetUrlBlock ? (km ? 'លាក់ URL' : 'Hide URL') : km ? 'កែ URL' : 'Target URL'}</span>
                 </button>
               )}
             </div>
-            <input
-              id="cv-install-target-url"
-              type="url"
-              value={targetUrlInput}
-              onChange={(e) => setTargetUrlInput(e.target.value)}
-              placeholder="https://sec.yourdomain.com"
-              spellCheck={false}
-              autoComplete="off"
-              className={`w-full rounded-md border bg-[#111827] px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 ${
-                urlCheck.valid
-                  ? 'border-slate-700 focus:border-sky-500 focus:ring-sky-500/30'
-                  : 'border-red-700/70 focus:border-red-500 focus:ring-red-500/30'
-              }`}
-            />
-            {!urlCheck.valid && (
-              <p role="alert" className="text-[11px] font-medium text-red-400">
-                {renderUrlValidationMessage()}
-              </p>
-            )}
-            {isPreviewHost && (
-              <div className="flex items-start gap-2 rounded-md border border-amber-700/45 bg-amber-950/20 px-2.5 py-2 text-[11px] leading-relaxed text-amber-200">
-                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
-                <span>
-                  {km
-                    ? 'Link នេះត្រូវចុច Publish ក្នុង AI Studio ជាមុនសិន ដើម្បីកុំឱ្យចេញ HTTP 404 ពេលបើកអែប។ អ្នកក៏អាចដាក់ Domain ផ្ទាល់ខ្លួនខាងលើបានដែរ។'
-                    : 'Publish your app once in AI Studio so this shared URL loads instead of HTTP 404—or paste your own deployed domain above.'}
-                </span>
-              </div>
-            )}
           </div>
+
+          {/* Collapsible Target URL Editor */}
+          {showTargetUrlBlock && (
+            <div className="lg-glass-subtle space-y-2 rounded-2xl p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label
+                  htmlFor="cv-install-target-url"
+                  className="text-xs font-semibold text-slate-200"
+                >
+                  {km ? 'URL កម្មវិធីគោលដៅ' : 'Target App URL'}
+                </label>
+                {targetUrlInput !== defaultUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setTargetUrlInput(defaultUrl)}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-400 hover:text-sky-300"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    <span>{km ? 'ប្រើ URL ដើមវិញ' : 'Reset'}</span>
+                  </button>
+                )}
+              </div>
+              <input
+                id="cv-install-target-url"
+                type="url"
+                value={targetUrlInput}
+                onChange={(e) => setTargetUrlInput(e.target.value)}
+                placeholder="https://sec.yourdomain.com"
+                spellCheck={false}
+                autoComplete="off"
+                className={`lg-glass-input w-full rounded-xl px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 ${
+                  urlCheck.valid ? 'focus:ring-sky-400/40' : 'ring-1 ring-red-500/70 focus:ring-red-400/50'
+                }`}
+              />
+              {!urlCheck.valid && (
+                <p role="alert" className="text-[11px] font-medium text-red-400">
+                  {km
+                    ? 'សូមបញ្ចូល URL ត្រឹមត្រូវដែលចាប់ផ្តើមដោយ https:// ឬ http://'
+                    : 'Enter a valid URL starting with https:// or http:// (no spaces or shell characters).'}
+                </p>
+              )}
+            </div>
           )}
 
-          {/* Platform Tabs */}
-          <div
-            role="tablist"
-            aria-label={km ? 'ជ្រើសរើសប្រព័ន្ធប្រតិបត្តិការ' : 'Choose platform installer'}
-            className="flex flex-wrap gap-1.5"
-          >
-            {tabs.map((item) => {
-              const Icon = item.icon;
-              const active = tab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => {
-                    setTab(item.id);
-                    setShowScriptPreview(false);
-                  }}
-                  className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
-                    active
-                      ? 'bg-sky-500/15 text-sky-300 ring-1 ring-inset ring-sky-500/40'
-                      : 'bg-[#0B1120] text-slate-400 border border-slate-800 hover:bg-slate-800 hover:text-slate-100'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5 shrink-0" />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
-          </div>
+          {/* Subtle preview-host hint */}
+          {tab !== 'github' && isPreviewHost && (
+            <div className="flex items-start gap-2 rounded-2xl border border-amber-500/30 bg-amber-950/20 px-3.5 py-2.5 text-[11px] leading-relaxed text-amber-200">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+              <span>
+                {km
+                  ? 'ចុច Publish ក្នុង AI Studio ជាមុនសិនដើម្បីឱ្យ Link ដំណើរការ ឬចុច "កែ URL" ដើម្បីដាក់ Domain ផ្ទាល់ខ្លួន។'
+                  : 'Publish once in AI Studio so this shared URL opens cleanly — or click "Target URL" above to use your own domain.'}
+              </span>
+            </div>
+          )}
 
-          {/* Active Tab Panel */}
-          <div className="rounded-lg border border-slate-800 bg-[#0B1120] p-4 text-xs leading-relaxed text-slate-300 space-y-4">
+          {/* Active Platform Details Card */}
+          <div className="lg-glass-subtle space-y-4 rounded-2xl p-4 text-xs leading-relaxed text-slate-300 sm:p-5">
             {activeShellSpec && (
               <>
-                <div className="flex flex-col gap-3 border-b border-slate-800/80 pb-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
-                    <h3 className="text-sm font-semibold text-slate-100">
+                    <h3 className="font-display text-sm font-semibold text-slate-100">
                       {activeShellSpec.osName}
                     </h3>
                     <p className="mt-0.5 text-[11px] text-slate-400">
                       {activeShellSpec.id === 'powershell' &&
                         (km
-                          ? 'ទាញយក Icon ពិត និងបង្កើត Shortcut លើ Desktop + Start Menu ដោយមិនបាច់ Admin។'
-                          : 'Downloads the CyberVerse .ico and adds Desktop + Start Menu shortcuts in standalone app mode (no Admin needed).')}
+                          ? 'បង្កើត Shortcut លើ Desktop & Start Menu ជា Standalone App (មិនបាច់ Admin)។'
+                          : 'Adds Desktop & Start Menu shortcuts in standalone app mode — no Admin needed.')}
                       {activeShellSpec.id === 'bash' &&
                         (km
-                          ? 'ដំណើរការលើ Fedora, Ubuntu, Debian, និង Arch — បង្កើត Launcher ក្នុងម៉ឺនុយ Apps ដោយមិនបាច់ sudo។'
-                          : 'Works on Fedora, Ubuntu, Debian, and Arch—creates a desktop launcher in your Apps menu with no sudo and safe icon fallback.')}
+                          ? 'គាំទ្រ Fedora, Ubuntu, Debian, Arch — បង្កើត Launcher ក្នុងម៉ឺនុយ Apps (មិនបាច់ sudo)។'
+                          : 'Works on Fedora, Ubuntu, Debian, and Arch — adds an app launcher with zero sudo.')}
                       {activeShellSpec.id === 'zsh' &&
                         (km
-                          ? 'បង្កើត ~/Applications/CyberVerse.app ភ្លាមៗ — បើកបានតាម Spotlight ឬ Launchpad។'
-                          : 'Creates ~/Applications/CyberVerse.app using Chrome/Brave/Edge app mode (or Safari fallback) so it launches from Spotlight.')}
+                          ? 'បង្កើត ~/Applications/CyberVerse.app បើកតាម Spotlight ឬ Launchpad។'
+                          : 'Creates ~/Applications/CyberVerse.app ready to launch from Spotlight.')}
                     </p>
                   </div>
 
@@ -349,17 +420,17 @@ export function CrossPlatformInstallModal({
                       onClick={() =>
                         void handleCopy(`${activeShellSpec.id}-oneline`, activeShellSpec.oneLineCommand)
                       }
-                      className="inline-flex items-center gap-1.5 rounded-md bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500 px-3.5 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
                     >
                       {copiedKey === `${activeShellSpec.id}-oneline` ? (
                         <>
                           <Check className="h-3.5 w-3.5" />
-                          <span>{km ? 'បានចម្លង!' : 'Copied!'}</span>
+                          <span>{km ? 'បានចម្លង' : 'Copied'}</span>
                         </>
                       ) : (
                         <>
                           <Clipboard className="h-3.5 w-3.5" />
-                          <span>{km ? 'ចម្លង One-Liner' : 'Copy One-Liner'}</span>
+                          <span>{km ? 'ចម្លង Command' : 'Copy Command'}</span>
                         </>
                       )}
                     </button>
@@ -375,12 +446,12 @@ export function CrossPlatformInstallModal({
                           activeShellSpec.mimeType
                         )
                       }
-                      className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#111827] px-3 py-1.5 text-xs font-medium text-slate-100 transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
+                      className="lg-glass-button inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium text-slate-100 disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
                     >
                       {downloadedKey === `${activeShellSpec.id}-file` ? (
                         <>
                           <Check className="h-3.5 w-3.5 text-emerald-400" />
-                          <span>{km ? 'បានទាញយក!' : 'Saved!'}</span>
+                          <span>{km ? 'បានទាញយក' : 'Saved'}</span>
                         </>
                       ) : (
                         <>
@@ -392,27 +463,25 @@ export function CrossPlatformInstallModal({
                   </div>
                 </div>
 
-                {/* One-Line Command Preview */}
+                {/* One-Liner Box */}
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-slate-200">
-                      {km
-                        ? `1) បើក ${activeShellSpec.shellName} រួចបិទភ្ជាប់ពាក្យបញ្ជានេះ`
-                        : `1) Paste into ${activeShellSpec.shellName} (any folder)`}
-                    </span>
-                  </div>
-                  <pre className="block max-h-28 overflow-auto whitespace-pre-wrap break-all rounded-md border border-slate-800 bg-[#111827] px-3 py-2.5 font-mono text-[11px] leading-relaxed text-sky-300">
+                  <span className="text-[11px] font-medium text-slate-300">
+                    {km
+                      ? `ជំហាន ១ · បើក ${activeShellSpec.shellName} រួចបិទភ្ជាប់ Command នេះ`
+                      : `Step 1 · Open ${activeShellSpec.shellName} and paste this command`}
+                  </span>
+                  <pre className="block max-h-24 overflow-auto whitespace-pre-wrap break-all rounded-xl border border-white/10 bg-slate-950/60 px-3.5 py-2.5 font-mono text-[11px] leading-relaxed text-sky-300">
                     <code>{activeShellSpec.oneLineCommand}</code>
                   </pre>
                 </div>
 
-                {/* Downloaded Script Execution */}
+                {/* Offline Script Run Box */}
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-slate-200">
+                    <span className="text-[11px] font-medium text-slate-300">
                       {km
-                        ? `2) ឬទាញយក ${activeShellSpec.scriptFilename} ហើយដំណើរការ`
-                        : `2) Or run the downloaded ${activeShellSpec.scriptFilename}`}
+                        ? `ជំហាន ២ · ឬដំណើរការឯកសារ ${activeShellSpec.scriptFilename} ដែលបានទាញយក`
+                        : `Step 2 · Or run the downloaded ${activeShellSpec.scriptFilename}`}
                     </span>
                     <button
                       type="button"
@@ -423,61 +492,36 @@ export function CrossPlatformInstallModal({
                           activeShellSpec.runDownloadedCommand
                         )
                       }
-                      className="inline-flex shrink-0 items-center gap-1 rounded border border-slate-700 bg-[#111827] px-2 py-1 text-[11px] font-medium text-slate-300 transition-colors hover:bg-slate-800 disabled:opacity-45"
+                      className="text-[11px] font-medium text-sky-400 hover:text-sky-300 disabled:opacity-45"
                     >
-                      {copiedKey === `${activeShellSpec.id}-run` ? (
-                        <Check className="h-3 w-3 text-emerald-400" />
-                      ) : (
-                        <Clipboard className="h-3 w-3" />
-                      )}
-                      <span>{copiedKey === `${activeShellSpec.id}-run` ? (km ? 'បានចម្លង' : 'Copied') : km ? 'ចម្លង' : 'Copy'}</span>
+                      {copiedKey === `${activeShellSpec.id}-run` ? (km ? 'បានចម្លង' : 'Copied') : km ? 'ចម្លង' : 'Copy'}
                     </button>
                   </div>
-                  <pre className="overflow-x-auto whitespace-pre rounded-md border border-slate-800 bg-[#111827] px-3 py-2 font-mono text-[11px] text-slate-200">
+                  <pre className="overflow-x-auto whitespace-pre rounded-xl border border-white/10 bg-slate-950/60 px-3.5 py-2 font-mono text-[11px] text-slate-200">
                     <code>{activeShellSpec.runDownloadedCommand}</code>
                   </pre>
                 </div>
 
-                {/* Collapsible Full Script Inspection */}
-                <div className="border-t border-slate-800/80 pt-3">
+                {/* Footer Controls: Inspect Source + Uninstall */}
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-3">
                   <button
                     type="button"
                     aria-expanded={showScriptPreview}
                     onClick={() => setShowScriptPreview((prev) => !prev)}
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-sky-400 hover:text-sky-300"
+                    className="inline-flex items-center gap-1.5 text-[11px] font-medium text-sky-400 hover:text-sky-300"
                   >
-                    {showScriptPreview ? (
-                      <ChevronUp className="h-3.5 w-3.5" />
-                    ) : (
-                      <ChevronDown className="h-3.5 w-3.5" />
-                    )}
+                    {showScriptPreview ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
                     <span>
                       {showScriptPreview
                         ? km
-                          ? 'លាក់កូដ Script ពេញ'
-                          : 'Hide full script source'
+                          ? 'លាក់កូដពេញ'
+                          : 'Hide source'
                         : km
-                          ? `មើលកូដ ${activeShellSpec.scriptFilename} ពេញ`
-                          : `Inspect full ${activeShellSpec.scriptFilename} source`}
+                          ? 'ពិនិត្យកូដ Script ពេញ'
+                          : 'Inspect script source'}
                     </span>
                   </button>
-                  {showScriptPreview && (
-                    <pre className="mt-2 max-h-56 overflow-auto whitespace-pre rounded-md border border-slate-800 bg-[#111827] p-3 font-mono text-[11px] leading-relaxed text-slate-200">
-                      <code>{activeShellSpec.scriptContent}</code>
-                    </pre>
-                  )}
-                </div>
 
-                {/* Clean Uninstall Row */}
-                <div className="border-t border-slate-800/80 pt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex items-center gap-2 text-[11px] text-slate-400">
-                    <Trash2 className="h-3.5 w-3.5 shrink-0 text-slate-500" />
-                    <span>
-                      {km
-                        ? 'ចង់លុប Shortcut នេះវិញពេលក្រោយ?'
-                        : 'Need to remove this shortcut cleanly later?'}
-                    </span>
-                  </div>
                   <button
                     type="button"
                     onClick={() =>
@@ -486,39 +530,48 @@ export function CrossPlatformInstallModal({
                         activeShellSpec.uninstallCommand
                       )
                     }
-                    className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md border border-slate-700 bg-[#111827] px-2.5 py-1 text-[11px] font-medium text-slate-300 transition-colors hover:bg-slate-800 whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-400 transition-colors hover:text-slate-100"
                   >
                     {copiedKey === `${activeShellSpec.id}-uninstall` ? (
-                      <>
-                        <Check className="h-3 w-3 text-emerald-400" />
-                        <span>{km ? 'បានចម្លង Uninstall' : 'Copied Uninstall'}</span>
-                      </>
+                      <Check className="h-3.5 w-3.5 text-emerald-400" />
                     ) : (
-                      <>
-                        <Clipboard className="h-3 w-3" />
-                        <span>{km ? 'ចម្លងពាក្យបញ្ជា Uninstall' : 'Copy Uninstall Command'}</span>
-                      </>
+                      <Trash2 className="h-3.5 w-3.5" />
                     )}
+                    <span>
+                      {copiedKey === `${activeShellSpec.id}-uninstall`
+                        ? km
+                          ? 'បានចម្លង Uninstall'
+                          : 'Uninstall copied'
+                        : km
+                          ? 'ចម្លង Uninstall'
+                          : 'Copy uninstall'}
+                    </span>
                   </button>
                 </div>
+
+                {showScriptPreview && (
+                  <pre className="max-h-48 overflow-auto whitespace-pre rounded-xl border border-white/10 bg-slate-950/70 p-3 font-mono text-[11px] leading-relaxed text-slate-200">
+                    <code>{activeShellSpec.scriptContent}</code>
+                  </pre>
+                )}
               </>
             )}
 
             {tab === 'github' && (
               <div className="space-y-4" data-testid="github-install-panel">
-                <div className="flex items-start gap-2.5 rounded-md border border-emerald-700/45 bg-emerald-950/20 px-3 py-2.5 text-[11px] leading-relaxed text-emerald-200">
+                <div className="flex items-start gap-2.5 rounded-2xl border border-emerald-500/30 bg-emerald-950/20 px-3.5 py-2.5 text-[11px] leading-relaxed text-emerald-200">
                   <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
                   <span>
                     {km
-                      ? 'បន្ទាប់ពីចុចប៊ូតុង GitHub ក្នុង Chat ដើម្បី Push កូដឡើង GitHub របស់អ្នក សូមបញ្ចូល owner/repo ខាងក្រោម។ ពាក្យបញ្ជាទាំងនេះនឹងស្នើសុំការអនុញ្ញាតពីអ្នកមុនដំឡើង និងពិនិត្យ Firewall ដោយមិនកែប្រែច្បាប់ឡើយ។'
-                      : 'After pushing this project to your GitHub repo using the GitHub button in chat, enter your owner/repo below. Each command asks explicit device permission first and performs a read-only firewall check before building and installing locally.'}
+                      ? 'បញ្ចូល GitHub repo (owner/repo) របស់អ្នកដើម្បីបង្កើត Command Clone, ពិនិត្យ Firewall ដោយសុវត្ថិភាព និងដំឡើងផ្ទាល់។'
+                      : 'Enter your GitHub owner/repo below to generate a safe installer that asks permission and checks firewall status first.'}
                   </span>
                 </div>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  <div className="sm:col-span-2 space-y-1.5">
-                    <label htmlFor="cv-github-repo" className="block text-[11px] font-semibold text-slate-200">
-                      {km ? 'GitHub Repository (owner/repo)' : 'GitHub Repository (owner/repo)'}
+                  <div className="space-y-1 sm:col-span-2">
+                    <label htmlFor="cv-github-repo" className="block text-[11px] font-medium text-slate-300">
+                      GitHub Repository
                     </label>
                     <input
                       id="cv-github-repo"
@@ -528,16 +581,12 @@ export function CrossPlatformInstallModal({
                       placeholder="username/cyberverse"
                       spellCheck={false}
                       autoComplete="off"
-                      className={`w-full rounded-md border bg-[#111827] px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 ${
-                        repoCheck.valid
-                          ? 'border-slate-700 focus:border-sky-500 focus:ring-sky-500/30'
-                          : 'border-red-700/70 focus:border-red-500 focus:ring-red-500/30'
-                      }`}
+                      className="lg-glass-input w-full rounded-xl px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-400/40"
                     />
                   </div>
-                  <div className="space-y-1.5">
-                    <label htmlFor="cv-github-branch" className="block text-[11px] font-semibold text-slate-200">
-                      {km ? 'Branch' : 'Branch'}
+                  <div className="space-y-1">
+                    <label htmlFor="cv-github-branch" className="block text-[11px] font-medium text-slate-300">
+                      Branch
                     </label>
                     <input
                       id="cv-github-branch"
@@ -547,11 +596,7 @@ export function CrossPlatformInstallModal({
                       placeholder="main"
                       spellCheck={false}
                       autoComplete="off"
-                      className={`w-full rounded-md border bg-[#111827] px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 ${
-                        branchCheck.valid
-                          ? 'border-slate-700 focus:border-sky-500 focus:ring-sky-500/30'
-                          : 'border-red-700/70 focus:border-red-500 focus:ring-red-500/30'
-                      }`}
+                      className="lg-glass-input w-full rounded-xl px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-400/40"
                     />
                   </div>
                 </div>
@@ -559,122 +604,70 @@ export function CrossPlatformInstallModal({
                 {(!repoCheck.valid || !branchCheck.valid) && (
                   <p role="alert" className="text-[11px] font-medium text-red-400">
                     {!repoCheck.valid
-                      ? km
-                        ? 'ទម្រង់ Repository មិនត្រឹមត្រូវ។ សូមប្រើ owner/repo (ឧទាហរណ៍ alice/cyberverse)។'
-                        : 'Invalid repository format. Use owner/repo (e.g. alice/cyberverse) or a valid https://github.com/owner/repo URL.'
-                      : km
-                        ? 'ឈ្មោះ Branch មិនត្រឹមត្រូវ។'
-                        : 'Invalid branch name.'}
+                      ? 'Use owner/repo (e.g. alice/cyberverse) or a valid GitHub URL.'
+                      : 'Invalid branch name.'}
                   </p>
                 )}
 
                 <div className="space-y-3">
-                  {/* Linux (All Distros) & macOS */}
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-slate-200">
-                        {km
-                          ? 'Linux (Fedora / Ubuntu / Debian / Arch / openSUSE / Alpine) & macOS'
-                          : 'Linux (All Distros) & macOS (Bash / Zsh)'}
-                      </span>
+                      <span className="font-medium text-slate-200">Linux & macOS (Bash / Zsh)</span>
                       <button
                         type="button"
                         disabled={!ghUnixCmd}
                         onClick={() => void handleCopy('gh-unix', ghUnixCmd)}
-                        className="inline-flex shrink-0 items-center gap-1 rounded border border-slate-700 bg-[#111827] px-2.5 py-1 text-[11px] font-medium text-sky-300 transition-colors hover:bg-slate-800 disabled:opacity-45"
+                        className="text-[11px] font-medium text-sky-400 hover:text-sky-300 disabled:opacity-45"
                       >
-                        {copiedKey === 'gh-unix' ? (
-                          <Check className="h-3 w-3 text-emerald-400" />
-                        ) : (
-                          <Clipboard className="h-3 w-3" />
-                        )}
-                        <span>{copiedKey === 'gh-unix' ? (km ? 'បានចម្លង' : 'Copied') : km ? 'ចម្លង' : 'Copy'}</span>
+                        {copiedKey === 'gh-unix' ? (km ? 'បានចម្លង' : 'Copied') : km ? 'ចម្លង' : 'Copy'}
                       </button>
                     </div>
-                    <pre className="block overflow-x-auto whitespace-pre rounded-md border border-slate-800 bg-[#111827] px-3 py-2.5 font-mono text-[11px] leading-relaxed text-sky-300">
+                    <pre className="overflow-x-auto whitespace-pre rounded-xl border border-white/10 bg-slate-950/60 px-3.5 py-2.5 font-mono text-[11px] text-sky-300">
                       <code>{ghUnixCmd || 'Enter a valid owner/repo above'}</code>
                     </pre>
                   </div>
 
-                  {/* Windows PowerShell */}
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-slate-200">
-                        {km ? 'Windows 10 / 11 (PowerShell)' : 'Windows 10 / 11 (PowerShell)'}
-                      </span>
+                      <span className="font-medium text-slate-200">Windows 10 / 11 (PowerShell)</span>
                       <button
                         type="button"
                         disabled={!ghWindowsCmd}
                         onClick={() => void handleCopy('gh-win', ghWindowsCmd)}
-                        className="inline-flex shrink-0 items-center gap-1 rounded border border-slate-700 bg-[#111827] px-2.5 py-1 text-[11px] font-medium text-sky-300 transition-colors hover:bg-slate-800 disabled:opacity-45"
+                        className="text-[11px] font-medium text-sky-400 hover:text-sky-300 disabled:opacity-45"
                       >
-                        {copiedKey === 'gh-win' ? (
-                          <Check className="h-3 w-3 text-emerald-400" />
-                        ) : (
-                          <Clipboard className="h-3 w-3" />
-                        )}
-                        <span>{copiedKey === 'gh-win' ? (km ? 'បានចម្លង' : 'Copied') : km ? 'ចម្លង' : 'Copy'}</span>
+                        {copiedKey === 'gh-win' ? (km ? 'បានចម្លង' : 'Copied') : km ? 'ចម្លង' : 'Copy'}
                       </button>
                     </div>
-                    <pre className="block overflow-x-auto whitespace-pre rounded-md border border-slate-800 bg-[#111827] px-3 py-2.5 font-mono text-[11px] leading-relaxed text-sky-300">
+                    <pre className="overflow-x-auto whitespace-pre rounded-xl border border-white/10 bg-slate-950/60 px-3.5 py-2.5 font-mono text-[11px] text-sky-300">
                       <code>{ghWindowsCmd || 'Enter a valid owner/repo above'}</code>
                     </pre>
                   </div>
                 </div>
-
-                <p className="text-[11px] text-slate-400">
-                  {km
-                    ? 'តម្រូវឱ្យមាន git និង Node.js (npm) លើម៉ាស៊ីន។ Script នឹង clone កូដផ្ទាល់ពី GitHub, build app ក្នុង ~/.local/share/cyberverse-app (ឬ %LOCALAPPDATA%\\CyberVerse) និងបង្កើត Launcher ក្នុងម៉ឺនុយ Apps ដោយមិនបាច់ sudo/Admin។'
-                    : 'Requires git and Node.js (npm). Clones directly from your GitHub repository into ~/.local/share/cyberverse-app (or %LOCALAPPDATA%\\CyberVerse), builds locally, and creates a native desktop/menu launcher with no sudo or Admin rights required.'}
-                </p>
               </div>
             )}
 
             {tab === 'mobile' && (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="rounded-md border border-slate-800 bg-[#111827] p-3.5 space-y-2">
-                  <h3 className="font-semibold text-slate-100">
-                    {km ? 'iPhone & iPad (Safari)' : 'iPhone & iPad (Safari)'}
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                <div className="rounded-2xl border border-white/10 bg-slate-950/40 p-4 space-y-2.5">
+                  <h3 className="font-display text-sm font-semibold text-slate-100">
+                    iPhone & iPad (Safari)
                   </h3>
                   <ol className="list-decimal space-y-1.5 pl-4 text-slate-300">
-                    <li>
-                      {km
-                        ? 'បើក CyberVerse ក្នុង Safari លើ iPhone ឬ iPad។'
-                        : 'Open CyberVerse in Safari on your iPhone or iPad.'}
-                    </li>
-                    <li>
-                      {km
-                        ? 'ចុចប៊ូតុង Share (ប្រអប់មានព្រួញឡើងលើ)។'
-                        : 'Tap the Share icon in the Safari toolbar.'}
-                    </li>
-                    <li>
-                      {km
-                        ? 'ជ្រើស “Add to Home Screen” រួចចុច Add។'
-                        : 'Choose “Add to Home Screen”, then tap Add.'}
-                    </li>
+                    <li>{km ? 'បើក CyberVerse ក្នុង Safari។' : 'Open CyberVerse in Safari.'}</li>
+                    <li>{km ? 'ចុចប៊ូតុង Share។' : 'Tap the Share icon in the toolbar.'}</li>
+                    <li>{km ? 'ជ្រើស “Add to Home Screen” រួចចុច Add។' : 'Select “Add to Home Screen” and tap Add.'}</li>
                   </ol>
                 </div>
 
-                <div className="rounded-md border border-slate-800 bg-[#111827] p-3.5 space-y-2">
-                  <h3 className="font-semibold text-slate-100">
-                    {km ? 'Android (Chrome / Edge)' : 'Android (Chrome / Edge)'}
+                <div className="rounded-2xl border border-white/10 bg-slate-950/40 p-4 space-y-2.5">
+                  <h3 className="font-display text-sm font-semibold text-slate-100">
+                    Android (Chrome / Edge)
                   </h3>
                   <ol className="list-decimal space-y-1.5 pl-4 text-slate-300">
-                    <li>
-                      {km
-                        ? 'បើក CyberVerse ក្នុង Chrome, Edge ឬ Samsung Internet។'
-                        : 'Open CyberVerse in Chrome, Edge, or Samsung Internet.'}
-                    </li>
-                    <li>
-                      {km
-                        ? 'ចុច Menu (ចំណុច 3) នៅខាងលើស្តាំ។'
-                        : 'Tap the three-dot menu in the top-right corner.'}
-                    </li>
-                    <li>
-                      {km
-                        ? 'ចុច “Install app” ឬ “Add to Home screen”។'
-                        : 'Tap “Install app” or “Add to Home screen”.'}
-                    </li>
+                    <li>{km ? 'បើក CyberVerse ក្នុង Chrome ឬ Edge។' : 'Open CyberVerse in Chrome or Edge.'}</li>
+                    <li>{km ? 'ចុចម៉ឺនុយ (⋮) នៅជ្រុងលើស្តាំ។' : 'Tap the three-dot menu (⋮) in the corner.'}</li>
+                    <li>{km ? 'ចុច “Install app” ឬ “Add to Home screen”។' : 'Tap “Install app” or “Add to Home screen”.'}</li>
                   </ol>
                 </div>
               </div>
@@ -682,51 +675,24 @@ export function CrossPlatformInstallModal({
 
             {tab === 'domain' && (
               <div className="space-y-3">
-                <h3 className="font-semibold text-slate-100">
-                  {km
-                    ? 'ភ្ជាប់ Domain ផ្ទាល់ខ្លួនរបស់អ្នកពេលណាក៏បាន'
-                    : 'Attach Your Own Domain Whenever Ready'}
+                <h3 className="font-display text-sm font-semibold text-slate-100">
+                  {km ? 'ភ្ជាប់ Domain ផ្ទាល់ខ្លួនរបស់អ្នក' : 'Use Your Own Domain'}
                 </h3>
-                <p className="text-slate-400">
-                  {km
-                    ? 'អ្នកអាចប្រើ Link បច្ចុប្បន្នបានភ្លាមៗ ដោយមិនបាច់ទិញ Domain ថ្មី។ ពេលចង់ដាក់លើ Domain ផ្ទាល់ខ្លួន៖'
-                    : 'Keep using the current link right now at zero extra cost. When moving to your existing domain (e.g. sec.yourdomain.com):'}
-                </p>
-                <ol className="list-decimal space-y-1.5 pl-4 text-slate-300">
-                  <li>
-                    {km
-                      ? 'Deploy គម្រោងនេះទៅ Cloud Run, Firebase Hosting ឬ VPS របស់អ្នក។'
-                      : 'Deploy the built app to Cloud Run, Firebase Hosting, or your VPS.'}
-                  </li>
-                  <li>
-                    {km
-                      ? 'ចង្អុល DNS CNAME ឬ A Record ពី Subdomain ទៅកាន់ Hosting។'
-                      : 'Point a DNS CNAME or A record from your subdomain to the host.'}
-                  </li>
-                  <li>
-                    {km
-                      ? 'បន្ថែម Domain ថ្មីក្នុង Firebase Console → Authentication → Settings → Authorized domains។'
-                      : 'Add the domain in Firebase Console → Authentication → Settings → Authorized domains.'}
-                  </li>
+                <ol className="list-decimal space-y-2 pl-4 text-slate-300">
+                  <li>{km ? 'Deploy គម្រោងទៅ Cloud Run, Firebase Hosting ឬ VPS។' : 'Deploy the app to Cloud Run, Firebase Hosting, or your VPS.'}</li>
+                  <li>{km ? 'ចង្អុល DNS CNAME / A Record ទៅ Host របស់អ្នក។' : 'Point a DNS CNAME or A record from your subdomain.'}</li>
+                  <li>{km ? 'បន្ថែម Domain ក្នុង Firebase Auth → Authorized domains។' : 'Add the domain under Firebase Auth → Authorized domains.'}</li>
                 </ol>
               </div>
             )}
 
             {tab === 'offline' && (
               <div className="space-y-3">
-                <div>
-                  <h3 className="font-semibold text-slate-100">
-                    {km
-                      ? 'បង្កើតឯកសារ .exe / .AppImage / .dmg Offline'
-                      : 'Build Offline Installers From Extracted Project ZIP'}
-                  </h3>
-                  <p className="mt-1 text-[11px] text-slate-400">
-                    {km
-                      ? 'ដំណើរការពាក្យបញ្ជាខាងក្រោមនៅខាងក្នុង Folder គម្រោង CyberVerse ដែលបានពន្លារួច (មិនមែននៅក្នុង Home ~ ទេ)។'
-                      : 'Run these only inside the extracted CyberVerse project folder (where package.json and electron-builder.yml live).'}
-                  </p>
-                </div>
-
+                <p className="text-[11px] text-slate-400">
+                  {km
+                    ? 'ដំណើរការក្នុង Folder គម្រោង CyberVerse ដែលបានពន្លារួច (package.json)៖'
+                    : 'Run inside your extracted CyberVerse project directory (containing package.json):'}
+                </p>
                 {offlineCommands.map((item) => (
                   <div key={item.key} className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
@@ -734,17 +700,12 @@ export function CrossPlatformInstallModal({
                       <button
                         type="button"
                         onClick={() => void handleCopy(item.key, item.command)}
-                        className="inline-flex shrink-0 items-center gap-1 rounded border border-slate-700 bg-[#111827] px-2 py-1 text-[11px] font-medium text-sky-300 transition-colors hover:bg-slate-800"
+                        className="text-[11px] font-medium text-sky-400 hover:text-sky-300"
                       >
-                        {copiedKey === item.key ? (
-                          <Check className="h-3 w-3 text-emerald-400" />
-                        ) : (
-                          <Clipboard className="h-3 w-3" />
-                        )}
-                        <span>{copiedKey === item.key ? (km ? 'បានចម្លង' : 'Copied') : km ? 'ចម្លង' : 'Copy'}</span>
+                        {copiedKey === item.key ? (km ? 'បានចម្លង' : 'Copied') : km ? 'ចម្លង' : 'Copy'}
                       </button>
                     </div>
-                    <pre className="overflow-x-auto whitespace-pre rounded-md border border-slate-800 bg-[#111827] px-3 py-2 font-mono text-[11px] text-sky-300">
+                    <pre className="overflow-x-auto whitespace-pre rounded-xl border border-white/10 bg-slate-950/60 px-3.5 py-2 font-mono text-[11px] text-sky-300">
                       <code>{item.command}</code>
                     </pre>
                   </div>
@@ -752,22 +713,6 @@ export function CrossPlatformInstallModal({
               </div>
             )}
           </div>
-        </div>
-
-        {/* Footer */}
-        <div className="flex items-center justify-between gap-3 border-t border-slate-800/80 px-5 py-3 sm:px-6">
-          <span className="text-[11px] text-slate-500">
-            {km
-              ? 'ចុច Esc ដើម្បីបិទផ្ទាំងនេះ'
-              : 'Press Esc to close'}
-          </span>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-md bg-slate-800 px-4 py-1.5 text-xs font-medium text-slate-100 transition-colors hover:bg-slate-700"
-          >
-            {km ? 'បិទ' : 'Close'}
-          </button>
         </div>
       </div>
     </div>

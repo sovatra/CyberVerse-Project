@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  canRenderAdminDashboard,
   DEFAULT_APP_CONFIG,
   isOwnerAdminSession,
   isOwnerAdminUser,
   maskEmail,
   OWNER_ADMIN_EMAIL,
+  resolveSafeSection,
   sanitizeMaintenanceMessage,
 } from './adminSync.ts';
 
@@ -50,4 +52,32 @@ test('sanitizeMaintenanceMessage trims and caps length at 400 chars', () => {
   const longText = `  ${'a'.repeat(500)}  `;
   const clean = sanitizeMaintenanceMessage(longText);
   assert.equal(clean.length, 400);
+});
+
+test('resolveSafeSection and canRenderAdminDashboard strictly hide admin from non-admins', () => {
+  assert.equal(resolveSafeSection('admin', false, 'endpoint'), 'endpoint');
+  assert.equal(resolveSafeSection('admin', true, 'endpoint'), 'admin');
+  assert.equal(resolveSafeSection('network', false, 'endpoint'), 'network');
+
+  assert.equal(
+    canRenderAdminDashboard(true, 'uid-123', { mode: 'user', authProvider: 'firebase-google' }),
+    true
+  );
+  assert.equal(
+    canRenderAdminDashboard(false, 'uid-123', { mode: 'user', authProvider: 'firebase-google' }),
+    false
+  );
+  assert.equal(
+    canRenderAdminDashboard(true, null, { mode: 'user', authProvider: 'firebase-google' }),
+    false
+  );
+  assert.equal(
+    canRenderAdminDashboard(true, 'uid-123', { mode: 'guest', authProvider: 'firebase-google' }),
+    false
+  );
+  assert.equal(
+    canRenderAdminDashboard(true, 'uid-123', { mode: 'user', authProvider: 'local' }),
+    false
+  );
+  assert.equal(canRenderAdminDashboard(true, 'uid-123', null), false);
 });

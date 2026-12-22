@@ -21,6 +21,7 @@ import {
   canPerformProtectedAction,
   createGuestSession,
   DEFAULT_ACCOUNTS,
+  migrateDemoAccounts,
   registerLocalAccount,
 } from './authSession';
 import {
@@ -225,12 +226,12 @@ test('authSession enforces guest read-only gate and validates local sign-in and 
   assert.equal(canPerformProtectedAction(guest), false);
   assert.equal(canPerformProtectedAction(null), false);
 
-  const badLogin = authenticateLocalAccount(DEFAULT_ACCOUNTS, 'admin@cyberverse.sec', 'wrongpass');
+  const badLogin = authenticateLocalAccount(DEFAULT_ACCOUNTS, 'analyst@cyberverse.sec', 'wrongpass');
   assert.equal(badLogin.ok, false);
 
   const goodLogin = authenticateLocalAccount(
     DEFAULT_ACCOUNTS,
-    'admin@cyberverse.sec',
+    'analyst@cyberverse.sec',
     'CyberVerse2026!'
   );
   assert.equal(goodLogin.ok, true);
@@ -246,6 +247,25 @@ test('authSession enforces guest read-only gate and validates local sign-in and 
     'Endpoint Engineer'
   );
   assert.equal(reg.ok, true);
+
+  const migrated = migrateDemoAccounts([
+    {
+      id: 'USR-DEMO-01',
+      name: 'Elena Vance',
+      email: 'admin@cyberverse.sec',
+      role: 'Security Admin',
+      passwordHash: 'legacy',
+      createdAt: '2026-12-01T00:00:00Z',
+    },
+  ]);
+  assert.equal(
+    migrated.some((a) => a.email === 'admin@cyberverse.sec'),
+    false
+  );
+  assert.equal(
+    migrated.some((a) => a.email === 'analyst@cyberverse.sec' && a.role === 'SOC Analyst'),
+    true
+  );
 });
 
 test('endpointEngine summarizes risk tiers, generates deep scan rootkit artifacts, and scores local files', () => {
