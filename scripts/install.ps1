@@ -130,8 +130,14 @@ Write-Host '[2/4] Installing dependencies...' -ForegroundColor Cyan
 Push-Location $RepoDir
 try {
   npm install --no-audit --no-fund
+  if ($LASTEXITCODE -ne 0) {
+    Write-Host '  Peer dependency mismatch detected; retrying with --legacy-peer-deps...' -ForegroundColor Yellow
+    npm install --no-audit --no-fund --legacy-peer-deps
+    if ($LASTEXITCODE -ne 0) { throw "npm install failed with exit code $LASTEXITCODE" }
+  }
   Write-Host '[3/4] Building CyberVerse production web bundle...' -ForegroundColor Cyan
   npm run build
+  if ($LASTEXITCODE -ne 0) { throw "npm run build failed with exit code $LASTEXITCODE" }
 } finally {
   Pop-Location
 }

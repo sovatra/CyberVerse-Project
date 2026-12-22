@@ -275,7 +275,10 @@ else
 fi
 
 echo "[2/4] Installing dependencies..."
-(cd "$INSTALL_DIR" && npm install --no-audit --no-fund)
+if ! (cd "$INSTALL_DIR" && npm install --no-audit --no-fund); then
+  echo "  Peer dependency mismatch detected; retrying with --legacy-peer-deps..."
+  (cd "$INSTALL_DIR" && npm install --no-audit --no-fund --legacy-peer-deps)
+fi
 
 echo "[3/4] Building CyberVerse production web bundle..."
 (cd "$INSTALL_DIR" && npm run build)

@@ -68,7 +68,7 @@ export function CrossPlatformInstallModal({
   const [tab, setTab] = useState<InstallModalTab>(() => initialTab ?? detectedTab);
   const [targetUrlInput, setTargetUrlInput] = useState<string>(defaultUrl);
   const [showUrlEditor, setShowUrlEditor] = useState(false);
-  const [githubRepoInput, setGithubRepoInput] = useState<string>('your-username/cyberverse');
+  const [githubRepoInput, setGithubRepoInput] = useState<string>('sovatra/CyberVerse-Project');
   const [githubBranchInput, setGithubBranchInput] = useState<string>('main');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [downloadedKey, setDownloadedKey] = useState<string | null>(null);
@@ -578,7 +578,7 @@ export function CrossPlatformInstallModal({
                       type="text"
                       value={githubRepoInput}
                       onChange={(e) => setGithubRepoInput(e.target.value)}
-                      placeholder="username/cyberverse"
+                      placeholder="sovatra/CyberVerse-Project"
                       spellCheck={false}
                       autoComplete="off"
                       className="lg-glass-input w-full rounded-xl px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-400/40"
