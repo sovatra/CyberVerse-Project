@@ -254,6 +254,18 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidSecurityWorkspace(data, userId) {
+      return data.keys().hasAll(['ownerId', 'devicesJson', 'unifiedScansJson', 'webhookConfigJson', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'devicesJson', 'unifiedScansJson', 'webhookConfigJson', 'updatedAt'])
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && isValidBoundedString(data.devicesJson, 2, 24000)
+        && isValidBoundedString(data.unifiedScansJson, 2, 48000)
+        && isValidBoundedString(data.webhookConfigJson, 2, 4000)
+        && data.updatedAt is timestamp;
+    }
+
     // --- Owner Admin Collections ---
     match /admins/{adminUid} {
       allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
@@ -447,6 +459,17 @@ service cloud.firestore {
         allow create, update: if isVerifiedOwner(userId)
           && isValidId(userId) && docId == 'state'
           && isValidItsWorkspace(incoming(), userId)
+          && isValidTimestamp(incoming().updatedAt);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && docId == 'state';
+      }
+
+      // Subcollection: Real Security Workspace (user-added devices, unified scan history, webhook config)
+      match /securityWorkspace/{docId} {
+        allow get: if isValidId(userId) && docId == 'state' && isOwner(userId);
+        allow list: if false;
+        allow create, update: if isVerifiedOwner(userId)
+          && isValidId(userId) && docId == 'state'
+          && isValidSecurityWorkspace(incoming(), userId)
           && isValidTimestamp(incoming().updatedAt);
         allow delete: if isVerifiedOwner(userId) && isValidId(userId) && docId == 'state';
       }

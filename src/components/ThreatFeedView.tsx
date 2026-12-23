@@ -18,7 +18,9 @@ import type {
   Severity,
   ThreatEvent,
 } from '../lib/types';
+import type { UnifiedScanEntry } from '../lib/realWorkspace';
 import { LiveGeoIpLookupCard } from './LiveGeoIpLookupCard';
+import { LogImporterCard } from './LogImporterCard';
 import { formatShortDateTime, formatUtcTime, SeverityText, StatusText } from './SeverityText';
 
 interface ThreatFeedViewProps {
@@ -35,6 +37,8 @@ interface ThreatFeedViewProps {
   notes: CollaborationNote[];
   onAddNote: (relatedRef: string, content: string, author: string) => void;
   onLogRealIpIncident?: (result: LiveGeoIpResult) => void;
+  onImportParsedIncidents?: (events: ThreatEvent[]) => void;
+  onRecordScan?: (entry: UnifiedScanEntry) => void;
   lang?: Language;
 }
 
@@ -52,8 +56,11 @@ export function ThreatFeedView({
   notes,
   onAddNote,
   onLogRealIpIncident,
+  onImportParsedIncidents,
+  onRecordScan,
   lang = 'en',
 }: ThreatFeedViewProps) {
+  const km = lang === 'km';
   const t = getTranslations(lang);
   const [searchQuery, setSearchQuery] = useState('');
   const [severityFilter, setSeverityFilter] = useState<Severity | 'all'>('all');
@@ -102,7 +109,20 @@ export function ThreatFeedView({
   return (
     <div className="space-y-6">
       {/* Live Real IP Intelligence & Reverse DNS Lookup */}
-      <LiveGeoIpLookupCard lang={lang} onLogRealIpIncident={onLogRealIpIncident} />
+      <LiveGeoIpLookupCard
+        lang={lang}
+        onLogRealIpIncident={onLogRealIpIncident}
+        onRecordScan={onRecordScan}
+      />
+
+      {/* Real Server Security Log Importer (Nginx / Apache / SSH / UFW) */}
+      {onImportParsedIncidents && (
+        <LogImporterCard
+          lang={lang}
+          onImportIncidents={onImportParsedIncidents}
+          onRecordScan={onRecordScan}
+        />
+      )}
 
       {/* Controls & Filtering Bar */}
       <div className="flex flex-col gap-4 rounded-lg border border-slate-800/90 bg-[#111827] p-4 lg:flex-row lg:items-center lg:justify-between">
@@ -117,14 +137,14 @@ export function ThreatFeedView({
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Filter by ID, asset, IP, or category..."
+              placeholder={km ? 'ស្វែងរកតាម ID, IP, ម៉ាស៊ីន...' : 'Filter by ID, asset, IP, or category...'}
               className="w-full rounded-md border border-slate-700/90 bg-[#0B1120] py-2 pl-9 pr-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
             />
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <label htmlFor="severity-filter" className="sr-only">
-              Filter by severity
+              {km ? 'តម្រងតាមកម្រិតហានិភ័យ' : 'Filter by severity'}
             </label>
             <select
               id="severity-filter"
@@ -132,15 +152,15 @@ export function ThreatFeedView({
               onChange={(e) => setSeverityFilter(e.target.value as Severity | 'all')}
               className="rounded-md border border-slate-700/90 bg-[#0B1120] px-3 py-2 text-xs font-medium text-slate-200 focus:border-sky-400 focus:outline-none"
             >
-              <option value="all">All Severities</option>
-              <option value="critical">Critical</option>
-              <option value="high">High</option>
-              <option value="medium">Medium</option>
-              <option value="low">Low</option>
+              <option value="all">{km ? 'គ្រប់កម្រិត' : 'All Severities'}</option>
+              <option value="critical">{km ? 'ធ្ងន់ធ្ងរ (Critical)' : 'Critical'}</option>
+              <option value="high">{km ? 'ខ្ពស់ (High)' : 'High'}</option>
+              <option value="medium">{km ? 'មធ្យម (Medium)' : 'Medium'}</option>
+              <option value="low">{km ? 'ទាប (Low)' : 'Low'}</option>
             </select>
 
             <label htmlFor="status-filter" className="sr-only">
-              Filter by status
+              {km ? 'តម្រងតាមស្ថានភាព' : 'Filter by status'}
             </label>
             <select
               id="status-filter"
@@ -148,11 +168,11 @@ export function ThreatFeedView({
               onChange={(e) => setStatusFilter(e.target.value as IncidentStatus | 'all')}
               className="rounded-md border border-slate-700/90 bg-[#0B1120] px-3 py-2 text-xs font-medium text-slate-200 focus:border-sky-400 focus:outline-none"
             >
-              <option value="all">All Statuses</option>
-              <option value="open">Open</option>
-              <option value="investigating">Investigating</option>
-              <option value="contained">Contained</option>
-              <option value="resolved">Resolved</option>
+              <option value="all">{km ? 'គ្រប់ស្ថានភាព' : 'All Statuses'}</option>
+              <option value="open">{km ? 'កំពុងបើក' : 'Open'}</option>
+              <option value="investigating">{km ? 'កំពុងស៊ើបអង្កេត' : 'Investigating'}</option>
+              <option value="contained">{km ? 'បានទប់ស្កាត់' : 'Contained'}</option>
+              <option value="resolved">{km ? 'បានដោះស្រាយ' : 'Resolved'}</option>
             </select>
           </div>
         </div>
@@ -182,7 +202,7 @@ export function ThreatFeedView({
             className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#0B1120] px-3 py-2 text-xs font-medium text-slate-200 transition-colors hover:border-sky-500/60 hover:text-sky-300 whitespace-nowrap shrink-0"
           >
             <Plus className="h-3.5 w-3.5" />
-            <span>Ingest Telemetry Event</span>
+            <span>{km ? 'សាកល្បងព្រឹត្តិការណ៍' : 'Simulate Event'}</span>
           </button>
         </div>
       </div>
@@ -193,20 +213,34 @@ export function ThreatFeedView({
           aria-label="Threat event queue"
           className="rounded-lg border border-slate-800/90 bg-[#111827] xl:col-span-7"
         >
-          <div className="flex items-center justify-between border-b border-slate-800/80 px-5 py-3.5">
+          <div className="flex items-center justify-between border-b border-white/10 px-5 py-3.5">
             <h2 className="font-display text-sm font-semibold text-slate-100">
-              Incident Queue
+              {km ? 'បញ្ជីហេតុការណ៍ (Incident Queue)' : 'Incident Queue'}
             </h2>
             <span className="font-mono text-xs tabular-nums text-slate-400">
-              {filteredThreats.length} of {threats.length} events
+              {filteredThreats.length} / {threats.length}
             </span>
           </div>
 
           {filteredThreats.length === 0 ? (
             <div className="px-6 py-12 text-center">
-              <p className="text-sm font-medium text-slate-200">No matching threat events</p>
+              <p className="text-sm font-medium text-slate-200">
+                {threats.length === 0
+                  ? km
+                    ? 'មិនទាន់មានហេតុការណ៍សុវត្ថិភាពទេ'
+                    : 'No real security incidents yet'
+                  : km
+                    ? 'គ្មានហេតុការណ៍ត្រូវនឹងតម្រងទេ'
+                    : 'No matching threat events'}
+              </p>
               <p className="mt-1 text-xs text-slate-400">
-                Adjust your search or severity filters to view active telemetry.
+                {threats.length === 0
+                  ? km
+                    ? 'ពិនិត្យ IP ផ្ទាល់ ឬនាំចូល Log ពិតពី Nginx / SSH / UFW ខាងលើដើម្បីចាប់ផ្តើម។'
+                    : 'Run a live IP lookup or import real Nginx, SSH, or UFW logs above to populate your queue.'
+                  : km
+                    ? 'សូមសាកល្បងកែប្រែពាក្យស្វែងរក ឬកម្រិតហានិភ័យ។'
+                    : 'Adjust your search or severity filters to view active telemetry.'}
               </p>
               <button
                 type="button"
@@ -217,7 +251,7 @@ export function ThreatFeedView({
                 }}
                 className="mt-4 rounded-md border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
               >
-                Reset Filters
+                {km ? 'កំណត់តម្រងឡើងវិញ' : 'Reset Filters'}
               </button>
             </div>
           ) : (
@@ -531,7 +565,9 @@ export function ThreatFeedView({
               </div>
             </div>
           ) : (
-            <p className="text-sm text-slate-400">Select an incident to inspect telemetry details.</p>
+            <p className="text-sm text-slate-400">
+              {km ? 'សូមជ្រើសរើសឧប្បត្តិហេតុដើម្បីពិនិត្យព័ត៌មានលម្អិត។' : 'Select an incident to inspect telemetry details.'}
+            </p>
           )}
         </section>
       </div>

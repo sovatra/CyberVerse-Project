@@ -1,9 +1,12 @@
-import React, { useState } from 'react';
-import { CheckCircle2, FileDown, Send } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { CheckCircle2, Download, FileDown, Send } from 'lucide-react';
+import { downloadTextFile } from '../lib/incidentResponse';
 import { generateSecurityPdfReport } from '../lib/pdfExporter';
+import type { UnifiedScanEntry } from '../lib/realWorkspace';
 import { TEAM_ANALYSTS } from '../lib/seedData';
 import type {
   CollaborationNote,
+  Language,
   NetworkNode,
   ReportExportOptions,
   SqliAnalysisResult,
@@ -20,6 +23,9 @@ interface ReportsTeamViewProps {
   sqliResult: SqliAnalysisResult | null;
   notes: CollaborationNote[];
   onAddNote: (relatedRef: string, content: string, author: string) => void;
+  lang?: Language;
+  unifiedScans?: UnifiedScanEntry[];
+  isCloudSynced?: boolean;
 }
 
 export function ReportsTeamView({
@@ -30,13 +36,30 @@ export function ReportsTeamView({
   sqliResult,
   notes,
   onAddNote,
+  lang = 'en',
+  unifiedScans = [],
+  isCloudSynced = false,
 }: ReportsTeamViewProps) {
+  const isKm = lang === 'km';
+  const openThreats = threats.filter((t) => t.status !== 'resolved').length;
+  const openVulns = vulnerabilities.filter((v) => v.status !== 'remediated').length;
+  const criticalVulns = vulnerabilities.filter(
+    (v) => v.status !== 'remediated' && v.severity === 'critical'
+  ).length;
+
+  const autoSummary = useMemo(
+    () =>
+      isKm
+        ? `ពិន្ទុសុវត្ថិភាពបច្ចុប្បន្ន ${postureScore}/100។ មានឧប្បត្តិហេតុកំពុងបើក ${openThreats}, ចំណុចខ្សោយមិនទាន់ដោះស្រាយ ${openVulns} (${criticalVulns} កម្រិតធ្ងន់ធ្ងរ), Domain TLS បានស្កេន ${nodes.length} និងប្រវត្តិស្កេនពិត ${unifiedScans.length} ដង។`
+        : `Live security posture stands at ${postureScore}/100 with ${openThreats} open incident(s), ${openVulns} open vulnerability finding(s) (${criticalVulns} critical), ${nodes.length} scanned domain(s), and ${unifiedScans.length} saved scan record(s).`,
+    [isKm, postureScore, openThreats, openVulns, criticalVulns, nodes.length, unifiedScans.length]
+  );
+
   const [options, setOptions] = useState<ReportExportOptions>({
     title: 'SOC Cyber Defense & Posture Assessment',
     organization: 'Enterprise Security Operations',
-    preparedBy: 'Elena Vance (Lead SOC Analyst)',
-    executiveSummary:
-      'Automated posture monitoring identified 2 critical findings requiring immediate remediation: Redis 6379/tcp lateral exposure and a wildcard CORS configuration on api-core-01. WAF signatures successfully mitigated 14 SQL injection attempts with zero unauthorized data access.',
+    preparedBy: 'CyberVerse Analyst',
+    executiveSummary: '',
     includeThreats: true,
     includeVulnerabilities: true,
     includeNetwork: true,
@@ -51,10 +74,12 @@ export function ReportsTeamView({
   const [noteContent, setNoteContent] = useState('');
   const [noteError, setNoteError] = useState('');
 
+  const effectiveSummary = options.executiveSummary.trim() || autoSummary;
+
   const handleExportPdf = (e: React.FormEvent) => {
     e.preventDefault();
     const filename = generateSecurityPdfReport({
-      options,
+      options: { ...options, executiveSummary: effectiveSummary },
       postureScore,
       threats,
       vulnerabilities,
@@ -62,13 +87,43 @@ export function ReportsTeamView({
       sqliResult,
       notes,
     });
-    setExportConfirmation(`Downloaded ${filename}`);
+    setExportConfirmation(isKm ? `បានទាញយក ${filename}` : `Downloaded ${filename}`);
+  };
+
+  const handleExportJson = () => {
+    const filename = `cyberverse-report-${new Date().toISOString().slice(0, 10)}.json`;
+    const payload = {
+      generatedAt: new Date().toISOString(),
+      title: options.title,
+      organization: options.organization,
+      preparedBy: options.preparedBy,
+      executiveSummary: effectiveSummary,
+      cloudSynced: isCloudSynced,
+      metrics: {
+        postureScore,
+        openThreats,
+        openVulns,
+        criticalVulns,
+        scannedDomains: nodes.length,
+        savedScans: unifiedScans.length,
+      },
+      threats: options.includeThreats ? threats : [],
+      vulnerabilities: options.includeVulnerabilities ? vulnerabilities : [],
+      nodes: options.includeNetwork || options.includeTls ? nodes : [],
+      unifiedScans,
+      sqliResult: options.includeSqli ? sqliResult : null,
+      notes: options.includeNotes ? notes : [],
+    };
+    downloadTextFile(filename, JSON.stringify(payload, null, 2), 'application/json');
+    setExportConfirmation(isKm ? `បាននាំចេញ ${filename}` : `Exported ${filename}`);
   };
 
   const handlePostNote = (e: React.FormEvent) => {
     e.preventDefault();
     if (!noteContent.trim()) {
-      setNoteError('Enter a handoff note or remediation update.');
+      setNoteError(
+        isKm ? 'សូមបញ្ចូលកំណត់ចំណាំវេនការងារ។' : 'Enter a handoff note or remediation update.'
+      );
       return;
     }
     setNoteError('');
@@ -76,22 +131,30 @@ export function ReportsTeamView({
     setNoteContent('');
   };
 
-  const openThreats = threats.filter((t) => t.status !== 'resolved').length;
-  const openVulns = vulnerabilities.filter((v) => v.status !== 'remediated').length;
-
   return (
     <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-      {/* PDF Report Builder */}
+      {/* PDF & JSON Report Builder */}
       <section
-        aria-label="Exportable PDF report builder"
+        aria-label={isKm ? 'ឧបករណ៍បង្កើតរបាយការណ៍ PDF & JSON' : 'Exportable PDF and JSON report builder'}
         className="rounded-lg border border-slate-800/90 bg-[#111827] p-5 xl:col-span-7"
       >
         <div className="border-b border-slate-800/80 pb-4">
-          <h2 className="font-display text-base font-semibold text-slate-100">
-            Exportable Executive & Technical PDF Report
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-display text-base font-semibold text-slate-100">
+              {isKm ? 'បង្កើតរបាយការណ៍សុវត្ថិភាព (PDF & JSON)' : 'Exportable Executive & Technical Report'}
+            </h2>
+            <span
+              className={`font-mono text-[10px] font-semibold uppercase ${
+                isCloudSynced ? 'text-emerald-400' : 'text-slate-400'
+              }`}
+            >
+              {isCloudSynced ? 'CLOUD SYNCED' : 'LOCAL ONLY'}
+            </span>
+          </div>
           <p className="mt-0.5 text-xs text-slate-400">
-            Compile live threat triage, vulnerability findings, network exposure, TLS grades, and analyst shift notes into a shareable PDF report
+            {isKm
+              ? 'ចងក្រងទិន្នន័យពិតពី Threat Feed, CVE, TLS, ប្រវត្តិស្កេន និងកំណត់ចំណាំក្រុមទៅជា PDF ឬ JSON'
+              : 'Compile live threat triage, vulnerability findings, scanned TLS domains, saved history, and shift notes into PDF or JSON'}
           </p>
         </div>
 
@@ -99,7 +162,7 @@ export function ReportsTeamView({
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="report-title" className="block text-xs font-medium text-slate-300">
-                Report Title
+                {isKm ? 'ចំណងជើងរបាយការណ៍' : 'Report Title'}
               </label>
               <input
                 id="report-title"
@@ -112,7 +175,7 @@ export function ReportsTeamView({
 
             <div>
               <label htmlFor="report-org" className="block text-xs font-medium text-slate-300">
-                Organization / Unit
+                {isKm ? 'អង្គភាព / ក្រុមហ៊ុន' : 'Organization / Unit'}
               </label>
               <input
                 id="report-org"
@@ -126,7 +189,7 @@ export function ReportsTeamView({
 
           <div>
             <label htmlFor="report-author" className="block text-xs font-medium text-slate-300">
-              Prepared By
+              {isKm ? 'រៀបចំដោយ' : 'Prepared By'}
             </label>
             <input
               id="report-author"
@@ -139,32 +202,36 @@ export function ReportsTeamView({
 
           <div>
             <label htmlFor="report-summary" className="block text-xs font-medium text-slate-300">
-              Executive Summary
+              {isKm ? 'សេចក្តីសង្ខេបប្រតិបត្តិ (ទុកទំនេរដើម្បីប្រើទិន្នន័យផ្ទាល់)' : 'Executive Summary (leave blank for live auto-summary)'}
             </label>
             <textarea
               id="report-summary"
               rows={3}
               value={options.executiveSummary}
+              placeholder={autoSummary}
               onChange={(e) => setOptions({ ...options, executiveSummary: e.target.value })}
-              className="mt-1.5 w-full rounded-md border border-slate-700 bg-[#0B1120] p-3 text-xs leading-relaxed text-slate-200 focus:border-sky-400 focus:outline-none"
+              className="mt-1.5 w-full rounded-md border border-slate-700 bg-[#0B1120] p-3 text-xs leading-relaxed text-slate-200 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
             />
           </div>
 
           <fieldset className="border-t border-slate-800/80 pt-4">
             <legend className="text-xs font-semibold text-slate-300">
-              Included Report Sections
+              {isKm ? 'ផ្នែកដែលត្រូវបញ្ចូល' : 'Included Report Sections'}
             </legend>
             <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               {[
-                { key: 'includeThreats', label: `Threat Incidents (${threats.length})` },
+                { key: 'includeThreats', label: isKm ? `ឧប្បត្តិហេតុ (${threats.length})` : `Threat Incidents (${threats.length})` },
                 {
                   key: 'includeVulnerabilities',
-                  label: `Vulnerability Findings (${vulnerabilities.length})`,
+                  label: isKm ? `ចំណុចខ្សោយ (${vulnerabilities.length})` : `Vulnerability Findings (${vulnerabilities.length})`,
                 },
-                { key: 'includeNetwork', label: `Network & Port Exposure (${nodes.length} hosts)` },
-                { key: 'includeTls', label: 'SSL / TLS Certificate Grades' },
-                { key: 'includeSqli', label: 'SQLi Detection Audit' },
-                { key: 'includeNotes', label: `Team Shift Notes (${notes.length})` },
+                {
+                  key: 'includeNetwork',
+                  label: isKm ? `Domain បានស្កេន (${nodes.length})` : `Network & Scanned Domains (${nodes.length})`,
+                },
+                { key: 'includeTls', label: isKm ? 'ពិន្ទុ SSL / TLS' : 'SSL / TLS Certificate Grades' },
+                { key: 'includeSqli', label: isKm ? 'សវនកម្ម SQL Injection' : 'SQLi Detection Audit' },
+                { key: 'includeNotes', label: isKm ? `កំណត់ចំណាំក្រុម (${notes.length})` : `Team Shift Notes (${notes.length})` },
               ].map((item) => (
                 <label key={item.key} className="flex items-center gap-2.5 text-xs text-slate-300">
                   <input
@@ -186,10 +253,13 @@ export function ReportsTeamView({
 
           {/* Compact Report Preview Summary */}
           <div className="rounded-md border border-slate-800 bg-[#0B1120] p-4 text-xs">
-            <p className="font-semibold text-slate-200">Live Report Snapshot</p>
+            <p className="font-semibold text-slate-200">
+              {isKm ? 'សង្ខេបទិន្នន័យផ្ទាល់' : 'Live Report Snapshot'}
+            </p>
             <p className="mt-1 font-mono tabular-nums text-slate-400">
-              Posture {postureScore}/100 · {openThreats} Open Incidents · {openVulns} Open Findings ·{' '}
-              {nodes.length} Mapped Hosts · {notes.length} Team Notes
+              Posture {postureScore}/100 · {openThreats} {isKm ? 'បើក' : 'Open Incidents'} · {openVulns}{' '}
+              {isKm ? 'ចំណុចខ្សោយ' : 'Open Findings'} · {nodes.length} {isKm ? 'Domain' : 'Domains'} ·{' '}
+              {unifiedScans.length} {isKm ? 'ស្កេន' : 'Saved Scans'}
             </p>
           </div>
 
@@ -199,7 +269,16 @@ export function ReportsTeamView({
               className="inline-flex items-center gap-2 rounded-md bg-sky-500 px-4 py-2.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400 whitespace-nowrap"
             >
               <FileDown className="h-4 w-4" />
-              <span>Generate & Download PDF</span>
+              <span>{isKm ? 'ទាញយក PDF' : 'Generate & Download PDF'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleExportJson}
+              className="inline-flex items-center gap-2 rounded-md border border-slate-700 bg-[#0B1120] px-4 py-2.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800 whitespace-nowrap"
+            >
+              <Download className="h-4 w-4 text-sky-400" />
+              <span>{isKm ? 'នាំចេញ JSON' : 'Export JSON Report'}</span>
             </button>
 
             {exportConfirmation && (
@@ -217,16 +296,18 @@ export function ReportsTeamView({
 
       {/* Team Collaboration & Shift Handoff Log */}
       <section
-        aria-label="Team collaboration and shift handoff log"
+        aria-label={isKm ? 'កំណត់ហេតុសហការក្រុម SOC' : 'Team collaboration and shift handoff log'}
         className="flex flex-col justify-between rounded-lg border border-slate-800/90 bg-[#111827] p-5 xl:col-span-5"
       >
         <div>
           <div className="border-b border-slate-800/80 pb-4">
             <h2 className="font-display text-base font-semibold text-slate-100">
-              SOC Team Collaboration Log
+              {isKm ? 'កំណត់ហេតុសហការក្រុម SOC' : 'SOC Team Collaboration Log'}
             </h2>
             <p className="mt-0.5 text-xs text-slate-400">
-              Shift handoff notes, incident updates, and remediation tickets included in PDF exports
+              {isKm
+                ? 'កត់ត្រាការផ្ទេរវេនការងារ និងបច្ចុប្បន្នភាពដោះស្រាយសម្រាប់ដាក់ក្នុងរបាយការណ៍'
+                : 'Shift handoff notes, incident updates, and remediation tickets included in exports'}
             </p>
           </div>
 
@@ -234,7 +315,7 @@ export function ReportsTeamView({
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label htmlFor="collab-author" className="block text-xs font-medium text-slate-300">
-                  Analyst
+                  {isKm ? 'អ្នកវិភាគ' : 'Analyst'}
                 </label>
                 <select
                   id="collab-author"
@@ -251,7 +332,7 @@ export function ReportsTeamView({
               </div>
               <div>
                 <label htmlFor="collab-ref" className="block text-xs font-medium text-slate-300">
-                  Incident / Asset Ref
+                  {isKm ? 'យោងឧប្បត្តិហេតុ / ម៉ាស៊ីន' : 'Incident / Asset Ref'}
                 </label>
                 <input
                   id="collab-ref"
@@ -265,7 +346,7 @@ export function ReportsTeamView({
 
             <div>
               <label htmlFor="collab-content" className="block text-xs font-medium text-slate-300">
-                Handoff Update
+                {isKm ? 'ព័ត៌មានផ្ទេរវេន' : 'Handoff Update'}
               </label>
               <textarea
                 id="collab-content"
@@ -275,7 +356,11 @@ export function ReportsTeamView({
                   setNoteContent(e.target.value);
                   if (noteError) setNoteError('');
                 }}
-                placeholder="Document containment actions, change ticket IDs, or next-shift instructions..."
+                placeholder={
+                  isKm
+                    ? 'កត់ត្រាវិធានការទប់ស្កាត់ ឬការណែនាំសម្រាប់វេនបន្ទាប់...'
+                    : 'Document containment actions, change ticket IDs, or next-shift instructions...'
+                }
                 className="mt-1 w-full rounded-md border border-slate-700 bg-[#0B1120] p-2.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
               />
             </div>
@@ -291,26 +376,32 @@ export function ReportsTeamView({
               className="inline-flex items-center gap-1.5 rounded-md bg-slate-800 px-3.5 py-2 text-xs font-medium text-slate-100 transition-colors hover:bg-slate-700"
             >
               <Send className="h-3.5 w-3.5" />
-              <span>Add Team Note</span>
+              <span>{isKm ? 'បន្ថែមកំណត់ចំណាំ' : 'Add Team Note'}</span>
             </button>
           </form>
 
-          <ul className="mt-4 divide-y divide-slate-800/70">
-            {notes.map((note) => (
-              <li key={note.id} className="py-3 first:pt-0">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
-                  <span>
-                    <strong className="font-medium text-slate-200">{note.author}</strong> ·{' '}
-                    <span className="font-mono text-sky-400">{note.relatedRef}</span>
-                  </span>
-                  <span className="font-mono tabular-nums">
-                    {formatShortDateTime(note.timestamp)}
-                  </span>
-                </div>
-                <p className="mt-1.5 text-xs leading-relaxed text-slate-300">{note.content}</p>
-              </li>
-            ))}
-          </ul>
+          {notes.length === 0 ? (
+            <p className="py-6 text-center text-xs text-slate-500">
+              {isKm ? 'មិនទាន់មានកំណត់ចំណាំក្រុមទេ។' : 'No team handoff notes logged yet.'}
+            </p>
+          ) : (
+            <ul className="mt-4 divide-y divide-slate-800/70">
+              {notes.map((note) => (
+                <li key={note.id} className="py-3 first:pt-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+                    <span>
+                      <strong className="font-medium text-slate-200">{note.author}</strong> ·{' '}
+                      <span className="font-mono text-sky-400">{note.relatedRef}</span>
+                    </span>
+                    <span className="font-mono tabular-nums">
+                      {formatShortDateTime(note.timestamp)}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-300">{note.content}</p>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </section>
     </div>

@@ -11,8 +11,10 @@ import { SOC_DEFENSE_HUBS } from '../lib/geoTelemetry';
 import { getTranslations } from '../lib/i18n';
 import { auditPortManifest, type PortAuditSummary } from '../lib/portAuditor';
 import type { GeoAttackVector, Language, NetworkNode, ThreatEvent } from '../lib/types';
+import type { UnifiedScanEntry } from '../lib/realWorkspace';
 import { BandwidthChartsPanel } from './BandwidthChartsPanel';
 import { GeoAttackGlobeCanvas } from './GeoAttackGlobeCanvas';
+import { LivePortCheckCard } from './LivePortCheckCard';
 import { SeverityText } from './SeverityText';
 
 interface NetworkPortsViewProps {
@@ -23,6 +25,7 @@ interface NetworkPortsViewProps {
   onSimulateCriticalVector: () => void;
   lang: Language;
   bandwidthTick: number;
+  onRecordScan?: (entry: UnifiedScanEntry) => void;
 }
 
 const SAMPLE_PORT_MANIFEST = `22/tcp open ssh OpenSSH 9.6
@@ -42,6 +45,7 @@ export function NetworkPortsView({
   onSimulateCriticalVector,
   lang,
   bandwidthTick,
+  onRecordScan,
 }: NetworkPortsViewProps) {
   const t = getTranslations(lang);
   const [mapMode, setMapMode] = useState<'globe' | 'worldmap' | 'topology'>('globe');
@@ -59,7 +63,7 @@ export function NetworkPortsView({
   const [inputError, setInputError] = useState('');
   const [copiedRules, setCopiedRules] = useState(false);
 
-  const selectedNode = nodes.find((n) => n.id === selectedNodeId) ?? nodes[0];
+  const selectedNode = nodes.find((n) => n.id === selectedNodeId) ?? nodes[0] ?? null;
   const continentMetrics = useMemo(() => computeContinentHeatmap(geoVectors), [geoVectors]);
   const heatHotspots = useMemo(() => buildHeatHotspots(geoVectors), [geoVectors]);
 
@@ -151,6 +155,9 @@ export function NetworkPortsView({
 
   return (
     <div className="space-y-6">
+      {/* Real Multi-Port TCP Reachability Check & History */}
+      <LivePortCheckCard lang={lang} onRecordScan={onRecordScan} />
+
       {/* Top Mode Selector Bar: 3D Earth vs Real World Map vs Segmented Infrastructure Topology */}
       <div className="flex flex-col gap-3 rounded-lg border border-slate-800/90 bg-[#111827] p-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -420,8 +427,21 @@ export function NetworkPortsView({
             </div>
           </section>
         </div>
+      ) : !selectedNode ? (
+        <section className="rounded-lg border border-dashed border-slate-800 bg-[#111827] p-8 text-center">
+          <p className="text-sm font-medium text-slate-200">
+            {lang === 'km'
+              ? 'មិនទាន់មាន Domain ពិតបានស្កេនទេ'
+              : 'No scanned domains to map yet'}
+          </p>
+          <p className="mt-1 text-xs text-slate-400">
+            {lang === 'km'
+              ? 'សូមស្កេន Domain ពិតក្នុង SSL / TLS Analyzer ដើម្បីបង្ហាញលើផែនទី Topology ដោយគ្មានទិន្នន័យសាកល្បង។'
+              : 'Run a live domain audit in SSL / TLS Analyzer to populate this topology with real endpoints (demo *.internal hosts removed).'}
+          </p>
+        </section>
       ) : (
-        /* Mode 2: Segmented Enterprise Network Topology Map + Host Inspector */
+        /* Mode 2: Real Scanned Domains Topology + Host Inspector */
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
           <section
             aria-label="Enterprise network topology map"
@@ -760,7 +780,7 @@ export function NetworkPortsView({
         <div className="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-12">
           <form onSubmit={handleRunPortAudit} className="space-y-3 lg:col-span-5">
             <label htmlFor="port-manifest-input" className="block text-xs font-medium text-slate-300">
-              Port / Service Inventory Input
+              {lang === 'km' ? 'បញ្ជី Port / Service' : 'Port / Service Inventory Input'}
             </label>
             <textarea
               id="port-manifest-input"

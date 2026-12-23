@@ -57,23 +57,19 @@ import {
   deleteAlertRuleCloud,
   ensureUserProfile,
   hydrateUserCloudState,
+  loadSecurityWorkspaceCloud,
   saveAlertRuleCloud,
   saveDomainScanCloud,
   saveIncidentStateCloud,
   saveNoteCloud,
   saveQuarantineStateCloud,
+  saveSecurityWorkspaceCloud,
   toggleAlertRuleCloud,
   type SavedDomainScan,
 } from './lib/cloudSync';
 import { getCyberVerseCopy } from './lib/cyberverseCopy';
 import type { LiveDomainDiagnosticResult } from './lib/domainDiagnostics';
-import {
-  generateDeepScanFinding,
-  INITIAL_ENDPOINT_DEVICES,
-  INITIAL_ENDPOINT_FINDINGS,
-  INITIAL_PERSISTENCE_ENTRIES,
-  INITIAL_PROCESSES,
-} from './lib/endpointEngine';
+import { generateDeepScanFinding } from './lib/endpointEngine';
 import {
   INITIAL_MOBILE_DEVICES,
   INITIAL_MOBILE_FINDINGS,
@@ -81,13 +77,17 @@ import {
   type MobilePermissionFinding,
 } from './lib/mobileEngine';
 import { auth, testConnection } from './lib/firebase';
-import { createNextGeoVector, INITIAL_GEO_VECTORS } from './lib/geoTelemetry';
+import { createNextGeoVector } from './lib/geoTelemetry';
+import {
+  loadLocalSecurityWorkspace,
+  mergeSecurityWorkspaces,
+  saveLocalSecurityWorkspace,
+  scanHistoryToNetworkNodes,
+  type UnifiedScanEntry,
+  type WebhookAlertConfig,
+} from './lib/realWorkspace';
 import {
   INITIAL_ALERT_RULES,
-  INITIAL_NETWORK_NODES,
-  INITIAL_NOTES,
-  INITIAL_THREAT_EVENTS,
-  INITIAL_VULNERABILITIES,
   STREAMING_THREAT_POOL,
   TEAM_ANALYSTS,
 } from './lib/seedData';
@@ -112,18 +112,18 @@ import type {
 import { calculatePostureScore } from './lib/vulnScanner';
 
 const STORAGE_KEYS = {
-  threats: 'cyberverse_threats_v1',
-  vulns: 'cyberverse_vulns_v1',
+  threats: 'cyberverse_threats_real_v1',
+  vulns: 'cyberverse_vulns_real_v1',
   rules: 'cyberverse_rules_v1',
-  notes: 'cyberverse_notes_v1',
+  notes: 'cyberverse_notes_real_v1',
   lang: 'cyberverse_lang_v1',
-  criticalAlerts: 'cyberverse_critical_alerts_v1',
+  criticalAlerts: 'cyberverse_critical_alerts_real_v1',
   session: 'cyberverse_session_v1',
   accounts: 'cyberverse_accounts_v1',
-  devices: 'cyberverse_devices_v1',
-  endpointFindings: 'cyberverse_endpoint_findings_v1',
-  persistence: 'cyberverse_persistence_v1',
-  processes: 'cyberverse_processes_v1',
+  devices: 'cyberverse_devices_real_v1',
+  endpointFindings: 'cyberverse_endpoint_findings_real_v1',
+  persistence: 'cyberverse_persistence_real_v1',
+  processes: 'cyberverse_processes_real_v1',
   scanHistory: 'cyberverse_scan_history_v1',
   checklists: 'cyberverse_checklists_v1',
   contrast: 'cyberverse_contrast_v1',
@@ -176,19 +176,6 @@ function getMaxIncidentOffset(
   return maxNum - INCIDENT_ID_BASE;
 }
 
-const INITIAL_CRITICAL_ALERTS: CriticalAlertNotification[] = INITIAL_THREAT_EVENTS.filter(
-  (e) => e.severity === 'critical' && e.status !== 'resolved'
-).map((e) => ({
-  id: `ALERT-${e.id}`,
-  incidentId: e.id,
-  timestamp: e.timestamp,
-  title: e.title,
-  targetAsset: e.targetAsset,
-  sourceIp: e.sourceIp,
-  category: e.category,
-  acknowledged: false,
-}));
-
 export default function App() {
   const [lang, setLang] = useState<Language>(() => loadStored<Language>(STORAGE_KEYS.lang, 'en'));
   const [accounts, setAccounts] = useState<StoredAccount[]>(() =>
@@ -209,34 +196,42 @@ export default function App() {
 
   const [activeSection, setActiveSection] = useState<NavSection>('endpoint');
   const [threats, setThreats] = useState<ThreatEvent[]>(() =>
-    dedupeById(loadStored(STORAGE_KEYS.threats, INITIAL_THREAT_EVENTS))
+    dedupeById(loadStored(STORAGE_KEYS.threats, [] as ThreatEvent[]))
   );
   const [vulnerabilities, setVulnerabilities] = useState<VulnerabilityFinding[]>(() =>
-    dedupeById(loadStored(STORAGE_KEYS.vulns, INITIAL_VULNERABILITIES))
+    dedupeById(loadStored(STORAGE_KEYS.vulns, [] as VulnerabilityFinding[]))
   );
   const [rules, setRules] = useState<AlertRule[]>(() =>
     dedupeById(loadStored(STORAGE_KEYS.rules, INITIAL_ALERT_RULES))
   );
   const [notes, setNotes] = useState<CollaborationNote[]>(() =>
-    dedupeById(loadStored(STORAGE_KEYS.notes, INITIAL_NOTES))
+    dedupeById(loadStored(STORAGE_KEYS.notes, [] as CollaborationNote[]))
   );
   const [criticalAlerts, setCriticalAlerts] = useState<CriticalAlertNotification[]>(() =>
-    dedupeById(loadStored(STORAGE_KEYS.criticalAlerts, INITIAL_CRITICAL_ALERTS))
+    dedupeById(loadStored(STORAGE_KEYS.criticalAlerts, [] as CriticalAlertNotification[]))
   );
-  const [devices, setDevices] = useState<EndpointDevice[]>(() =>
-    dedupeById(loadStored(STORAGE_KEYS.devices, INITIAL_ENDPOINT_DEVICES))
-  );
+  const initialWorkspace = useMemo(() => loadLocalSecurityWorkspace(), []);
+  const [devices, setDevices] = useState<EndpointDevice[]>(() => {
+    const stored = dedupeById(loadStored(STORAGE_KEYS.devices, [] as EndpointDevice[]));
+    return stored.length > 0 ? stored : initialWorkspace.devices;
+  });
   const [endpointFindings, setEndpointFindings] = useState<EndpointFileFinding[]>(() =>
-    dedupeById(loadStored(STORAGE_KEYS.endpointFindings, INITIAL_ENDPOINT_FINDINGS))
+    dedupeById(loadStored(STORAGE_KEYS.endpointFindings, [] as EndpointFileFinding[]))
   );
   const [persistence, setPersistence] = useState<PersistenceEntry[]>(() =>
-    dedupeById(loadStored(STORAGE_KEYS.persistence, INITIAL_PERSISTENCE_ENTRIES))
+    dedupeById(loadStored(STORAGE_KEYS.persistence, [] as PersistenceEntry[]))
   );
   const [processes, setProcesses] = useState<RunningProcessItem[]>(() =>
-    dedupeById(loadStored(STORAGE_KEYS.processes, INITIAL_PROCESSES))
+    dedupeById(loadStored(STORAGE_KEYS.processes, [] as RunningProcessItem[]))
   );
   const [scanHistory, setScanHistory] = useState<SavedDomainScan[]>(() =>
     loadStored<SavedDomainScan[]>(STORAGE_KEYS.scanHistory, [])
+  );
+  const [unifiedScans, setUnifiedScans] = useState<UnifiedScanEntry[]>(
+    () => initialWorkspace.unifiedScans
+  );
+  const [webhookConfig, setWebhookConfig] = useState<WebhookAlertConfig>(
+    () => initialWorkspace.webhookConfig
   );
   const [completedStepsByIncident, setCompletedStepsByIncident] = useState<Record<string, string[]>>(() =>
     loadStored<Record<string, string[]>>(STORAGE_KEYS.checklists, {})
@@ -296,14 +291,12 @@ export default function App() {
     }
   }, [mobileDevices, mobileFindings, completedRepairSteps, completedHardeningIds, wifiCheckedIds]);
 
-  const [geoVectors, setGeoVectors] = useState<GeoAttackVector[]>(INITIAL_GEO_VECTORS);
+  const [geoVectors, setGeoVectors] = useState<GeoAttackVector[]>([]);
   const [bandwidthTick, setBandwidthTick] = useState(0);
   const [alertSoundEnabled, setAlertSoundEnabled] = useState(false);
 
-  const [selectedThreatId, setSelectedThreatId] = useState<string | null>(
-    INITIAL_THREAT_EVENTS[0]?.id ?? null
-  );
-  const [streamActive, setStreamActive] = useState(true);
+  const [selectedThreatId, setSelectedThreatId] = useState<string | null>(null);
+  const [streamActive, setStreamActive] = useState(false);
   const [latestSqliResult, setLatestSqliResult] = useState<SqliAnalysisResult | null>(null);
 
   const poolIndexRef = useRef<number | null>(null);
@@ -316,6 +309,9 @@ export default function App() {
   criticalAlertsRef.current = criticalAlerts;
   const rulesRef = useRef(rules);
   rulesRef.current = rules;
+  const webhookRef = useRef(webhookConfig);
+  webhookRef.current = webhookConfig;
+  const securityHydratedUidRef = useRef<string | null>(null);
   const soundRef = useRef(alertSoundEnabled);
   soundRef.current = alertSoundEnabled;
 
@@ -394,6 +390,24 @@ export default function App() {
     completedStepsByIncident,
   ]);
 
+  // Persist unified real security workspace locally and debounce-sync to Firestore when signed in
+  useEffect(() => {
+    const nextWorkspace = {
+      devices,
+      unifiedScans,
+      webhookConfig,
+      updatedAt: new Date().toISOString(),
+    };
+    saveLocalSecurityWorkspace(nextWorkspace);
+    if (!cloudUid || securityHydratedUidRef.current !== cloudUid) return;
+    const timer = window.setTimeout(() => {
+      void saveSecurityWorkspaceCloud(cloudUid, nextWorkspace).catch((err) =>
+        console.error('Security workspace cloud sync failed:', err)
+      );
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [cloudUid, devices, unifiedScans, webhookConfig]);
+
   // Startup Firestore connectivity test + global appConfig + Auth state gate
   useEffect(() => {
     void testConnection();
@@ -446,7 +460,10 @@ export default function App() {
                   authProvider: 'firebase-google',
                 }
           );
-          const hydrated = await hydrateUserCloudState(fbUser.uid);
+          const [hydrated, secCloud] = await Promise.all([
+            hydrateUserCloudState(fbUser.uid),
+            loadSecurityWorkspaceCloud(fbUser.uid).catch(() => null),
+          ]);
           if (hydrated.rules.length > 0) {
             setRules((prev) => dedupeById([...hydrated.rules, ...prev]));
           }
@@ -456,6 +473,13 @@ export default function App() {
           if (hydrated.scanHistory.length > 0) {
             setScanHistory((prev) => dedupeById([...hydrated.scanHistory, ...prev]).slice(0, 20));
           }
+          if (secCloud) {
+            const merged = mergeSecurityWorkspaces(loadLocalSecurityWorkspace(), secCloud);
+            setDevices(merged.devices);
+            setUnifiedScans(merged.unifiedScans);
+            setWebhookConfig(merged.webhookConfig);
+          }
+          securityHydratedUidRef.current = fbUser.uid;
           const stateKeys = Object.keys(hydrated.incidentStates);
           if (stateKeys.length > 0) {
             setCompletedStepsByIncident((prev) => {
@@ -484,6 +508,7 @@ export default function App() {
           console.error('Cloud hydration failed:', err);
         }
       } else {
+        securityHydratedUidRef.current = null;
         setCloudUid(null);
         setIsAppAdmin(false);
         setUserSuspendedReason(null);
@@ -508,7 +533,40 @@ export default function App() {
 
   void authReady;
 
+  const dispatchWebhookIfMatched = (event: ThreatEvent) => {
+    const wh = webhookRef.current;
+    if (!wh.enabled || !wh.url) return;
+    const matches =
+      event.severity === 'critical' || (wh.minSeverity === 'high' && event.severity === 'high');
+    if (!matches) return;
+    void fetch('/api/alerts/webhook', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        url: wh.url,
+        severity: event.severity.toUpperCase(),
+        title: event.title,
+        category: event.category,
+        target: event.targetAsset,
+        summary: event.summary,
+      }),
+    })
+      .then(async (resp) => {
+        if (!resp.ok) return;
+        const data = (await resp.json()) as { statusCode?: number; latencyMs?: number };
+        setWebhookConfig((prev) => ({
+          ...prev,
+          lastDispatchedAt: new Date().toISOString(),
+          lastStatus: `HTTP ${data.statusCode ?? 200} · ${data.latencyMs ?? 0}ms`,
+        }));
+      })
+      .catch(() => {
+        // Fire-and-forget notification failure should not interrupt triage
+      });
+  };
+
   const raiseCriticalAlertForEvent = (event: ThreatEvent) => {
+    dispatchWebhookIfMatched(event);
     if (event.severity !== 'critical') return;
     alertSeqRef.current += 1;
     const notif: CriticalAlertNotification = {
@@ -618,6 +676,7 @@ export default function App() {
     () => endpointFindings.filter((f) => f.status === 'active').length,
     [endpointFindings]
   );
+  const realNodes = useMemo(() => scanHistoryToNetworkNodes(scanHistory), [scanHistory]);
 
   const verifiedAdminAccess = canRenderAdminDashboard(isAppAdmin, cloudUid, session);
 
@@ -714,6 +773,10 @@ export default function App() {
     }
   };
 
+  const handleRecordUnifiedScan = (entry: UnifiedScanEntry) => {
+    setUnifiedScans((prev) => dedupeById([entry, ...prev]).slice(0, 60));
+  };
+
   const handleSaveDomainScan = (result: LiveDomainDiagnosticResult) => {
     const localRecord: SavedDomainScan = {
       id: `SCAN-${Date.now().toString(36).toUpperCase()}`,
@@ -729,6 +792,21 @@ export default function App() {
       createdAt: result.checkedAt,
     };
     setScanHistory((prev) => dedupeById([localRecord, ...prev]).slice(0, 20));
+    handleRecordUnifiedScan({
+      id: `TLS-${localRecord.id}`,
+      kind: 'tls',
+      target: result.domain,
+      score: Math.round((result.tls.score + result.http.headerScore) / 2),
+      findingsCount: result.tls.grade === 'A+' || result.tls.grade === 'A' ? 0 : 1,
+      severity:
+        result.tls.grade === 'F' || result.tls.grade === 'D'
+          ? 'high'
+          : result.tls.grade === 'C'
+            ? 'medium'
+            : 'info',
+      summary: localRecord.summary,
+      createdAt: result.checkedAt,
+    });
     if (cloudUid) {
       void saveDomainScanCloud(cloudUid, result)
         .then((saved) => {
@@ -990,6 +1068,24 @@ export default function App() {
     );
   };
 
+  const handleAddDevice = (device: EndpointDevice) => {
+    setDevices((prev) => dedupeById([device, ...prev]).slice(0, 20));
+    handleRecordUnifiedScan({
+      id: `DEVADD-${Date.now().toString(36).toUpperCase()}`,
+      kind: 'endpoint',
+      target: device.name,
+      score: null,
+      findingsCount: 0,
+      severity: 'info',
+      summary: `Registered ${device.osVersion} (${device.ip})`,
+      createdAt: device.lastSeen,
+    });
+  };
+
+  const handleRemoveDevice = (deviceId: string) => {
+    setDevices((prev) => prev.filter((d) => d.id !== deviceId));
+  };
+
   const handleQuickExportPdf = () => {
     if (isGuest) {
       openLoginModal(authCopy.modalGuestDesc);
@@ -1163,6 +1259,8 @@ export default function App() {
               onTogglePersistence={handleTogglePersistence}
               onTerminateProcess={handleTerminateProcess}
               onToggleDeviceSetting={handleToggleDeviceSetting}
+              onAddDevice={handleAddDevice}
+              onRemoveDevice={handleRemoveDevice}
               onRequireLogin={(reason) => openLoginModal(reason)}
             />
           ))}
@@ -1247,7 +1345,7 @@ export default function App() {
             postureScore={postureScore}
             threats={threats}
             vulnerabilities={vulnerabilities}
-            nodes={INITIAL_NETWORK_NODES}
+            nodes={realNodes}
             rules={rules}
             streamActive={streamActive}
             onToggleStream={() => setStreamActive((prev) => !prev)}
@@ -1255,6 +1353,9 @@ export default function App() {
             onInspectThreat={handleInspectThreat}
             lang={lang}
             bandwidthTick={bandwidthTick}
+            unifiedScans={unifiedScans}
+            isCloudSynced={Boolean(cloudUid)}
+            onClearScanHistory={() => setUnifiedScans([])}
           />
         )}
 
@@ -1275,6 +1376,7 @@ export default function App() {
             onLogRealIpIncident={(result: LiveGeoIpResult) => {
               const id = `LIVE-${Date.now().toString().slice(-5)}`;
               const loc = [result.city, result.country].filter(Boolean).join(', ');
+              const targetLabel = result.reverseDns || 'cyberverse-soc-host';
               const newThreat: ThreatEvent = {
                 id,
                 timestamp: result.checkedAt,
@@ -1282,7 +1384,7 @@ export default function App() {
                 category: 'Port Exposure',
                 title: `Verified IP Lookup: ${result.ip} (${loc})`,
                 sourceIp: result.ip,
-                targetAsset: 'edge-waf-01.corp.internal',
+                targetAsset: targetLabel,
                 sensor: 'Live GeoIP + DNS PTR',
                 status: 'investigating',
                 assignee: session.name || 'Analyst',
@@ -1302,7 +1404,7 @@ export default function App() {
                     asn: `${result.asn} ${result.isp}`.slice(0, 48),
                     sourceLat: result.latitude!,
                     sourceLon: result.longitude!,
-                    targetHost: 'edge-waf-01.corp.internal',
+                    targetHost: targetLabel,
                     targetCity: 'Phnom Penh SOC',
                     targetLat: 11.5564,
                     targetLon: 104.9282,
@@ -1317,34 +1419,45 @@ export default function App() {
                 ]);
               }
             }}
+            onImportParsedIncidents={(events: ThreatEvent[]) => {
+              setThreats((prev) => dedupeById([...events, ...prev]).slice(0, 200));
+              if (events[0]) setSelectedThreatId(events[0].id);
+              for (const ev of events.slice(0, 3)) {
+                dispatchWebhookIfMatched(ev);
+              }
+            }}
+            onRecordScan={handleRecordUnifiedScan}
             lang={lang}
           />
         )}
 
         {activeSection === 'vulnerabilities' && (
           <VulnScannerView
-            nodes={INITIAL_NETWORK_NODES}
+            nodes={realNodes}
             vulnerabilities={vulnerabilities}
             onAddScanFindings={handleAddScanFindings}
             onToggleFindingStatus={handleToggleFindingStatus}
+            lang={lang}
+            onRecordScan={handleRecordUnifiedScan}
           />
         )}
 
         {activeSection === 'network' && (
           <NetworkPortsView
-            nodes={INITIAL_NETWORK_NODES}
+            nodes={realNodes}
             geoVectors={geoVectors}
             threats={threats}
             onInspectThreat={handleInspectThreat}
             onSimulateCriticalVector={handleSimulateCriticalGeoVector}
             lang={lang}
             bandwidthTick={bandwidthTick}
+            onRecordScan={handleRecordUnifiedScan}
           />
         )}
 
         {activeSection === 'tls' && (
           <TlsAnalyzerView
-            nodes={INITIAL_NETWORK_NODES}
+            nodes={realNodes}
             lang={lang}
             scanHistory={scanHistory}
             isCloudSynced={Boolean(cloudUid)}
@@ -1376,6 +1489,12 @@ export default function App() {
             onCreateRule={handleCreateRule}
             onToggleRule={handleToggleRule}
             onDeleteRule={handleDeleteRule}
+            lang={lang}
+            webhookConfig={webhookConfig}
+            isCloudSynced={Boolean(cloudUid)}
+            isGuest={isGuest}
+            onSaveWebhookConfig={(next) => setWebhookConfig(next)}
+            onRequireLogin={(reason) => openLoginModal(reason)}
           />
         )}
 
@@ -1384,10 +1503,13 @@ export default function App() {
             postureScore={postureScore}
             threats={threats}
             vulnerabilities={vulnerabilities}
-            nodes={INITIAL_NETWORK_NODES}
+            nodes={realNodes}
             sqliResult={latestSqliResult}
             notes={notes}
             onAddNote={handleAddNote}
+            lang={lang}
+            unifiedScans={unifiedScans}
+            isCloudSynced={Boolean(cloudUid)}
           />
         )}
 
@@ -1420,7 +1542,7 @@ export default function App() {
         isAppAdmin={verifiedAdminAccess}
         threats={threats}
         endpointFindings={endpointFindings}
-        nodes={INITIAL_NETWORK_NODES}
+        nodes={realNodes}
         onNavigateSection={navigateSection}
         onInspectThreat={handleInspectThreat}
       />

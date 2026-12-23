@@ -16,6 +16,10 @@ import type { User } from 'firebase/auth';
 import { db, handleFirestoreError, OperationType } from './firebase';
 import type { LiveDomainDiagnosticResult } from './domainDiagnostics';
 import { sanitizeItsWorkspace, type ItsWorkspaceState } from './itsWorkspace';
+import {
+  sanitizeSecurityWorkspace,
+  type SecurityWorkspaceState,
+} from './realWorkspace';
 import type {
   AlertRule,
   CollaborationNote,
@@ -411,6 +415,52 @@ export async function saveItsWorkspaceCloud(
       ticketsJson: JSON.stringify(clean.tickets.slice(0, 20)).slice(0, 32000),
       cctvProfilesJson: JSON.stringify(clean.cctvProfiles.slice(0, 15)).slice(0, 16000),
       subnetPresetsJson: JSON.stringify(clean.subnetPresets.slice(0, 15)).slice(0, 8000),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function loadSecurityWorkspaceCloud(
+  uid: string
+): Promise<SecurityWorkspaceState | null> {
+  const path = `users/${uid}/securityWorkspace/state`;
+  try {
+    const snap = await getDoc(doc(db, 'users', uid, 'securityWorkspace', 'state'));
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    const parseJson = (raw: unknown, fallback: unknown) => {
+      if (typeof raw !== 'string') return fallback;
+      try {
+        return JSON.parse(raw);
+      } catch {
+        return fallback;
+      }
+    };
+    return sanitizeSecurityWorkspace({
+      devices: parseJson(data.devicesJson, []),
+      unifiedScans: parseJson(data.unifiedScansJson, []),
+      webhookConfig: parseJson(data.webhookConfigJson, {}),
+      updatedAt: tsToIso(data.updatedAt),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function saveSecurityWorkspaceCloud(
+  uid: string,
+  state: SecurityWorkspaceState
+): Promise<void> {
+  const path = `users/${uid}/securityWorkspace/state`;
+  const clean = sanitizeSecurityWorkspace(state);
+  try {
+    await setDoc(doc(db, 'users', uid, 'securityWorkspace', 'state'), {
+      ownerId: uid,
+      devicesJson: JSON.stringify(clean.devices.slice(0, 20)).slice(0, 24000),
+      unifiedScansJson: JSON.stringify(clean.unifiedScans.slice(0, 60)).slice(0, 48000),
+      webhookConfigJson: JSON.stringify(clean.webhookConfig).slice(0, 4000),
       updatedAt: serverTimestamp(),
     });
   } catch (error) {

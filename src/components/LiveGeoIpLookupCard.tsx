@@ -1,14 +1,16 @@
 import React, { useState } from 'react';
 import { Globe2, Loader2, MapPin, Plus, Search } from 'lucide-react';
 import type { LiveGeoIpResult } from '../lib/liveSecurityApis';
+import type { UnifiedScanEntry } from '../lib/realWorkspace';
 import type { Language } from '../lib/types';
 
 interface LiveGeoIpLookupCardProps {
   lang?: Language;
   onLogRealIpIncident?: (result: LiveGeoIpResult) => void;
+  onRecordScan?: (entry: UnifiedScanEntry) => void;
 }
 
-export function LiveGeoIpLookupCard({ lang = 'en', onLogRealIpIncident }: LiveGeoIpLookupCardProps) {
+export function LiveGeoIpLookupCard({ lang = 'en', onLogRealIpIncident, onRecordScan }: LiveGeoIpLookupCardProps) {
   const km = lang === 'km';
   const [ipInput, setIpInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -39,6 +41,17 @@ export function LiveGeoIpLookupCard({ lang = 'en', onLogRealIpIncident }: LiveGe
         return;
       }
       setResult(json);
+      const loc = [json.city, json.country].filter(Boolean).join(', ');
+      onRecordScan?.({
+        id: `GEO-${Date.now().toString(36).toUpperCase()}`,
+        kind: 'geoip',
+        target: json.ip,
+        score: null,
+        findingsCount: 1,
+        severity: 'info',
+        summary: `${loc || 'Public IP'} · ${json.asn || json.isp}`,
+        createdAt: json.checkedAt,
+      });
     } catch {
       setError(km ? 'មិនអាចភ្ជាប់ទៅ GeoIP API បានទេ។' : 'Unable to reach /api/geoip-lookup right now.');
     } finally {

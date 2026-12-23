@@ -13,6 +13,7 @@ import {
   Lock,
   Monitor,
   Network,
+  Plus,
   ScanSearch,
   Server,
   Shield,
@@ -23,8 +24,10 @@ import {
   Upload,
   Usb,
   Wrench,
+  X,
 } from 'lucide-react';
 import { PcRepairLabPanel } from './PcRepairLabPanel';
+import { LocalDiagnosticsCard } from './LocalDiagnosticsCard';
 import { RealDeviceHubCard } from './RealDeviceHubCard';
 import { RealDevicePermissionsPanel } from './RealDevicePermissionsPanel';
 import { getCyberVerseCopy } from '../lib/cyberverseCopy';
@@ -70,6 +73,8 @@ interface EndpointSecurityViewProps {
     deviceId: string,
     key: 'firewallEnabled' | 'realtimeProtection'
   ) => void;
+  onAddDevice?: (device: EndpointDevice) => void;
+  onRemoveDevice?: (deviceId: string) => void;
   onRequireLogin: (reason: string) => void;
 }
 
@@ -102,6 +107,8 @@ export function EndpointSecurityView({
   onTogglePersistence,
   onTerminateProcess,
   onToggleDeviceSetting,
+  onAddDevice,
+  onRemoveDevice,
   onRequireLogin,
 }: EndpointSecurityViewProps) {
   const fullCopy = getCyberVerseCopy(lang);
@@ -141,12 +148,23 @@ export function EndpointSecurityView({
       return {};
     }
   });
+  const [addFormOpen, setAddFormOpen] = useState(false);
+  const [newDevName, setNewDevName] = useState('');
+  const [newDevOs, setNewDevOs] = useState<OsFamily>('linux');
+  const [newDevVersion, setNewDevVersion] = useState('');
+  const [newDevIp, setNewDevIp] = useState('');
+  const [newDevUser, setNewDevUser] = useState('');
+  const [addingLocal, setAddingLocal] = useState(false);
+  const [addDevError, setAddDevError] = useState('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const device = devices.find((d) => d.id === selectedDeviceId) ?? devices[0];
+  const device = devices.find((d) => d.id === selectedDeviceId) ?? devices[0] ?? null;
+  const deviceId = device?.id ?? '';
+  const deviceOsFamily = device?.osFamily ?? 'linux';
+
   const deviceFindings = useMemo(
-    () => findings.filter((f) => f.deviceId === device.id),
-    [findings, device.id]
+    () => (deviceId ? findings.filter((f) => f.deviceId === deviceId) : []),
+    [findings, deviceId]
   );
   const summary = useMemo(() => summarizeEndpointFindings(deviceFindings), [deviceFindings]);
   const activeFindings = useMemo(
@@ -161,33 +179,130 @@ export function EndpointSecurityView({
     [deviceFindings]
   );
   const devicePersistence = useMemo(
-    () => persistence.filter((p) => p.deviceId === device.id),
-    [persistence, device.id]
+    () => (deviceId ? persistence.filter((p) => p.deviceId === deviceId) : []),
+    [persistence, deviceId]
   );
   const deviceProcesses = useMemo(
-    () => processes.filter((p) => p.deviceId === device.id),
-    [processes, device.id]
+    () => (deviceId ? processes.filter((p) => p.deviceId === deviceId) : []),
+    [processes, deviceId]
   );
   const deviceSockets = useMemo<EndpointSocketItem[]>(
     () =>
-      INITIAL_ENDPOINT_SOCKETS.filter((s) => s.deviceId === device.id).map((s) => ({
-        ...s,
-        blocked: socketStateMap[s.id] ?? s.blocked,
-      })),
-    [device.id, socketStateMap]
+      deviceId
+        ? INITIAL_ENDPOINT_SOCKETS.filter((s) => s.deviceId === deviceId).map((s) => ({
+            ...s,
+            blocked: socketStateMap[s.id] ?? s.blocked,
+          }))
+        : [],
+    [deviceId, socketStateMap]
   );
   const deviceHardware = useMemo<EndpointHardwareDriverItem[]>(
     () =>
-      INITIAL_HARDWARE_DRIVERS.filter((h) => h.deviceId === device.id).map((h) => ({
-        ...h,
-        status: hardwareStatusMap[h.id] ?? h.status,
-      })),
-    [device.id, hardwareStatusMap]
+      deviceId
+        ? INITIAL_HARDWARE_DRIVERS.filter((h) => h.deviceId === deviceId).map((h) => ({
+            ...h,
+            status: hardwareStatusMap[h.id] ?? h.status,
+          }))
+        : [],
+    [deviceId, hardwareStatusMap]
   );
   const deviceCommands = useMemo(
-    () => OS_FORENSIC_COMMANDS.filter((c) => c.osFamily === device.osFamily),
-    [device.osFamily]
+    () => OS_FORENSIC_COMMANDS.filter((c) => c.osFamily === deviceOsFamily),
+    [deviceOsFamily]
   );
+
+  const handleSubmitNewDevice = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanName = newDevName.trim();
+    if (!cleanName) {
+      setAddDevError(lang === 'km' ? 'សូមបញ្ចូលឈ្មោះឧបករណ៍ (Hostname)' : 'Enter a device hostname or label.');
+      return;
+    }
+    setAddDevError('');
+    const newId = `DEV-${Date.now().toString(36).toUpperCase()}`;
+    const created: EndpointDevice = {
+      id: newId,
+      name: cleanName.slice(0, 80),
+      osFamily: newDevOs,
+      osVersion: (newDevVersion.trim() || copy.osNames[newDevOs]).slice(0, 80),
+      architecture: 'x64',
+      ip: (newDevIp.trim() || '127.0.0.1').slice(0, 64),
+      user: (newDevUser.trim() || 'operator').slice(0, 64),
+      lastSeen: new Date().toISOString(),
+      firewallEnabled: true,
+      realtimeProtection: true,
+      diskEncrypted: false,
+      pendingPatches: 0,
+      kernelIntegrity: 'verified',
+      permissionGranted: true,
+    };
+    onAddDevice?.(created);
+    setSelectedDeviceId(created.id);
+    setNewDevName('');
+    setNewDevVersion('');
+    setNewDevIp('');
+    setNewDevUser('');
+    setAddFormOpen(false);
+  };
+
+  const handleAddLocalMachine = async () => {
+    setAddingLocal(true);
+    setAddDevError('');
+    try {
+      const resp = await fetch('/api/system/live');
+      if (!resp.ok) {
+        setAddDevError(
+          lang === 'km'
+            ? 'មិនអាចអានព័ត៌មានម៉ាស៊ីនផ្ទាល់បានទេ។'
+            : 'Unable to read live host telemetry right now.'
+        );
+        return;
+      }
+      const data = (await resp.json()) as {
+        hostname?: string;
+        platform?: string;
+        release?: string;
+        arch?: string;
+        interfaces?: Array<{ address?: string; family?: string }>;
+      };
+      const plat = (data.platform || '').toLowerCase();
+      const osFamily: OsFamily = plat.includes('win')
+        ? 'windows'
+        : plat.includes('darwin') || plat.includes('mac')
+          ? 'macos'
+          : plat.includes('linux')
+            ? 'linux'
+            : 'other';
+      const firstIpv4 = data.interfaces?.find((i) => i.family === 'IPv4' && i.address)?.address || '127.0.0.1';
+      const created: EndpointDevice = {
+        id: `LOCAL-${(data.hostname || 'host').replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 32)}`,
+        name: (data.hostname || 'Local Machine').slice(0, 80),
+        osFamily,
+        osVersion: `${data.platform || osFamily} ${data.release || ''}`.trim().slice(0, 80),
+        architecture: (data.arch || 'x64').slice(0, 40),
+        ip: firstIpv4.slice(0, 64),
+        user: 'local-host',
+        lastSeen: new Date().toISOString(),
+        firewallEnabled: true,
+        realtimeProtection: true,
+        diskEncrypted: false,
+        pendingPatches: 0,
+        kernelIntegrity: 'verified',
+        permissionGranted: true,
+      };
+      onAddDevice?.(created);
+      setSelectedDeviceId(created.id);
+      setAddFormOpen(false);
+    } catch {
+      setAddDevError(
+        lang === 'km'
+          ? 'មិនអាចភ្ជាប់ទៅ /api/system/live បានទេ។'
+          : 'Unable to reach /api/system/live.'
+      );
+    } finally {
+      setAddingLocal(false);
+    }
+  };
 
   const handleToggleSocketBlock = (sockId: string, currentlyBlocked: boolean) => {
     setSocketStateMap((prev) => {
@@ -227,6 +342,7 @@ export function EndpointSecurityView({
   };
 
   const handleExportEndpointCsv = () => {
+    if (!device) return;
     const header = [
       'Device',
       'OS',
@@ -290,6 +406,7 @@ export function EndpointSecurityView({
   );
 
   const handleTriggerScan = (depth: ScanDepth) => {
+    if (!device) return;
     setScanBanner(null);
     setScanningDepth(depth);
     window.setTimeout(() => {
@@ -349,12 +466,15 @@ export function EndpointSecurityView({
     .filter((f) => f.status === 'active' && f.riskLevel === 'critical')
     .map((f) => f.id);
 
-  const isDeclined = declinedDeviceIds.includes(device.id);
+  const isDeclined = device ? declinedDeviceIds.includes(device.id) : false;
 
   return (
     <div className="space-y-6">
       {/* Live Auto-Detected Real Device + Multi-File Malware Scanner + Breach Check */}
       <RealDeviceHubCard lang={lang} />
+
+      {/* Consent-First Safe Read-Only Localhost Diagnostics (127.0.0.1 only) */}
+      <LocalDiagnosticsCard lang={lang} />
 
       {/* Multi-OS Computer Device Selector */}
       <section
@@ -374,8 +494,33 @@ export function EndpointSecurityView({
             </span>
             <button
               type="button"
+              onClick={() => setAddFormOpen((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 rounded-md border border-emerald-700/60 bg-emerald-950/35 px-3 py-1.5 text-xs font-semibold text-emerald-300 transition-colors hover:bg-emerald-900/45 whitespace-nowrap"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>{lang === 'km' ? 'បន្ថែមឧបករណ៍ពិត' : 'Add Real Device'}</span>
+            </button>
+            <button
+              type="button"
+              disabled={addingLocal}
+              onClick={() => void handleAddLocalMachine()}
+              className="inline-flex items-center gap-1.5 rounded-md border border-sky-700/50 bg-sky-950/30 px-3 py-1.5 text-xs font-semibold text-sky-300 transition-colors hover:bg-sky-900/40 disabled:opacity-50 whitespace-nowrap"
+            >
+              <Monitor className="h-3.5 w-3.5" />
+              <span>
+                {addingLocal
+                  ? lang === 'km'
+                    ? 'កំពុងអាន...'
+                    : 'Reading…'
+                  : lang === 'km'
+                    ? 'បន្ថែមម៉ាស៊ីននេះ'
+                    : 'Add This Local Host'}
+              </span>
+            </button>
+            <button
+              type="button"
               onClick={() => {
-                if (device.permissionGranted) {
+                if (device?.permissionGranted) {
                   setActiveTab('permissions');
                   setStandalonePermissionsOpen(false);
                 } else {
@@ -391,7 +536,7 @@ export function EndpointSecurityView({
             <button
               type="button"
               onClick={() => {
-                if (device.permissionGranted) {
+                if (device?.permissionGranted) {
                   setActiveTab('repair');
                   setStandaloneRepairOpen(false);
                 } else {
@@ -406,8 +551,9 @@ export function EndpointSecurityView({
             </button>
             <button
               type="button"
+              disabled={!device}
               onClick={handleExportEndpointCsv}
-              className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#0B1120] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#0B1120] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
             >
               <Download className="h-3.5 w-3.5 text-sky-400" />
               <span>Export CSV</span>
@@ -415,64 +561,166 @@ export function EndpointSecurityView({
           </div>
         </div>
 
-        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {devices.map((dev) => {
-            const Icon = osIcon(dev.osFamily);
-            const selected = dev.id === device.id;
-            const devFindingsCount = findings.filter(
-              (f) => f.deviceId === dev.id && f.status === 'active'
-            ).length;
-            return (
+        {addFormOpen && (
+          <form
+            onSubmit={handleSubmitNewDevice}
+            className="mt-4 grid grid-cols-1 gap-3 rounded-lg border border-slate-800 bg-[#0B1120] p-4 sm:grid-cols-2 lg:grid-cols-6"
+          >
+            <input
+              type="text"
+              value={newDevName}
+              onChange={(e) => setNewDevName(e.target.value)}
+              placeholder={lang === 'km' ? 'ឈ្មោះម៉ាស៊ីន (Hostname)' : 'Hostname (e.g. office-fedora)'}
+              className="rounded-md border border-slate-700 bg-[#111827] px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+            />
+            <select
+              value={newDevOs}
+              onChange={(e) => setNewDevOs(e.target.value as OsFamily)}
+              className="rounded-md border border-slate-700 bg-[#111827] px-3 py-1.5 text-xs text-slate-100 focus:border-sky-400 focus:outline-none"
+            >
+              <option value="linux">Linux</option>
+              <option value="windows">Windows</option>
+              <option value="macos">macOS</option>
+              <option value="other">{lang === 'km' ? 'ផ្សេងៗ' : 'Other OS'}</option>
+            </select>
+            <input
+              type="text"
+              value={newDevVersion}
+              onChange={(e) => setNewDevVersion(e.target.value)}
+              placeholder={lang === 'km' ? 'កំណែ OS (ឧ. Fedora 41)' : 'OS Version (e.g. Fedora 41)'}
+              className="rounded-md border border-slate-700 bg-[#111827] px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+            />
+            <input
+              type="text"
+              value={newDevIp}
+              onChange={(e) => setNewDevIp(e.target.value)}
+              placeholder={lang === 'km' ? 'IP Address' : 'IP (e.g. 192.168.1.25)'}
+              className="rounded-md border border-slate-700 bg-[#111827] px-3 py-1.5 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+            />
+            <input
+              type="text"
+              value={newDevUser}
+              onChange={(e) => setNewDevUser(e.target.value)}
+              placeholder={lang === 'km' ? 'អ្នកប្រើ (User)' : 'Owner / User'}
+              className="rounded-md border border-slate-700 bg-[#111827] px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+            />
+            <div className="flex items-center gap-2">
               <button
-                key={dev.id}
-                type="button"
-                onClick={() => {
-                  setSelectedDeviceId(dev.id);
-                  setScanBanner(null);
-                }}
-                aria-pressed={selected}
-                className={`rounded-lg border p-3.5 text-left transition-colors ${
-                  selected
-                    ? 'border-sky-400 bg-sky-500/10'
-                    : 'border-slate-800 bg-[#0B1120] hover:border-slate-700'
-                }`}
+                type="submit"
+                className="flex-1 rounded-md bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-2 text-xs font-medium text-slate-300">
-                    <Icon className="h-4 w-4 text-sky-400 shrink-0" />
-                    <span>{copy.osNames[dev.osFamily]}</span>
-                  </span>
-                  <span
-                    className={`text-[11px] font-medium ${
-                      dev.permissionGranted ? 'text-emerald-400' : 'text-amber-400'
-                    }`}
-                  >
-                    {dev.permissionGranted ? 'Authorized' : 'Needs Consent'}
-                  </span>
-                </div>
-                <p className="mt-2 font-mono text-sm font-semibold text-slate-100 truncate">
-                  {dev.name}
-                </p>
-                <p className="mt-0.5 text-[11px] text-slate-400 truncate">{dev.osVersion}</p>
-                <p className="mt-1 font-mono text-[11px] tabular-nums text-slate-500">
-                  {dev.ip} · {devFindingsCount} active
-                </p>
+                {lang === 'km' ? 'រក្សាទុក' : 'Save'}
               </button>
-            );
-          })}
-        </div>
+              <button
+                type="button"
+                onClick={() => setAddFormOpen(false)}
+                aria-label={lang === 'km' ? 'បិទ' : 'Close'}
+                className="rounded-md border border-slate-700 p-1.5 text-slate-400 hover:text-slate-200"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            {addDevError && (
+              <p role="alert" className="text-xs text-red-400 sm:col-span-2 lg:col-span-6">
+                {addDevError}
+              </p>
+            )}
+          </form>
+        )}
+
+        {devices.length === 0 ? (
+          <div className="mt-4 rounded-lg border border-dashed border-slate-800 bg-[#0B1120]/70 px-5 py-8 text-center">
+            <p className="text-sm font-medium text-slate-200">
+              {lang === 'km'
+                ? 'មិនទាន់មានឧបករណ៍ផ្ទាល់ខ្លួនទេ (គ្មានទិន្នន័យសាកល្បង)'
+                : 'No devices added yet (demo endpoints removed)'}
+            </p>
+            <p className="mt-1 text-xs text-slate-400">
+              {lang === 'km'
+                ? 'ចុច “បន្ថែមម៉ាស៊ីននេះ” ដើម្បីទាញព័ត៌មានម៉ាស៊ីនពិត ឬ “បន្ថែមឧបករណ៍ពិត” ដើម្បីបញ្ចូលកុំព្យូទ័ររបស់អ្នក។'
+                : 'Click “Add This Local Host” to detect this machine or “Add Real Device” to register your own endpoints.'}
+            </p>
+          </div>
+        ) : (
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {devices.map((dev) => {
+              const Icon = osIcon(dev.osFamily);
+              const selected = dev.id === device?.id;
+              const devFindingsCount = findings.filter(
+                (f) => f.deviceId === dev.id && f.status === 'active'
+              ).length;
+              return (
+                <div
+                  key={dev.id}
+                  className={`relative rounded-lg border p-3.5 text-left transition-colors ${
+                    selected
+                      ? 'border-sky-400 bg-sky-500/10'
+                      : 'border-slate-800 bg-[#0B1120] hover:border-slate-700'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedDeviceId(dev.id);
+                      setScanBanner(null);
+                    }}
+                    aria-pressed={selected}
+                    className="w-full text-left"
+                  >
+                    <div className="flex items-center justify-between gap-2 pr-6">
+                      <span className="flex items-center gap-2 text-xs font-medium text-slate-300">
+                        <Icon className="h-4 w-4 text-sky-400 shrink-0" />
+                        <span>{copy.osNames[dev.osFamily]}</span>
+                      </span>
+                      <span
+                        className={`text-[11px] font-medium ${
+                          dev.permissionGranted ? 'text-emerald-400' : 'text-amber-400'
+                        }`}
+                      >
+                        {dev.permissionGranted
+                          ? lang === 'km'
+                            ? 'បានអនុញ្ញាត'
+                            : 'Authorized'
+                          : lang === 'km'
+                            ? 'ត្រូវការសិទ្ធិ'
+                            : 'Needs Consent'}
+                      </span>
+                    </div>
+                    <p className="mt-2 font-mono text-sm font-semibold text-slate-100 truncate">
+                      {dev.name}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-slate-400 truncate">{dev.osVersion}</p>
+                    <p className="mt-1 font-mono text-[11px] tabular-nums text-slate-500">
+                      {dev.ip} · {devFindingsCount} active
+                    </p>
+                  </button>
+                  {onRemoveDevice && (
+                    <button
+                      type="button"
+                      onClick={() => onRemoveDevice(dev.id)}
+                      aria-label={lang === 'km' ? `លុប ${dev.name}` : `Remove ${dev.name}`}
+                      className="absolute right-2.5 top-2.5 rounded p-1 text-slate-500 transition-colors hover:bg-slate-800 hover:text-red-400"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </section>
 
-      {/* Always-accessible Real Device Permissions & PC Repair Lab when viewing an unauthorized device */}
-      {!device.permissionGranted && standalonePermissionsOpen && (
+      {/* Always-accessible Real Device Permissions & PC Repair Lab */}
+      {(!device || !device.permissionGranted) && standalonePermissionsOpen && (
         <RealDevicePermissionsPanel lang={lang} context="endpoint" />
       )}
-      {!device.permissionGranted && standaloneRepairOpen && (
-        <PcRepairLabPanel defaultOs={device.osFamily} lang={lang} />
+      {(!device || !device.permissionGranted) && standaloneRepairOpen && (
+        <PcRepairLabPanel defaultOs={device?.osFamily ?? 'linux'} lang={lang} />
       )}
 
       {/* Mandatory First-Time Device Permission Gate */}
-      {!device.permissionGranted ? (
+      {!device ? null : !device.permissionGranted ? (
         <section
           aria-label={copy.permissionTitle}
           className="rounded-lg border border-amber-700/60 bg-[#111827] p-6"

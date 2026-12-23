@@ -18,8 +18,10 @@ import type {
   ThreatEvent,
   VulnerabilityFinding,
 } from '../lib/types';
+import type { UnifiedScanEntry } from '../lib/realWorkspace';
 import { BandwidthChartsPanel } from './BandwidthChartsPanel';
 import { LiveSystemTelemetryCard } from './LiveSystemTelemetryCard';
+import { ScanHistoryTrendsCard } from './ScanHistoryTrendsCard';
 import { formatUtcTime, SeverityText, StatusText } from './SeverityText';
 
 interface OverviewViewProps {
@@ -34,6 +36,9 @@ interface OverviewViewProps {
   onInspectThreat: (threatId: string) => void;
   lang: Language;
   bandwidthTick: number;
+  unifiedScans?: UnifiedScanEntry[];
+  isCloudSynced?: boolean;
+  onClearScanHistory?: () => void;
 }
 
 export function OverviewView({
@@ -48,6 +53,9 @@ export function OverviewView({
   onInspectThreat,
   lang,
   bandwidthTick,
+  unifiedScans = [],
+  isCloudSynced = false,
+  onClearScanHistory,
 }: OverviewViewProps) {
   const t = getTranslations(lang);
   const threatStats = computeThreatStats(threats);
@@ -285,6 +293,14 @@ export function OverviewView({
       {/* Real-Time Host OS Telemetry (Node.js /api/system/live) */}
       <LiveSystemTelemetryCard lang={lang} />
 
+      {/* Real Saved Scan History & 7-Day Trend Chart */}
+      <ScanHistoryTrendsCard
+        history={unifiedScans}
+        isCloudSynced={isCloudSynced}
+        lang={lang}
+        onClearHistory={onClearScanHistory}
+      />
+
       {/* Real-Time Bandwidth Utilization & Interface Capacity Charts */}
       <BandwidthChartsPanel lang={lang} tickOffset={bandwidthTick} />
 
@@ -342,37 +358,47 @@ export function OverviewView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/70">
-                {threats.slice(0, 6).map((event) => (
-                  <tr
-                    key={event.id}
-                    className="transition-colors hover:bg-slate-800/40"
-                  >
-                    <td className="px-5 py-3 font-mono text-xs tabular-nums text-slate-400 whitespace-nowrap">
-                      {formatUtcTime(event.timestamp)}
-                    </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      <SeverityText severity={event.severity} lang={lang} />
-                    </td>
-                    <td className="px-4 py-3">
-                      <button
-                        type="button"
-                        onClick={() => onInspectThreat(event.id)}
-                        className="text-left font-medium text-slate-100 hover:text-sky-400 focus-visible:outline-2 focus-visible:outline-sky-400"
-                      >
-                        {event.title}
-                      </button>
-                      <p className="mt-0.5 text-xs text-slate-400">
-                        {event.id} · {event.category} · {event.sensor}
-                      </p>
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs text-slate-300 whitespace-nowrap">
-                      {event.targetAsset}
-                    </td>
-                    <td className="px-5 py-3 text-right whitespace-nowrap">
-                      <StatusText status={event.status} lang={lang} />
+                {threats.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-5 py-8 text-center text-xs text-slate-400">
+                      {lang === 'km'
+                        ? 'មិនទាន់មានហេតុការណ៍ពិតទេ — នាំចូល Log ឬពិនិត្យ IP ក្នុង Threat Feed ដើម្បីចាប់ផ្តើម។'
+                        : 'No real threat incidents logged yet — import server logs or run a GeoIP check in Threat Feed to begin.'}
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  threats.slice(0, 6).map((event) => (
+                    <tr
+                      key={event.id}
+                      className="transition-colors hover:bg-slate-800/40"
+                    >
+                      <td className="px-5 py-3 font-mono text-xs tabular-nums text-slate-400 whitespace-nowrap">
+                        {formatUtcTime(event.timestamp)}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <SeverityText severity={event.severity} lang={lang} />
+                      </td>
+                      <td className="px-4 py-3">
+                        <button
+                          type="button"
+                          onClick={() => onInspectThreat(event.id)}
+                          className="text-left font-medium text-slate-100 hover:text-sky-400 focus-visible:outline-2 focus-visible:outline-sky-400"
+                        >
+                          {event.title}
+                        </button>
+                        <p className="mt-0.5 text-xs text-slate-400">
+                          {event.id} · {event.category} · {event.sensor}
+                        </p>
+                      </td>
+                      <td className="px-4 py-3 font-mono text-xs text-slate-300 whitespace-nowrap">
+                        {event.targetAsset}
+                      </td>
+                      <td className="px-5 py-3 text-right whitespace-nowrap">
+                        <StatusText status={event.status} lang={lang} />
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -390,23 +416,31 @@ export function OverviewView({
             <p className="mt-0.5 text-xs text-slate-400">{t.overview.detectionsSub}</p>
 
             <div className="mt-5 space-y-4">
-              {categories.map(([category, count]) => {
-                const pct = Math.round((count / maxCategoryCount) * 100);
-                return (
-                  <div key={category}>
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium text-slate-200">{category}</span>
-                      <span className="font-mono tabular-nums text-slate-400">{count}</span>
+              {categories.length === 0 ? (
+                <p className="text-xs text-slate-500">
+                  {lang === 'km'
+                    ? 'មិនទាន់មានទិន្នន័យរកឃើញទេ។'
+                    : 'No detections recorded yet.'}
+                </p>
+              ) : (
+                categories.map(([category, count]) => {
+                  const pct = Math.round((count / maxCategoryCount) * 100);
+                  return (
+                    <div key={category}>
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-medium text-slate-200">{category}</span>
+                        <span className="font-mono tabular-nums text-slate-400">{count}</span>
+                      </div>
+                      <div className="mt-1.5 h-2 w-full overflow-hidden rounded-sm bg-slate-800">
+                        <div
+                          className="h-full rounded-sm bg-sky-500/80 transition-all"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
                     </div>
-                    <div className="mt-1.5 h-2 w-full overflow-hidden rounded-sm bg-slate-800">
-                      <div
-                        className="h-full rounded-sm bg-sky-500/80 transition-all"
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
+                  );
+                })
+              )}
             </div>
           </div>
 
@@ -421,29 +455,46 @@ export function OverviewView({
                 {t.overview.inspectGrades}
               </button>
             </div>
-            <ul className="mt-3 space-y-2">
-              {tlsSummary.slice(0, 4).map(({ node, audit }) => (
-                <li
-                  key={node.id}
-                  className="flex items-center justify-between text-xs"
+            {tlsSummary.length === 0 ? (
+              <div className="mt-3 flex items-center justify-between gap-2 text-xs text-slate-500">
+                <span>
+                  {lang === 'km'
+                    ? 'មិនទាន់មាន Domain TLS បានស្កេនទេ'
+                    : 'No real domains scanned yet'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('tls')}
+                  className="font-medium text-sky-400 hover:text-sky-300 whitespace-nowrap"
                 >
-                  <span className="truncate font-mono text-slate-300">{node.hostname}</span>
-                  <span
-                    className={`ml-3 font-mono font-semibold tabular-nums shrink-0 ${
-                      audit.grade.startsWith('A')
-                        ? 'text-emerald-400'
-                        : audit.grade === 'B'
-                          ? 'text-sky-400'
-                          : audit.grade === 'C'
-                            ? 'text-amber-400'
-                            : 'text-red-400'
-                    }`}
+                  {lang === 'km' ? 'ស្កេន Domain' : 'Scan Domain'}
+                </button>
+              </div>
+            ) : (
+              <ul className="mt-3 space-y-2">
+                {tlsSummary.slice(0, 4).map(({ node, audit }) => (
+                  <li
+                    key={node.id}
+                    className="flex items-center justify-between text-xs"
                   >
-                    Grade {audit.grade}
-                  </span>
-                </li>
-              ))}
-            </ul>
+                    <span className="truncate font-mono text-slate-300">{node.hostname}</span>
+                    <span
+                      className={`ml-3 font-mono font-semibold tabular-nums shrink-0 ${
+                        audit.grade.startsWith('A')
+                          ? 'text-emerald-400'
+                          : audit.grade === 'B'
+                            ? 'text-sky-400'
+                            : audit.grade === 'C'
+                              ? 'text-amber-400'
+                              : 'text-red-400'
+                      }`}
+                    >
+                      Grade {audit.grade}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </section>
       </div>

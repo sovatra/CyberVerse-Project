@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { CheckCircle2, Play, RotateCcw, Search, ShieldCheck } from 'lucide-react';
 import { runPassiveVulnerabilityScan } from '../lib/vulnScanner';
-import type { NetworkNode, Severity, VulnerabilityFinding, VulnScanReport } from '../lib/types';
+import type { Language, NetworkNode, Severity, VulnerabilityFinding, VulnScanReport } from '../lib/types';
+import type { UnifiedScanEntry } from '../lib/realWorkspace';
 import { LiveCveLookupCard } from './LiveCveLookupCard';
 import { formatShortDateTime, SeverityText } from './SeverityText';
 
@@ -10,6 +11,8 @@ interface VulnScannerViewProps {
   vulnerabilities: VulnerabilityFinding[];
   onAddScanFindings: (findings: VulnerabilityFinding[]) => void;
   onToggleFindingStatus: (id: string) => void;
+  lang?: Language;
+  onRecordScan?: (entry: UnifiedScanEntry) => void;
 }
 
 const SAMPLE_CUSTOM_HEADERS = `HTTP/1.1 200 OK
@@ -34,10 +37,13 @@ export function VulnScannerView({
   vulnerabilities,
   onAddScanFindings,
   onToggleFindingStatus,
+  lang = 'en',
+  onRecordScan,
 }: VulnScannerViewProps) {
-  const [mode, setMode] = useState<'asset' | 'custom'>('asset');
-  const [selectedAssetId, setSelectedAssetId] = useState(nodes[2]?.id ?? nodes[0]?.id ?? '');
-  const [customTargetName, setCustomTargetName] = useState('billing-api.internal');
+  const km = lang === 'km';
+  const [mode, setMode] = useState<'asset' | 'custom'>('custom');
+  const [selectedAssetId, setSelectedAssetId] = useState(nodes[0]?.id ?? '');
+  const [customTargetName, setCustomTargetName] = useState('my-service');
   const [customHeaders, setCustomHeaders] = useState(SAMPLE_CUSTOM_HEADERS);
   const [customPackageJson, setCustomPackageJson] = useState(SAMPLE_CUSTOM_PACKAGE);
   const [formError, setFormError] = useState('');
@@ -109,20 +115,26 @@ export function VulnScannerView({
   return (
     <div className="space-y-6">
       {/* Live Real-Time CVE Lookup via OSV.dev API */}
-      <LiveCveLookupCard onImportFindings={onAddScanFindings} />
+      <LiveCveLookupCard
+        onImportFindings={onAddScanFindings}
+        lang={lang}
+        onRecordScan={onRecordScan}
+      />
 
       {/* Scanner Configuration Workbench */}
       <section
-        aria-label="Automated vulnerability scan runner"
-        className="rounded-lg border border-slate-800/90 bg-[#111827] p-5"
+        aria-label={km ? 'កម្មវិធីស្កេនភាពងាយរងគ្រោះ' : 'Automated vulnerability scan runner'}
+        className="lg-glass rounded-2xl p-5"
       >
-        <div className="flex flex-col gap-4 border-b border-slate-800/80 pb-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-4 border-b border-white/10 pb-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="font-display text-base font-semibold text-slate-100">
-              Automated Posture & Dependency Scanner
+              {km ? 'ពិនិត្យ Header & Manifest ក្រៅបណ្តាញ' : 'Offline Header & Manifest Auditor'}
             </h2>
             <p className="mt-0.5 text-xs text-slate-400">
-              Audit monitored infrastructure assets or inspect custom HTTP response headers and package manifests offline
+              {km
+                ? 'បិទភ្ជាប់ HTTP response headers ឬ package.json ដើម្បីស្វែងរកកំហុសកំណត់រចនាសម្ព័ន្ធ'
+                : 'Paste HTTP response headers or package manifests to audit configuration posture offline'}
             </p>
           </div>
 
@@ -142,7 +154,7 @@ export function VulnScannerView({
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              Monitored Assets
+              {km ? 'Domain បានស្កេន' : 'Monitored Assets'}
             </button>
             <button
               type="button"
@@ -155,42 +167,50 @@ export function VulnScannerView({
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              Custom Passive Audit
+              {km ? 'វិភាគ Manifest ផ្ទាល់' : 'Custom Passive Audit'}
             </button>
           </div>
         </div>
 
         {mode === 'asset' ? (
-          <div className="mt-4 flex flex-col gap-4 md:flex-row md:items-end">
-            <div className="flex-1">
-              <label
-                htmlFor="vuln-asset-select"
-                className="block text-xs font-medium text-slate-300"
+          nodes.length === 0 ? (
+            <p className="mt-4 text-xs text-slate-400">
+              {km
+                ? 'មិនទាន់មាន Domain បានស្កេនទេ — សូមស្កេនក្នុង SSL / TLS Analyzer ឬប្រើ “វិភាគ Manifest ផ្ទាល់”។'
+                : 'No scanned domains yet — run a live TLS check or switch to Custom Passive Audit.'}
+            </p>
+          ) : (
+            <div className="mt-4 flex flex-col gap-4 md:flex-row md:items-end">
+              <div className="flex-1">
+                <label
+                  htmlFor="vuln-asset-select"
+                  className="block text-xs font-medium text-slate-300"
+                >
+                  {km ? 'ជ្រើសរើស Domain គោលដៅ' : 'Target Scanned Domain'}
+                </label>
+                <select
+                  id="vuln-asset-select"
+                  value={selectedAssetId}
+                  onChange={(e) => setSelectedAssetId(e.target.value)}
+                  className="mt-1.5 w-full rounded-md border border-slate-700 bg-[#0B1120] px-3 py-2 text-sm text-slate-100 focus:border-sky-400 focus:outline-none"
+                >
+                  {nodes.map((node) => (
+                    <option key={node.id} value={node.id}>
+                      {node.hostname} ({node.ip}) — {node.role}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <button
+                type="button"
+                onClick={handleRunAssetScan}
+                className="inline-flex items-center justify-center gap-2 rounded-md bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400 whitespace-nowrap shrink-0"
               >
-                Target Enterprise Asset
-              </label>
-              <select
-                id="vuln-asset-select"
-                value={selectedAssetId}
-                onChange={(e) => setSelectedAssetId(e.target.value)}
-                className="mt-1.5 w-full rounded-md border border-slate-700 bg-[#0B1120] px-3 py-2 text-sm text-slate-100 focus:border-sky-400 focus:outline-none"
-              >
-                {nodes.map((node) => (
-                  <option key={node.id} value={node.id}>
-                    {node.hostname} ({node.ip}) — {node.role}
-                  </option>
-                ))}
-              </select>
+                <Play className="h-3.5 w-3.5" />
+                <span>{km ? 'ស្កេន' : 'Run Asset Scan'}</span>
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={handleRunAssetScan}
-              className="inline-flex items-center justify-center gap-2 rounded-md bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400 whitespace-nowrap shrink-0"
-            >
-              <Play className="h-3.5 w-3.5" />
-              <span>Run Asset Scan</span>
-            </button>
-          </div>
+          )
         ) : (
           <form onSubmit={handleRunCustomAudit} className="mt-4 space-y-4">
             <div>
@@ -314,13 +334,13 @@ export function VulnScannerView({
         aria-label="Vulnerability findings ledger"
         className="rounded-lg border border-slate-800/90 bg-[#111827]"
       >
-        <div className="flex flex-col gap-3 border-b border-slate-800/80 px-5 py-4 md:flex-row md:items-center md:justify-between">
+        <div className="flex flex-col gap-3 border-b border-white/10 px-5 py-4 md:flex-row md:items-center md:justify-between">
           <div>
             <h2 className="font-display text-base font-semibold text-slate-100">
-              Findings & Remediation Register
+              {km ? 'បញ្ជីភាពងាយរងគ្រោះ & ដំណោះស្រាយ' : 'Findings & Remediation Register'}
             </h2>
             <p className="mt-0.5 text-xs text-slate-400">
-              {openCount} open · {remediatedCount} remediated
+              {openCount} {km ? 'បើក' : 'open'} · {remediatedCount} {km ? 'បានដោះស្រាយ' : 'remediated'}
             </p>
           </div>
 
@@ -328,27 +348,27 @@ export function VulnScannerView({
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
               <label htmlFor="vuln-search" className="sr-only">
-                Search vulnerabilities
+                {km ? 'ស្វែងរកភាពងាយរងគ្រោះ' : 'Search vulnerabilities'}
               </label>
               <input
                 id="vuln-search"
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search CVE, asset, or finding..."
-                className="rounded-md border border-slate-700 bg-[#0B1120] py-1.5 pl-8 pr-3 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+                placeholder={km ? 'ស្វែងរក CVE ឬឈ្មោះ...' : 'Search CVE, asset, or finding...'}
+                className="lg-glass-input rounded-xl py-1.5 pl-8 pr-3 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none"
               />
             </div>
 
-            <div className="inline-flex rounded-md border border-slate-800 bg-[#0B1120] p-0.5">
+            <div className="inline-flex rounded-xl border border-white/10 bg-slate-950/45 p-0.5">
               {(['all', 'critical', 'high', 'medium', 'low'] as const).map((sev) => (
                 <button
                   key={sev}
                   type="button"
                   onClick={() => setSeverityFilter(sev)}
-                  className={`rounded px-2.5 py-1 text-xs font-medium capitalize transition-colors whitespace-nowrap ${
+                  className={`rounded-lg px-2.5 py-1 text-xs font-medium capitalize transition-colors whitespace-nowrap ${
                     severityFilter === sev
-                      ? 'bg-slate-800 text-slate-50'
+                      ? 'bg-sky-500/20 text-sky-200'
                       : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
@@ -359,10 +379,16 @@ export function VulnScannerView({
           </div>
         </div>
 
-        <div className="divide-y divide-slate-800/70">
+        <div className="divide-y divide-white/5">
           {filteredFindings.length === 0 ? (
             <div className="px-6 py-10 text-center text-sm text-slate-400">
-              No findings match the active filter criteria.
+              {vulnerabilities.length === 0
+                ? km
+                  ? 'មិនទាន់មានទិន្នន័យភាពងាយរងគ្រោះទេ — Upload package.json ឬស្វែងរក CVE ខាងលើដើម្បីចាប់ផ្តើម។'
+                  : 'No vulnerability findings yet — run a live OSV.dev CVE check or upload a manifest above to start.'
+                : km
+                  ? 'គ្មានលទ្ធផលត្រូវនឹងតម្រងស្វែងរកទេ។'
+                  : 'No findings match the active filter criteria.'}
             </div>
           ) : (
             filteredFindings.map((finding) => {

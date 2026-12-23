@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process';
 import dns from 'node:dns/promises';
 import http from 'node:http';
 import https from 'node:https';
@@ -6,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import tls from 'node:tls';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import express from 'express';
 import dotenv from 'dotenv';
 import {
@@ -17,11 +19,20 @@ import {
   normalizeOsvVulnerabilities,
   validateOsvQuery,
   validatePublicIp,
+  type LiveCveItem,
   type LiveCveLookupResult,
   type LiveGeoIpResult,
   type LiveSystemInterface,
   type LiveSystemTelemetry,
 } from './src/lib/liveSecurityApis.ts';
+import {
+  getPortServiceName,
+  parseListeningPortsOutput,
+  validatePortList,
+} from './src/lib/liveToolsParsers.ts';
+import { validateWebhookUrl } from './src/lib/realWorkspace.ts';
+
+const execFileAsync = promisify(execFile);
 
 dotenv.config();
 
@@ -376,7 +387,7 @@ async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '16kb' }));
+  app.use(express.json({ limit: '128kb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok', service: 'cyberverse' });
@@ -765,6 +776,380 @@ async function startServer() {
       res.json(payload);
     } catch {
       res.status(502).json({ error: 'Unable to reach OSV.dev advisory database right now.' });
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+
+  // Bulk manifest CVE scan via Google OSV.dev querybatch (max 60 packages)
+  app.post('/api/cve-batch', async (req, res) => {
+    const clientIp = req.ip || 'unknown';
+    if (isGenericRateLimited(cveRateBuckets, clientIp, 12)) {
+      res.status(429).json({ error: 'Too many batch scans. Please wait a minute and try again.' });
+      return;
+    }
+
+    const rawPackages = req.body?.packages;
+    if (!Array.isArray(rawPackages) || rawPackages.length === 0) {
+      res.status(400).json({ error: 'Provide at least one package to scan.' });
+      return;
+    }
+
+    const validated: Array<{ ecosystem: string; name: string; version: string }> = [];
+    for (const item of rawPackages.slice(0, 60)) {
+      if (!item || typeof item !== 'object') continue;
+      const obj = item as Record<string, unknown>;
+      const check = validateOsvQuery(
+        typeof obj.ecosystem === 'string' ? obj.ecosystem : 'npm',
+        typeof obj.name === 'string' ? obj.name : '',
+        typeof obj.version === 'string' ? obj.version : ''
+      );
+      if (check.ok) {
+        validated.push({ ecosystem: check.ecosystem, name: check.name, version: check.version });
+      }
+    }
+
+    if (validated.length === 0) {
+      res.status(400).json({ error: 'No valid packages found in batch request.' });
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    try {
+      const batchResp = await fetch('https://api.osv.dev/v1/querybatch', {
+        method: 'POST',
+        signal: controller.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': 'CyberVerse-Security-Suite/1.0',
+        },
+        body: JSON.stringify({
+          queries: validated.map((pkg) => ({
+            package: { ecosystem: pkg.ecosystem, name: pkg.name },
+            version: pkg.version,
+          })),
+        }),
+      });
+
+      if (!batchResp.ok) {
+        res.status(502).json({ error: `OSV.dev batch API returned HTTP ${batchResp.status}.` });
+        return;
+      }
+
+      const batchJson = (await batchResp.json()) as {
+        results?: Array<{ vulns?: Array<{ id?: string }> }>;
+      };
+      const results = Array.isArray(batchJson.results) ? batchJson.results : [];
+
+      const idToPackages = new Map<string, Array<{ ecosystem: string; name: string; version: string }>>();
+      for (let i = 0; i < validated.length; i++) {
+        const vulns = results[i]?.vulns ?? [];
+        for (const v of vulns) {
+          const vid = typeof v?.id === 'string' ? v.id.trim() : '';
+          if (!vid || !/^[A-Za-z0-9._-]+$/.test(vid)) continue;
+          const arr = idToPackages.get(vid) ?? [];
+          arr.push(validated[i]);
+          idToPackages.set(vid, arr);
+        }
+      }
+
+      // Hydrate top 20 unique advisories for crisp summaries & fixed versions
+      const uniqueIds = Array.from(idToPackages.keys()).slice(0, 20);
+      const hydrated = await Promise.all(
+        uniqueIds.map(async (vid) => {
+          try {
+            const detailResp = await fetch(`https://api.osv.dev/v1/vulns/${encodeURIComponent(vid)}`, {
+              method: 'GET',
+              signal: controller.signal,
+              headers: { 'User-Agent': 'CyberVerse-Security-Suite/1.0', Accept: 'application/json' },
+            });
+            if (!detailResp.ok) return null;
+            const detailJson = await detailResp.json();
+            const normalized = normalizeOsvVulnerabilities([detailJson])[0];
+            if (!normalized) return null;
+            const affectedPkgs = idToPackages.get(vid) ?? [];
+            return { advisory: normalized as LiveCveItem, affectedPackages: affectedPkgs };
+          } catch {
+            return null;
+          }
+        })
+      );
+
+      const matches = hydrated.filter(
+        (m): m is { advisory: LiveCveItem; affectedPackages: Array<{ ecosystem: string; name: string; version: string }> } =>
+          m !== null
+      );
+
+      res.json({
+        scannedCount: validated.length,
+        uniqueAdvisoriesFound: idToPackages.size,
+        returnedCount: matches.length,
+        matches,
+        source: 'OSV.dev querybatch',
+        checkedAt: new Date().toISOString(),
+      });
+    } catch {
+      res.status(502).json({ error: 'Unable to complete bulk OSV.dev advisory lookup right now.' });
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+
+  // Safe allowlisted TCP port reachability checker (public domains/IPs only, blocks private/loopback/metadata)
+  const portCheckBuckets = new Map<string, number[]>();
+  const checkTcpPort = (hostIp: string, port: number, timeoutMs = 2500): Promise<{ open: boolean; latencyMs: number }> =>
+    new Promise((resolve) => {
+      const started = Date.now();
+      const socket = net.createConnection({ host: hostIp, port });
+      let done = false;
+      const finish = (open: boolean) => {
+        if (done) return;
+        done = true;
+        socket.destroy();
+        resolve({ open, latencyMs: Date.now() - started });
+      };
+      socket.setTimeout(timeoutMs);
+      socket.once('connect', () => finish(true));
+      socket.once('timeout', () => finish(false));
+      socket.once('error', () => finish(false));
+    });
+
+  app.post('/api/port-check', async (req, res) => {
+    const clientIp = req.ip || 'unknown';
+    if (isGenericRateLimited(portCheckBuckets, clientIp, 15)) {
+      res.status(429).json({ error: 'Too many port checks. Please wait a minute and try again.' });
+      return;
+    }
+
+    const rawTarget = typeof req.body?.target === 'string' ? req.body.target.trim() : '';
+    const portsCheck = validatePortList(req.body?.ports);
+    if (!portsCheck.ok) {
+      res.status(400).json({ error: portsCheck.error });
+      return;
+    }
+
+    let resolvedIp = '';
+    let normalizedTarget = '';
+    const ipCheck = validatePublicIp(rawTarget);
+    if (ipCheck.ok) {
+      resolvedIp = ipCheck.ip;
+      normalizedTarget = ipCheck.ip;
+    } else {
+      const domCheck = isValidPublicDomainSyntax(rawTarget);
+      if (!domCheck.ok) {
+        res.status(400).json({ error: 'Enter a valid public domain or public IP address.' });
+        return;
+      }
+      normalizedTarget = domCheck.domain;
+      try {
+        const records = await dns.lookup(normalizedTarget, { all: true });
+        if (!records.length) {
+          res.status(422).json({ error: `Could not resolve DNS for ${normalizedTarget}.` });
+          return;
+        }
+        for (const r of records) {
+          if (isBlockedAddress(r.address, r.family)) {
+            res.status(403).json({ error: 'Target resolved to a private, loopback, or reserved IP and cannot be checked.' });
+            return;
+          }
+        }
+        resolvedIp = (records.find((r) => r.family === 4) ?? records[0]).address;
+      } catch {
+        res.status(422).json({ error: `Could not resolve DNS for ${normalizedTarget}.` });
+        return;
+      }
+    }
+
+    const results = await Promise.all(
+      portsCheck.ports.map(async (port) => {
+        const probe = await checkTcpPort(resolvedIp, port, 2500);
+        return {
+          port,
+          service: getPortServiceName(port),
+          open: probe.open,
+          latencyMs: probe.latencyMs,
+        };
+      })
+    );
+
+    res.json({
+      target: normalizedTarget,
+      resolvedIp,
+      results,
+      checkedAt: new Date().toISOString(),
+    });
+  });
+
+  // Strict loopback-only read-only local diagnostics API (ONLY active on direct localhost desktop installs)
+  const localDiagBuckets = new Map<string, number[]>();
+  const runReadOnly = async (bin: string, args: string[]): Promise<string> => {
+    try {
+      const { stdout } = await execFileAsync(bin, args, {
+        timeout: 4000,
+        maxBuffer: 128 * 1024,
+        windowsHide: true,
+      });
+      return String(stdout || '').trim();
+    } catch {
+      return '';
+    }
+  };
+
+  app.get('/api/local/diagnostics', async (req, res) => {
+    const remoteAddr = (req.socket.remoteAddress || '').toLowerCase();
+    const isLoopbackRemote =
+      remoteAddr === '127.0.0.1' || remoteAddr === '::1' || remoteAddr === '::ffff:127.0.0.1';
+    const host = (req.hostname || '').toLowerCase();
+    const isLoopbackHost = host === 'localhost' || host === '127.0.0.1' || host === '::1';
+    const hasForwardedFor = Boolean(req.headers['x-forwarded-for']);
+
+    if (!isLoopbackRemote || !isLoopbackHost || hasForwardedFor) {
+      res.status(403).json({
+        localOnly: true,
+        error:
+          'Local OS diagnostics run strictly on direct localhost desktop installs (127.0.0.1). Install CyberVerse via GitHub on Windows, macOS, or Linux to unlock this read-only inspection.',
+      });
+      return;
+    }
+
+    if (isGenericRateLimited(localDiagBuckets, remoteAddr, 10)) {
+      res.status(429).json({ error: 'Too many local diagnostic runs. Wait a moment and retry.' });
+      return;
+    }
+
+    const platform = os.platform();
+    let firewallStatus = 'Unavailable';
+    let rawPorts = '';
+
+    if (platform === 'linux') {
+      const fwD = await runReadOnly('firewall-cmd', ['--state']);
+      if (fwD) {
+        firewallStatus = `firewalld: ${fwD}`;
+      } else {
+        const ufwOut = await runReadOnly('ufw', ['status']);
+        firewallStatus = ufwOut ? ufwOut.split(/\r?\n/)[0].slice(0, 120) : 'No accessible firewall CLI (read-only)';
+      }
+      rawPorts = await runReadOnly('ss', ['-tlnH']);
+    } else if (platform === 'darwin') {
+      const fwMac = await runReadOnly('/usr/libexec/ApplicationFirewall/socketfilterfw', ['--getglobalstate']);
+      firewallStatus = fwMac || 'macOS Firewall status unavailable (read-only)';
+      rawPorts = await runReadOnly('lsof', ['-nP', '-iTCP', '-sTCP:LISTEN']);
+    } else if (platform === 'win32') {
+      const fwWin = await runReadOnly('netsh', ['advfirewall', 'show', 'allprofiles', 'state']);
+      firewallStatus = fwWin ? fwWin.replace(/\s+/g, ' ').slice(0, 160) : 'Windows Firewall status unavailable';
+      rawPorts = await runReadOnly('netstat', ['-ano', '-p', 'tcp']);
+    }
+
+    const listeningPorts = parseListeningPortsOutput(platform, rawPorts);
+    const dnsServers = dns.getServers().slice(0, 8);
+
+    res.json({
+      localOnly: false,
+      platform,
+      hostname: os.hostname(),
+      firewallStatus,
+      dnsServers,
+      listeningPorts,
+      checkedAt: new Date().toISOString(),
+    });
+  });
+
+  // Safe outbound HTTPS webhook dispatcher for critical security alerts (blocks private/loopback/metadata IPs & redirects)
+  const webhookRateBuckets = new Map<string, number[]>();
+  app.post('/api/alerts/webhook', async (req, res) => {
+    const clientIp = req.ip || 'unknown';
+    if (isGenericRateLimited(webhookRateBuckets, clientIp, 10)) {
+      res.status(429).json({ error: 'Too many webhook dispatches. Wait a minute and retry.' });
+      return;
+    }
+
+    const rawUrl = typeof req.body?.url === 'string' ? req.body.url : '';
+    const check = validateWebhookUrl(rawUrl);
+    if (!check.ok) {
+      res.status(400).json({ error: check.error });
+      return;
+    }
+
+    const parsed = new URL(check.url);
+    try {
+      const resolved = await dns.lookup(parsed.hostname, { all: true });
+      if (!resolved.length) {
+        res.status(422).json({ error: `Could not resolve webhook host ${parsed.hostname}.` });
+        return;
+      }
+      for (const entry of resolved) {
+        if (isBlockedAddress(entry.address, entry.family)) {
+          res.status(403).json({
+            error: 'Webhook hostname resolved to a private, loopback, or reserved IP and was blocked.',
+          });
+          return;
+        }
+      }
+    } catch {
+      res.status(422).json({ error: `Could not resolve webhook host ${parsed.hostname}.` });
+      return;
+    }
+
+    const rawTitle = typeof req.body?.title === 'string' ? req.body.title.trim().slice(0, 160) : 'CyberVerse Security Alert';
+    const rawSeverity = typeof req.body?.severity === 'string' ? req.body.severity.trim().slice(0, 20).toUpperCase() : 'CRITICAL';
+    const rawCategory = typeof req.body?.category === 'string' ? req.body.category.trim().slice(0, 60) : 'Security';
+    const rawTarget = typeof req.body?.target === 'string' ? req.body.target.trim().slice(0, 120) : 'Workspace';
+    const rawSummary = typeof req.body?.summary === 'string' ? req.body.summary.trim().slice(0, 400) : '';
+    const timestamp = new Date().toISOString();
+
+    const formattedText = `[CyberVerse ${rawSeverity}] ${rawTitle}\nCategory: ${rawCategory} | Target: ${rawTarget}${rawSummary ? `\n${rawSummary}` : ''}`;
+    const bodyObj =
+      check.provider === 'discord'
+        ? { content: formattedText.slice(0, 1800) }
+        : check.provider === 'slack'
+          ? { text: formattedText.slice(0, 1800) }
+          : {
+              source: 'CyberVerse',
+              severity: rawSeverity,
+              title: rawTitle,
+              category: rawCategory,
+              target: rawTarget,
+              summary: rawSummary,
+              timestamp,
+            };
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    const started = Date.now();
+    try {
+      const upstream = await fetch(check.url, {
+        method: 'POST',
+        redirect: 'error',
+        signal: controller.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': 'CyberVerse-Alert-Dispatcher/1.0',
+        },
+        body: JSON.stringify(bodyObj),
+      });
+      const latencyMs = Date.now() - started;
+      if (!upstream.ok) {
+        res.status(502).json({
+          ok: false,
+          statusCode: upstream.status,
+          latencyMs,
+          error: `Webhook endpoint returned HTTP ${upstream.status}.`,
+        });
+        return;
+      }
+      res.json({
+        ok: true,
+        provider: check.provider,
+        statusCode: upstream.status,
+        latencyMs,
+        dispatchedAt: timestamp,
+      });
+    } catch {
+      res.status(502).json({
+        ok: false,
+        error: 'Failed to reach webhook endpoint (timeout, TLS error, or blocked redirect).',
+      });
     } finally {
       clearTimeout(timer);
     }
