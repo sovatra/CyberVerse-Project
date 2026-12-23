@@ -166,10 +166,13 @@ $LaunchTarget = if ($Browser) {
 $CmdBody = @"
 @echo off
 cd /d "$RepoDir"
-powershell -NoProfile -Command "try { Invoke-WebRequest -UseBasicParsing 'http://127.0.0.1:$Port' -TimeoutSec 1 | Out-Null; exit 0 } catch { exit 1 }"
+powershell -NoProfile -Command "try { Invoke-WebRequest -UseBasicParsing 'http://127.0.0.1:$Port/api/health' -TimeoutSec 1 | Out-Null; exit 0 } catch { exit 1 }"
 if %errorlevel% neq 0 (
-  start /min "CyberVerse Server" cmd /c "npm run preview -- --host 127.0.0.1 --port $Port"
-  timeout /t 2 /nobreak >nul
+  set NODE_ENV=production
+  set HOST=127.0.0.1
+  set PORT=$Port
+  start /min "CyberVerse Server" cmd /c "npx --no-install tsx server.ts"
+  timeout /t 3 /nobreak >nul
 )
 $LaunchTarget
 "@

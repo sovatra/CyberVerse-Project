@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { CheckCircle2, Play, RotateCcw, Search, ShieldCheck } from 'lucide-react';
 import { runPassiveVulnerabilityScan } from '../lib/vulnScanner';
 import type { NetworkNode, Severity, VulnerabilityFinding, VulnScanReport } from '../lib/types';
+import { LiveCveLookupCard } from './LiveCveLookupCard';
 import { formatShortDateTime, SeverityText } from './SeverityText';
 
 interface VulnScannerViewProps {
@@ -107,6 +108,9 @@ export function VulnScannerView({
 
   return (
     <div className="space-y-6">
+      {/* Live Real-Time CVE Lookup via OSV.dev API */}
+      <LiveCveLookupCard onImportFindings={onAddScanFindings} />
+
       {/* Scanner Configuration Workbench */}
       <section
         aria-label="Automated vulnerability scan runner"

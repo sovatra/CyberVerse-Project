@@ -19,6 +19,7 @@ import type {
   VulnerabilityFinding,
 } from '../lib/types';
 import { BandwidthChartsPanel } from './BandwidthChartsPanel';
+import { LiveSystemTelemetryCard } from './LiveSystemTelemetryCard';
 import { formatUtcTime, SeverityText, StatusText } from './SeverityText';
 
 interface OverviewViewProps {
@@ -280,6 +281,9 @@ export function OverviewView({
           );
         })()}
       </section>
+
+      {/* Real-Time Host OS Telemetry (Node.js /api/system/live) */}
+      <LiveSystemTelemetryCard lang={lang} />
 
       {/* Real-Time Bandwidth Utilization & Interface Capacity Charts */}
       <BandwidthChartsPanel lang={lang} tickOffset={bandwidthTick} />

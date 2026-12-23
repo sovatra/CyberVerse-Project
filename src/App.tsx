@@ -42,6 +42,7 @@ import {
   type AppFeatureConfig,
 } from './lib/adminSync';
 import { evaluateEventAgainstRules } from './lib/alertEngine';
+import type { LiveGeoIpResult } from './lib/liveSecurityApis';
 import {
   canPerformProtectedAction,
   changeLocalPassword,
@@ -1271,6 +1272,51 @@ export default function App() {
             onSimulateEvent={() => ingestNextTelemetryEvent(false)}
             notes={notes}
             onAddNote={handleAddNote}
+            onLogRealIpIncident={(result: LiveGeoIpResult) => {
+              const id = `LIVE-${Date.now().toString().slice(-5)}`;
+              const loc = [result.city, result.country].filter(Boolean).join(', ');
+              const newThreat: ThreatEvent = {
+                id,
+                timestamp: result.checkedAt,
+                severity: 'medium',
+                category: 'Port Exposure',
+                title: `Verified IP Lookup: ${result.ip} (${loc})`,
+                sourceIp: result.ip,
+                targetAsset: 'edge-waf-01.corp.internal',
+                sensor: 'Live GeoIP + DNS PTR',
+                status: 'investigating',
+                assignee: session.name || 'Analyst',
+                summary: `ISP: ${result.isp} (${result.asn}). PTR: ${result.reverseDns || 'None'}. Source: ${result.source}.`,
+                recommendedAction: 'Verify whether this external IP is authorized in firewall allowlists or block if malicious.',
+              };
+              setThreats((prev) => [newThreat, ...prev]);
+              setSelectedThreatId(id);
+              if (result.latitude !== null && result.longitude !== null) {
+                setGeoVectors((prev) => [
+                  {
+                    id: `GEO-${id}`,
+                    timestamp: result.checkedAt,
+                    sourceIp: result.ip,
+                    originCountry: result.country || 'Unknown',
+                    originCity: result.city || 'Unknown',
+                    asn: `${result.asn} ${result.isp}`.slice(0, 48),
+                    sourceLat: result.latitude!,
+                    sourceLon: result.longitude!,
+                    targetHost: 'edge-waf-01.corp.internal',
+                    targetCity: 'Phnom Penh SOC',
+                    targetLat: 11.5564,
+                    targetLon: 104.9282,
+                    vectorType: 'SQLi Probe',
+                    protocol: 'HTTPS 443/TCP',
+                    severity: 'medium',
+                    action: 'Rate-Limited',
+                    throughputMbps: 1,
+                    packetsPerSec: 120,
+                  },
+                  ...prev.slice(0, 29),
+                ]);
+              }
+            }}
             lang={lang}
           />
         )}

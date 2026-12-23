@@ -57,7 +57,7 @@ export function generateBandwidthSeries(
           : 0.27;
 
   const stepMinutes = timeframe === '5m' ? 0.33 : timeframe === '1h' ? 4 : 90;
-  const baseNow = new Date('2026-12-19T14:22:00Z').getTime() + tickOffset * 15000;
+  const baseNow = Date.now() + tickOffset * 15000;
 
   const points: BandwidthPoint[] = [];
   for (let i = 0; i < count; i++) {

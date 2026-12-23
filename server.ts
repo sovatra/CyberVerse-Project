@@ -2,6 +2,7 @@ import dns from 'node:dns/promises';
 import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import tls from 'node:tls';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +13,15 @@ import {
   type LiveDomainDiagnosticResult,
   type LiveHeaderCheck,
 } from './src/lib/domainDiagnostics.ts';
+import {
+  normalizeOsvVulnerabilities,
+  validateOsvQuery,
+  validatePublicIp,
+  type LiveCveLookupResult,
+  type LiveGeoIpResult,
+  type LiveSystemInterface,
+  type LiveSystemTelemetry,
+} from './src/lib/liveSecurityApis.ts';
 
 dotenv.config();
 
@@ -550,6 +560,216 @@ async function startServer() {
     }
   });
 
+  // Real read-only host OS telemetry (zero shell execution, works on Windows, Linux, and macOS)
+  const sysRateBuckets = new Map<string, number[]>();
+  const isGenericRateLimited = (buckets: Map<string, number[]>, ipKey: string, limit: number): boolean => {
+    const now = Date.now();
+    const prev = buckets.get(ipKey) ?? [];
+    const active = prev.filter((ts) => now - ts < RATE_WINDOW_MS);
+    if (active.length >= limit) {
+      buckets.set(ipKey, active);
+      return true;
+    }
+    active.push(now);
+    buckets.set(ipKey, active);
+    return false;
+  };
+
+  app.get('/api/system/live', (req, res) => {
+    const clientIp = req.ip || 'unknown';
+    if (isGenericRateLimited(sysRateBuckets, clientIp, 60)) {
+      res.status(429).json({ error: 'Too many telemetry requests. Please wait a moment.' });
+      return;
+    }
+
+    const totalMemBytes = os.totalmem();
+    const freeMemBytes = os.freemem();
+    const usedMemBytes = Math.max(0, totalMemBytes - freeMemBytes);
+    const usedMemPct = totalMemBytes > 0 ? Math.round((usedMemBytes / totalMemBytes) * 100) : 0;
+    const cpus = os.cpus();
+    const [load1 = 0, load5 = 0, load15 = 0] = os.loadavg();
+
+    const rawIfaces = os.networkInterfaces();
+    const interfaces: LiveSystemInterface[] = [];
+    for (const [name, addrs] of Object.entries(rawIfaces)) {
+      if (!addrs) continue;
+      for (const addr of addrs) {
+        if (addr.family !== 'IPv4' && addr.family !== 'IPv6') continue;
+        interfaces.push({
+          name: name.slice(0, 48),
+          family: addr.family,
+          address: addr.address,
+          netmask: addr.netmask,
+          mac: addr.mac,
+          internal: Boolean(addr.internal),
+        });
+      }
+    }
+
+    const payload: LiveSystemTelemetry = {
+      hostname: os.hostname(),
+      platform: os.platform(),
+      osType: os.type(),
+      osRelease: os.release(),
+      arch: os.arch(),
+      nodeVersion: process.version,
+      uptimeSeconds: os.uptime(),
+      cpuModel: cpus[0]?.model?.trim() || 'Unknown CPU',
+      cpuCount: cpus.length || 1,
+      loadAvg1m: Number(load1.toFixed(2)),
+      loadAvg5m: Number(load5.toFixed(2)),
+      loadAvg15m: Number(load15.toFixed(2)),
+      totalMemBytes,
+      freeMemBytes,
+      usedMemBytes,
+      usedMemPct,
+      interfaces: interfaces.slice(0, 24),
+      sampledAt: new Date().toISOString(),
+    };
+
+    res.json(payload);
+  });
+
+  // Real public IP GeoIP, ASN/ISP, and Reverse DNS PTR lookup (strictly blocks private/loopback/reserved IPs)
+  const geoRateBuckets = new Map<string, number[]>();
+  app.post('/api/geoip-lookup', async (req, res) => {
+    const clientIp = req.ip || 'unknown';
+    if (isGenericRateLimited(geoRateBuckets, clientIp, 20)) {
+      res.status(429).json({ error: 'Too many IP lookups. Please wait a minute and try again.' });
+      return;
+    }
+
+    const rawIp = typeof req.body?.ip === 'string' ? req.body.ip : '';
+    const check = validatePublicIp(rawIp);
+    if (!check.ok) {
+      res.status(400).json({ error: check.error });
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      const [reverseRes, geoRes] = await Promise.all([
+        dns.reverse(check.ip).catch(() => [] as string[]),
+        fetch(`https://ipwho.is/${encodeURIComponent(check.ip)}`, {
+          method: 'GET',
+          signal: controller.signal,
+          headers: {
+            'User-Agent': 'CyberVerse-Security-Suite/1.0',
+            Accept: 'application/json',
+          },
+        }),
+      ]);
+
+      if (!geoRes.ok) {
+        res.status(502).json({ error: `GeoIP provider returned HTTP ${geoRes.status}.` });
+        return;
+      }
+
+      const data = (await geoRes.json()) as Record<string, unknown>;
+      if (data.success === false) {
+        const msg = typeof data.message === 'string' ? data.message : 'IP lookup failed.';
+        res.status(422).json({ error: msg });
+        return;
+      }
+
+      const conn = (data.connection && typeof data.connection === 'object'
+        ? data.connection
+        : {}) as Record<string, unknown>;
+      const tz = (data.timezone && typeof data.timezone === 'object'
+        ? data.timezone
+        : {}) as Record<string, unknown>;
+
+      const payload: LiveGeoIpResult = {
+        ip: check.ip,
+        reverseDns: reverseRes[0] ? String(reverseRes[0]).slice(0, 180) : null,
+        country: typeof data.country === 'string' ? data.country.slice(0, 80) : 'Unknown',
+        countryCode: typeof data.country_code === 'string' ? data.country_code.slice(0, 8) : '',
+        region: typeof data.region === 'string' ? data.region.slice(0, 80) : '',
+        city: typeof data.city === 'string' ? data.city.slice(0, 80) : 'Unknown',
+        latitude: typeof data.latitude === 'number' && Number.isFinite(data.latitude) ? data.latitude : null,
+        longitude: typeof data.longitude === 'number' && Number.isFinite(data.longitude) ? data.longitude : null,
+        timezone: typeof tz.id === 'string' ? tz.id.slice(0, 64) : '',
+        asn: typeof conn.asn === 'number' || typeof conn.asn === 'string' ? `AS${conn.asn}` : 'Unknown',
+        org: typeof conn.org === 'string' ? conn.org.slice(0, 120) : '',
+        isp: typeof conn.isp === 'string' ? conn.isp.slice(0, 120) : 'Unknown ISP',
+        source: 'ipwho.is + DNS PTR',
+        checkedAt: new Date().toISOString(),
+      };
+
+      res.json(payload);
+    } catch {
+      res.status(502).json({ error: 'Unable to reach GeoIP intelligence provider right now.' });
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+
+  // Real live CVE/advisory lookup against Google OSV.dev API
+  const cveRateBuckets = new Map<string, number[]>();
+  app.post('/api/cve-lookup', async (req, res) => {
+    const clientIp = req.ip || 'unknown';
+    if (isGenericRateLimited(cveRateBuckets, clientIp, 20)) {
+      res.status(429).json({ error: 'Too many CVE lookups. Please wait a minute and try again.' });
+      return;
+    }
+
+    const rawEco = typeof req.body?.ecosystem === 'string' ? req.body.ecosystem : 'npm';
+    const rawName = typeof req.body?.packageName === 'string' ? req.body.packageName : '';
+    const rawVersion = typeof req.body?.version === 'string' ? req.body.version : '';
+
+    const check = validateOsvQuery(rawEco, rawName, rawVersion);
+    if (!check.ok) {
+      res.status(400).json({ error: check.error });
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6000);
+    try {
+      const upstream = await fetch('https://api.osv.dev/v1/query', {
+        method: 'POST',
+        signal: controller.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': 'CyberVerse-Security-Suite/1.0',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          package: {
+            ecosystem: check.ecosystem,
+            name: check.name,
+          },
+          version: check.version,
+        }),
+      });
+
+      if (!upstream.ok) {
+        res.status(502).json({ error: `OSV.dev advisory API returned HTTP ${upstream.status}.` });
+        return;
+      }
+
+      const json = (await upstream.json()) as { vulns?: unknown[] };
+      const vulns = normalizeOsvVulnerabilities(json.vulns);
+
+      const payload: LiveCveLookupResult = {
+        ecosystem: check.ecosystem,
+        packageName: check.name,
+        version: check.version,
+        totalFound: vulns.length,
+        vulnerabilities: vulns,
+        source: 'OSV.dev',
+        checkedAt: new Date().toISOString(),
+      };
+
+      res.json(payload);
+    } catch {
+      res.status(502).json({ error: 'Unable to reach OSV.dev advisory database right now.' });
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+
   if (!IS_PROD) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -565,8 +785,9 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`CyberVerse server listening on http://localhost:${PORT}`);
+  const HOST = process.env.HOST?.trim() || '0.0.0.0';
+  app.listen(PORT, HOST, () => {
+    console.log(`CyberVerse server listening on http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`);
   });
 }
 

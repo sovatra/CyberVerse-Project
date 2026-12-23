@@ -9,6 +9,7 @@ import {
   getChecklistLabel,
 } from '../lib/incidentResponse';
 import { generateSingleIncidentPdf } from '../lib/pdfExporter';
+import type { LiveGeoIpResult } from '../lib/liveSecurityApis';
 import { TEAM_ANALYSTS } from '../lib/seedData';
 import type {
   CollaborationNote,
@@ -17,6 +18,7 @@ import type {
   Severity,
   ThreatEvent,
 } from '../lib/types';
+import { LiveGeoIpLookupCard } from './LiveGeoIpLookupCard';
 import { formatShortDateTime, formatUtcTime, SeverityText, StatusText } from './SeverityText';
 
 interface ThreatFeedViewProps {
@@ -32,6 +34,7 @@ interface ThreatFeedViewProps {
   onSimulateEvent: () => void;
   notes: CollaborationNote[];
   onAddNote: (relatedRef: string, content: string, author: string) => void;
+  onLogRealIpIncident?: (result: LiveGeoIpResult) => void;
   lang?: Language;
 }
 
@@ -48,6 +51,7 @@ export function ThreatFeedView({
   onSimulateEvent,
   notes,
   onAddNote,
+  onLogRealIpIncident,
   lang = 'en',
 }: ThreatFeedViewProps) {
   const t = getTranslations(lang);
@@ -97,6 +101,9 @@ export function ThreatFeedView({
 
   return (
     <div className="space-y-6">
+      {/* Live Real IP Intelligence & Reverse DNS Lookup */}
+      <LiveGeoIpLookupCard lang={lang} onLogRealIpIncident={onLogRealIpIncident} />
+
       {/* Controls & Filtering Bar */}
       <div className="flex flex-col gap-4 rounded-lg border border-slate-800/90 bg-[#111827] p-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-center">

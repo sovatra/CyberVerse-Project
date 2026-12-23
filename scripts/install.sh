@@ -292,11 +292,15 @@ APP_DIR="${INSTALL_DIR}"
 PORT="\${CYBERVERSE_PORT:-${DEFAULT_PORT}}"
 URL="http://127.0.0.1:\${PORT}"
 
-if ! curl -fsS "\${URL}" >/dev/null 2>&1; then
+if ! curl -fsS "\${URL}/api/health" >/dev/null 2>&1 && ! curl -fsS "\${URL}" >/dev/null 2>&1; then
   cd "\${APP_DIR}"
-  HOST="127.0.0.1" PORT="\${PORT}" npm run preview -- --host 127.0.0.1 --port "\${PORT}" >/tmp/cyberverse-app.log 2>&1 &
-  for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
-    if curl -fsS "\${URL}" >/dev/null 2>&1; then
+  if [ -x "\${APP_DIR}/node_modules/.bin/tsx" ] && [ -f "\${APP_DIR}/server.ts" ]; then
+    NODE_ENV=production HOST="127.0.0.1" PORT="\${PORT}" "\${APP_DIR}/node_modules/.bin/tsx" server.ts >/tmp/cyberverse-app.log 2>&1 &
+  else
+    HOST="127.0.0.1" PORT="\${PORT}" npm run preview -- --host 127.0.0.1 --port "\${PORT}" >/tmp/cyberverse-app.log 2>&1 &
+  fi
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
+    if curl -fsS "\${URL}/api/health" >/dev/null 2>&1 || curl -fsS "\${URL}" >/dev/null 2>&1; then
       break
     fi
     sleep 0.5
