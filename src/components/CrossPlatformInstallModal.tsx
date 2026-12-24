@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   Check,
@@ -44,6 +45,7 @@ export interface CrossPlatformInstallModalProps {
   canPrompt?: boolean;
   onTriggerPrompt?: () => Promise<boolean>;
   initialTab?: InstallModalTab;
+  onOpenPackager?: () => void;
 }
 
 function detectDefaultInstallTab(): InstallModalTab {
@@ -62,6 +64,7 @@ export function CrossPlatformInstallModal({
   canPrompt = false,
   onTriggerPrompt,
   initialTab,
+  onOpenPackager,
 }: CrossPlatformInstallModalProps) {
   const defaultUrl = useMemo(() => resolveInstallAppUrl(), []);
   const detectedTab = useMemo(() => detectDefaultInstallTab(), []);
@@ -79,11 +82,16 @@ export function CrossPlatformInstallModal({
   useEffect(() => {
     if (!open) return;
     if (initialTab) setTab(initialTab);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [open, initialTab, onClose]);
 
   const urlCheck = useMemo(() => sanitizeInstallUrl(targetUrlInput), [targetUrlInput]);
@@ -114,7 +122,7 @@ export function CrossPlatformInstallModal({
     return null;
   }, [tab, activeUrl]);
 
-  if (!open) return null;
+  if (!open || typeof document === 'undefined') return null;
 
   const primaryOsCards: Array<{
     id: InstallModalTab;
@@ -181,7 +189,7 @@ export function CrossPlatformInstallModal({
 
   const showTargetUrlBlock = tab !== 'github' && (showUrlEditor || !urlCheck.valid);
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
@@ -189,9 +197,9 @@ export function CrossPlatformInstallModal({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-[70] flex items-end justify-center bg-slate-950/65 p-0 backdrop-blur-md sm:items-center sm:p-5"
+      className="fixed inset-0 z-[90] flex items-end justify-center bg-slate-950/75 p-0 backdrop-blur-md sm:items-center sm:p-5"
     >
-      <div className="lg-glass flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-[28px] sm:rounded-[28px]">
+      <div className="lg-glass flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-[28px] border border-sky-400/25 bg-[#0A1120]/96 shadow-2xl sm:rounded-[28px]">
         {/* Header */}
         <div className="flex items-center justify-between gap-4 border-b border-white/10 px-5 py-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
@@ -694,6 +702,25 @@ export function CrossPlatformInstallModal({
 
             {tab === 'offline' && (
               <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-400/35 bg-sky-500/10 px-3.5 py-2.5 text-[11px] text-sky-100">
+                  <span>
+                    {km
+                      ? 'សម្រាប់ Fedora Workstation: Build ជា .rpm (dnf install) ឬ .AppImage ផ្ទាល់តាម Desktop App Packager។'
+                      : 'Fedora Workstation: Build native .rpm (dnf install) or .AppImage via the Desktop App Packager.'}
+                  </span>
+                  {onOpenPackager && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenPackager();
+                      }}
+                      className="rounded-lg bg-sky-500 px-3 py-1 font-semibold text-slate-950 hover:bg-sky-400"
+                    >
+                      {km ? 'បើក Desktop Packager' : 'Open Desktop Packager'}
+                    </button>
+                  )}
+                </div>
                 <p className="text-[11px] text-slate-400">
                   {km
                     ? 'ដំណើរការក្នុង Folder គម្រោង CyberVerse ដែលបានពន្លារួច (package.json)៖'
@@ -721,6 +748,7 @@ export function CrossPlatformInstallModal({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

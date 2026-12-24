@@ -15,6 +15,7 @@ import {
   playCriticalAlertChime,
 } from './components/CriticalAlertCenter';
 import { CyberVerseLanding } from './components/CyberVerseLanding';
+import { DesktopPackagerView } from './components/DesktopPackagerView';
 import { EndpointSecurityView } from './components/EndpointSecurityView';
 import { ItsProSuiteView } from './components/ItsProSuiteView';
 import { MobileSecurityView } from './components/MobileSecurityView';
@@ -1113,6 +1114,17 @@ export default function App() {
             setSession(guest);
             setActiveSection('aegis');
           }}
+          onEnterGuestSection={(section, utilityTab) => {
+            void signOut(auth).catch(() => {});
+            const guest = createGuestSession();
+            sessionRef.current = guest;
+            setIsAppAdmin(false);
+            setCloudUid(null);
+            setUserSuspendedReason(null);
+            if (utilityTab) setUtilityInitialTab(utilityTab);
+            setSession(guest);
+            setActiveSection(section);
+          }}
         />
         <AuthGateModal
           open={authModalState.open}
@@ -1239,6 +1251,10 @@ export default function App() {
 
         {activeSection === 'aegis' && (
           <AegisZeroView lang={lang} onRecordScan={handleRecordUnifiedScan} />
+        )}
+
+        {activeSection === 'packager' && (
+          <DesktopPackagerView lang={lang} />
         )}
 
         {activeSection === 'endpoint' &&

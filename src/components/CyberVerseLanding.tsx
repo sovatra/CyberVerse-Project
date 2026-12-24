@@ -3,25 +3,33 @@ import {
   ArrowRight,
   Cpu,
   Download,
+  Gauge,
   Globe,
   Laptop,
   Monitor,
+  Package,
+  Palette,
+  ShieldAlert,
   ShieldCheck,
   Smartphone,
   Terminal,
   Wrench,
 } from 'lucide-react';
 import { getCyberVerseCopy } from '../lib/cyberverseCopy';
-import type { Language } from '../lib/types';
+import { findBrandLogo } from '../lib/logoCatalog';
+import type { Language, NavSection } from '../lib/types';
 import { CrossPlatformInstallModal } from './CrossPlatformInstallModal';
 import { CyberVerseHeroGlobe } from './CyberVerseHeroGlobe';
-import { CyberVerseLogo } from './CyberVerseLogo';
+import { CyberVerseLogo, useSelectedBrandLogoId } from './CyberVerseLogo';
+import { LogoStudioModal } from './LogoStudioModal';
+import type { SecurityUtilityTab } from './SecurityUtilitiesView';
 
 interface CyberVerseLandingProps {
   lang: Language;
   onChangeLanguage: (lang: Language) => void;
   onOpenLogin: () => void;
   onEnterGuest: () => void;
+  onEnterGuestSection?: (section: NavSection, utilityTab?: SecurityUtilityTab) => void;
 }
 
 export function CyberVerseLanding({
@@ -29,10 +37,23 @@ export function CyberVerseLanding({
   onChangeLanguage,
   onOpenLogin,
   onEnterGuest,
+  onEnterGuestSection,
 }: CyberVerseLandingProps) {
   const copy = getCyberVerseCopy(lang).landing;
+  const activeLogoId = useSelectedBrandLogoId();
+  const activeLogo = findBrandLogo(activeLogoId);
   const [selectedHubId, setSelectedHubId] = useState('hub-pnh');
   const [installOpen, setInstallOpen] = useState(false);
+  const [logoStudioOpen, setLogoStudioOpen] = useState(false);
+  const isKm = lang === 'km';
+
+  const openSection = (section: NavSection, utilityTab?: SecurityUtilityTab) => {
+    if (onEnterGuestSection) {
+      onEnterGuestSection(section, utilityTab);
+    } else {
+      onEnterGuest();
+    }
+  };
 
   return (
     <div className="min-h-screen overflow-x-clip text-slate-100">
@@ -51,14 +72,17 @@ export function CyberVerseLanding({
               aria-label="CyberVerse overview"
               className="hidden items-center gap-6 text-sm font-medium text-slate-400 md:flex"
             >
-              <a href="#top" className="hover:text-slate-100 transition-colors whitespace-nowrap shrink-0">
-                {copy.navSystems}
+              <a href="#aegis" className="text-emerald-300 hover:text-emerald-200 transition-colors whitespace-nowrap shrink-0">
+                AEGIS ZERO
+              </a>
+              <a href="#desktop-packager" className="hover:text-slate-100 transition-colors whitespace-nowrap shrink-0">
+                {isKm ? 'Desktop App' : 'Desktop App'}
               </a>
               <a href="#endpoint" className="hover:text-slate-100 transition-colors whitespace-nowrap shrink-0">
                 {copy.navEndpoint}
               </a>
               <a href="#command-hub" className="hover:text-slate-100 transition-colors whitespace-nowrap shrink-0">
-                {lang === 'km' ? '43 ជួសជុល' : 'Command Hub'}
+                {isKm ? '43 ជួសជុល' : 'Command Hub'}
               </a>
               <a href="#suite" className="hover:text-slate-100 transition-colors whitespace-nowrap shrink-0">
                 {copy.navSuite}
@@ -219,9 +243,154 @@ export function CyberVerseLanding({
           ))}
         </section>
 
+        {/* Latest Added Tools & Desktop Suite Showcase (Synced with Inside App) */}
+        <section
+          id="aegis"
+          aria-label={isKm ? 'ឧបករណ៍ថ្មីៗក្នុង CyberVerse' : 'Latest CyberVerse capabilities'}
+          className="mt-10 scroll-mt-24 sm:mt-12"
+        >
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-emerald-400">
+                {isKm ? 'អាប់ដេតថ្មីបំផុត · ដំណើរការពិតប្រាកដ' : 'Latest Inside Tools · Live & Ready'}
+              </p>
+              <h2 className="mt-1 font-display text-xl font-bold text-slate-50 sm:text-2xl">
+                {isKm
+                  ? 'AEGIS ZERO, Desktop Packager (.exe / .rpm / .dmg), WiFi Speed Test & 12 ឡូហ្គោ'
+                  : 'AEGIS ZERO, Native Desktop Packager, WiFi Speed Test & Logo Studio'}
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => setInstallOpen(true)}
+              className="lg-glass-button inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-sky-300"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>{isKm ? 'ដំឡើងអែប / Scripts' : 'Install App & Scripts'}</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+            {/* AEGIS ZERO */}
+            <div className="lg-glass flex flex-col justify-between gap-4 rounded-[22px] border border-emerald-400/35 p-5">
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <ShieldAlert className="h-5 w-5 text-emerald-400" />
+                  <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+                    {isKm ? 'ថ្មី · កំពូល' : 'NEW · TOP'}
+                  </span>
+                </div>
+                <h3 className="mt-3 font-display text-base font-bold text-slate-50">
+                  AEGIS ZERO
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
+                  {isKm
+                    ? 'ការពារប្រព័ន្ធរបស់អ្នកពីអា AI ចង្រៃដែលដើរ hack របស់គេ — ស្កេន website/API ផ្ទាល់, រក AI bot ក្នុង logs, ការពារ prompt injection, និងបង្កើតច្បាប់បិទ។'
+                    : 'Anti-AI autonomous attack defense: live website/API exposure scan, AI-agent log detector, prompt-injection guard, and copy-ready hardening rules.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => openSection('aegis')}
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400"
+              >
+                <span>{isKm ? 'បើក AEGIS ZERO' : 'Open AEGIS ZERO'}</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            {/* Desktop App Packager */}
+            <div
+              id="desktop-packager"
+              className="lg-glass flex scroll-mt-24 flex-col justify-between gap-4 rounded-[22px] border border-sky-400/35 p-5"
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <Package className="h-5 w-5 text-sky-400" />
+                  <span className="font-mono text-[10px] font-semibold text-sky-300">
+                    .exe · .rpm · .dmg
+                  </span>
+                </div>
+                <h3 className="mt-3 font-display text-base font-bold text-slate-50">
+                  {isKm ? 'Desktop App Packager' : 'Desktop App Packager'}
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
+                  {isKm
+                    ? 'បង្កើត script និង config សម្រាប់ build ឯកសារដំឡើងពិត Windows (.exe), Fedora Workstation (.rpm / .AppImage), Ubuntu (.deb), និង macOS (.dmg)។'
+                    : 'Configure Electron builder targets, download Fedora Linux (.rpm) step-by-step build instructions, and export Windows/macOS/Linux installer scripts.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => openSection('packager')}
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-sky-500 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400"
+              >
+                <span>{isKm ? 'បើក Packager' : 'Open Packager'}</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            {/* WiFi Speed Test */}
+            <div className="lg-glass flex flex-col justify-between gap-4 rounded-[22px] border border-cyan-400/30 p-5">
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <Gauge className="h-5 w-5 text-cyan-300" />
+                  <span className="font-mono text-[10px] font-semibold text-cyan-200">
+                    Speedtest + MPTC
+                  </span>
+                </div>
+                <h3 className="mt-3 font-display text-base font-bold text-slate-50">
+                  {isKm ? 'វាស់ល្បឿន WiFi ផ្ទាល់' : 'Live WiFi Speed Test'}
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
+                  {isKm
+                    ? 'តេស្តល្បឿន Download/Upload និង Ping ផ្ទាល់តាម Speedtest និងពិនិត្យសេវាកម្ម MPTC កម្ពុជា រួមទាំងរក្សាទុកប្រវត្តិវាស់ល្បឿន។'
+                    : 'Run real-time bandwidth throughput tests against Speedtest servers and MPTC Cambodia endpoints with saved speed history.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => openSection('toolkit', 'wifi')}
+                className="lg-glass-button inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-cyan-200"
+              >
+                <span>{isKm ? 'តេស្តល្បឿន WiFi' : 'Run Speed Test'}</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            {/* 12-Logo Studio */}
+            <div className="lg-glass flex flex-col justify-between gap-4 rounded-[22px] border border-teal-400/30 p-5">
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <Palette className="h-5 w-5 text-teal-300" />
+                  <span className="font-mono text-[10px] font-semibold text-teal-200">
+                    #04 Default · 12 Designs
+                  </span>
+                </div>
+                <h3 className="mt-3 font-display text-base font-bold text-slate-50">
+                  {isKm ? 'ស្ទូឌីយ៉ូឡូហ្គោ (១២ ម៉ូដ)' : 'Logo Studio (12 Designs)'}
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
+                  {isKm
+                    ? `ឡូហ្គោផ្លូវការគឺ #04 Orbital Core Sphere — បច្ចុប្បន្នកំពុងប្រើ៖ #${activeLogo.number} ${activeLogo.nameKm}។ អ្នកប្រើអាចប្តូរទៅម៉ូដណាមួយក្នុង ១២ បានគ្រប់ពេល។`
+                    : `Official default is #04 Orbital Core Sphere (active: #${activeLogo.number} ${activeLogo.name}). Users can switch across all 12 HD & SVG logos anytime.`}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLogoStudioOpen(true)}
+                className="lg-glass-button inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-teal-200"
+              >
+                <span>{isKm ? 'ជ្រើសរើសឡូហ្គោ' : 'Choose Logo'}</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        </section>
+
         {/* 4 Current Platform Pillar Cards (Liquid Glass) */}
         <section className="mt-10 grid grid-cols-1 gap-5 sm:mt-12 md:grid-cols-2">
-          <div id="endpoint" className="lg-glass rounded-[24px] p-6">
+          <div id="endpoint" className="lg-glass scroll-mt-24 rounded-[24px] p-6">
             <div className="flex items-center gap-2.5">
               <Laptop className="h-5 w-5 shrink-0 text-sky-400" />
               <h2 className="font-display text-lg font-semibold text-slate-100">
@@ -241,7 +410,7 @@ export function CyberVerseLanding({
             </ul>
           </div>
 
-          <div id="command-hub" className="lg-glass rounded-[24px] p-6">
+          <div id="command-hub" className="lg-glass scroll-mt-24 rounded-[24px] p-6">
             <div className="flex items-center gap-2.5">
               <Wrench className="h-5 w-5 shrink-0 text-sky-300" />
               <h2 className="font-display text-lg font-semibold text-slate-100">
@@ -261,7 +430,7 @@ export function CyberVerseLanding({
             </ul>
           </div>
 
-          <div id="mobile-hub" className="lg-glass rounded-[24px] p-6">
+          <div id="mobile-hub" className="lg-glass scroll-mt-24 rounded-[24px] p-6">
             <div className="flex items-center gap-2.5">
               <Smartphone className="h-5 w-5 shrink-0 text-amber-300" />
               <h2 className="font-display text-lg font-semibold text-slate-100">
@@ -281,7 +450,7 @@ export function CyberVerseLanding({
             </ul>
           </div>
 
-          <div id="suite" className="lg-glass rounded-[24px] p-6">
+          <div id="suite" className="lg-glass scroll-mt-24 rounded-[24px] p-6">
             <div className="flex items-center gap-2.5">
               <ShieldCheck className="h-5 w-5 shrink-0 text-emerald-400" />
               <h2 className="font-display text-lg font-semibold text-slate-100">
@@ -335,6 +504,12 @@ export function CyberVerseLanding({
       <CrossPlatformInstallModal
         open={installOpen}
         onClose={() => setInstallOpen(false)}
+        lang={lang}
+        onOpenPackager={() => openSection('packager')}
+      />
+      <LogoStudioModal
+        open={logoStudioOpen}
+        onClose={() => setLogoStudioOpen(false)}
         lang={lang}
       />
     </div>

@@ -18,6 +18,7 @@ export type NavSection =
   | 'alerts'
   | 'reports'
   | 'settings'
+  | 'packager'
   | 'admin';
 
 export interface ThreatEvent {

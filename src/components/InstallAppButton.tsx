@@ -98,9 +98,10 @@ export function OfflineBanner({ lang }: { lang: Language }) {
 interface InstallAppButtonProps {
   lang: Language;
   compact?: boolean;
+  onOpenPackager?: () => void;
 }
 
-export function InstallAppButton({ lang, compact = false }: InstallAppButtonProps) {
+export function InstallAppButton({ lang, compact = false, onOpenPackager }: InstallAppButtonProps) {
   const { canPrompt, isInstalled, isDesktopShell, triggerPrompt } = usePWAInstall();
   const [open, setOpen] = useState(false);
   const [justInstalled, setJustInstalled] = useState(false);
@@ -160,6 +161,7 @@ export function InstallAppButton({ lang, compact = false }: InstallAppButtonProp
         lang={lang}
         canPrompt={canPrompt}
         onTriggerPrompt={handleTriggerPrompt}
+        onOpenPackager={onOpenPackager}
       />
     </>
   );

@@ -66,7 +66,10 @@ const execFileAsync = promisify(execFile);
 
 dotenv.config();
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const RUNTIME_DIR =
+  typeof __dirname === 'string' && __dirname.length > 0
+    ? __dirname
+    : path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
 const IS_PROD = process.env.NODE_ENV === 'production';
 
@@ -2163,7 +2166,9 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path.resolve(__dirname, 'dist');
+    const distDir = process.env.DIST_DIR
+      ? path.resolve(process.env.DIST_DIR)
+      : path.resolve(RUNTIME_DIR, 'dist');
     app.use(express.static(distDir));
     app.get(/.*/, (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));
@@ -2171,12 +2176,24 @@ async function startServer() {
   }
 
   const HOST = process.env.HOST?.trim() || '0.0.0.0';
-  app.listen(PORT, HOST, () => {
-    console.log(`CyberVerse server listening on http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`);
+  return await new Promise<{ server: http.Server; port: number; url: string }>((resolve, reject) => {
+    const server = app.listen(PORT, HOST, () => {
+      const addr = server.address();
+      const boundPort = typeof addr === 'object' && addr ? addr.port : PORT;
+      const displayHost = HOST === '0.0.0.0' ? 'localhost' : HOST;
+      const url = `http://${displayHost}:${boundPort}`;
+      console.log(`CyberVerse server listening on ${url}`);
+      resolve({ server, port: boundPort, url });
+    });
+    server.on('error', reject);
   });
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start CyberVerse server:', err);
-  process.exit(1);
-});
+export { startServer };
+
+if (process.env.CYBERVERSE_EMBEDDED !== '1') {
+  startServer().catch((err) => {
+    console.error('Failed to start CyberVerse server:', err);
+    process.exit(1);
+  });
+}

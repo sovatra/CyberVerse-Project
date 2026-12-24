@@ -13,6 +13,8 @@ import {
   Menu,
   Moon,
   Network,
+  Package,
+  Palette,
   PanelLeftClose,
   PanelLeftOpen,
   Search,
@@ -30,6 +32,7 @@ import { getTranslations } from '../lib/i18n';
 import type { Language, NavSection, UserSession } from '../lib/types';
 import { CyberVerseLogo } from './CyberVerseLogo';
 import { InstallAppButton, OfflineBanner } from './InstallAppButton';
+import { LogoStudioModal } from './LogoStudioModal';
 
 export type ContrastPreset = 'space' | 'light' | 'contrast' | 'slate' | 'amber';
 
@@ -101,6 +104,7 @@ export function SidebarLayout({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [modeMenuOpen, setModeMenuOpen] = useState(false);
   const [guestBannerDismissed, setGuestBannerDismissed] = useState(false);
+  const [logoStudioOpen, setLogoStudioOpen] = useState(false);
   const modeMenuRef = useRef<HTMLDivElement | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     try {
@@ -497,7 +501,25 @@ export function SidebarLayout({
       {/* Bottom Sidebar Area — Display Mode Switcher intentionally removed per user request (lives in top header only) */}
       {collapsed ? (
         <div className="flex flex-col items-center gap-2.5 border-t border-slate-800/80 px-2 py-4">
-          <InstallAppButton lang={lang} compact />
+          <InstallAppButton lang={lang} compact onOpenPackager={() => handleNavigate('packager')} />
+          <button
+            type="button"
+            onClick={() => handleNavigate('packager')}
+            title={t.navItems.packager}
+            aria-label={t.navItems.packager}
+            className="lg-glass-button inline-flex h-9 w-9 items-center justify-center rounded-xl text-sky-300 hover:text-sky-200"
+          >
+            <Package className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setLogoStudioOpen(true)}
+            title={lang === 'km' ? 'ប្តូរឡូហ្គោ (១២ ម៉ូដ)' : 'Choose Logo (12)'}
+            aria-label={lang === 'km' ? 'ប្តូរឡូហ្គោ (១២ ម៉ូដ)' : 'Choose Logo (12)'}
+            className="lg-glass-button inline-flex h-9 w-9 items-center justify-center rounded-xl text-emerald-300 hover:text-emerald-200"
+          >
+            <Palette className="h-4 w-4" />
+          </button>
           <button
             type="button"
             onClick={() => handleNavigate('settings')}
@@ -545,7 +567,31 @@ export function SidebarLayout({
         </div>
       ) : (
         <div className="space-y-3 border-t border-slate-800/80 px-4 py-4">
-          <InstallAppButton lang={lang} />
+          <InstallAppButton lang={lang} onOpenPackager={() => handleNavigate('packager')} />
+          <button
+            type="button"
+            onClick={() => handleNavigate('packager')}
+            aria-current={activeSection === 'packager' ? 'page' : undefined}
+            className={`flex w-full items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
+              activeSection === 'packager'
+                ? 'border-sky-400/60 bg-sky-500/20 text-sky-200'
+                : 'border-slate-700/80 bg-slate-900/60 text-slate-200 hover:border-sky-400/45 hover:text-sky-200'
+            }`}
+          >
+            <Package className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+            <span>{lang === 'km' ? 'បង្កើត .exe / .rpm / .dmg' : 'Desktop Packager'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMobileMenuOpen(false);
+              setLogoStudioOpen(true);
+            }}
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-200 transition-colors hover:border-emerald-400/55 hover:bg-emerald-500/20"
+          >
+            <Palette className="h-3.5 w-3.5 shrink-0 text-emerald-300" />
+            <span>{lang === 'km' ? 'ប្តូរឡូហ្គោ (១២ ម៉ូដ)' : 'Choose Logo (12 Designs)'}</span>
+          </button>
 
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs text-slate-400">{t.langLabel}</span>
@@ -909,6 +955,7 @@ export function SidebarLayout({
         })}
       </nav>
       <OfflineBanner lang={lang} />
+      <LogoStudioModal open={logoStudioOpen} onClose={() => setLogoStudioOpen(false)} lang={lang} />
     </div>
   );
 }

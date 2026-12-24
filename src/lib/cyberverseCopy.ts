@@ -118,7 +118,7 @@ const EN_COPY: CyberVerseCopy = {
     kicker: 'Cross-Platform Cyber Defense & Field Ops',
     headline: 'Unified Endpoint Protection, Field Repairs & SOC Defense.',
     subhead:
-      'Protect Windows, macOS, Linux, and mobile devices with permission-first tools. Run 43 zero-data-loss repairs, inspect real file magic bytes and SHA-256 hashes, calculate IPv4/CCTV specs, and operate all 9 SOC modules from one Liquid Glass workspace.',
+      'Defend websites, APIs, and personal devices from autonomous AI attackers with AEGIS ZERO. Package standalone native apps for Windows (.exe), Fedora Linux (.rpm / .AppImage), and macOS (.dmg), test WiFi via Speedtest & MPTC APIs, run 43 safe repairs, and customize across 12 logos (#04 Orbital Core Sphere default).',
     signInBtn: 'Sign In to CyberVerse',
     guestBtn: 'Explore as Guest',
     guestNote:
@@ -132,10 +132,10 @@ const EN_COPY: CyberVerseCopy = {
     pauseGlobe: 'Pause',
     resumeGlobe: 'Rotate',
     metrics: [
-      { label: 'Zero-Data-Loss Repairs', value: '43', note: 'Win PS · Linux · macOS commands' },
-      { label: 'Unified SOC Tools', value: '9', note: 'Threats, 3D Map, TLS, SQLi & PDF' },
-      { label: 'Supported OS Families', value: '4', note: 'Windows · macOS · Linux · Mobile' },
-      { label: 'Command Hub Modules', value: '7', note: 'Repairs, Anti-Hack, DNS & CCTV' },
+      { label: 'Anti-AI Defense Probes', value: 'AEGIS', note: 'Live URL, logs & prompt guard' },
+      { label: 'Native Desktop Formats', value: '5', note: '.exe · .rpm · .AppImage · .deb · .dmg' },
+      { label: 'Zero-Data-Loss Repairs', value: '43', note: 'Win PS · Fedora/Linux · macOS' },
+      { label: 'SOC Tools & Brand Logos', value: '9 / 12', note: 'Speedtest, TLS, SQLi & #04 Logo' },
     ],
     endpointSectionTitle: '01. CyberVerse Endpoint Shield',
     endpointSectionDesc:
@@ -291,7 +291,7 @@ const KM_COPY: CyberVerseCopy = {
     kicker: 'វេទិកាការពារសាយប័រ & ប្រតិបត្តិការបច្ចេកទេស',
     headline: 'ការពារប្រព័ន្ធ ជួសជុលឧបករណ៍ និងមជ្ឈមណ្ឌល SOC ក្នុងកន្លែងតែមួយ។',
     subhead:
-      'ការពារ Windows, macOS, Linux និងទូរស័ព្ទដោយសុំការអនុញ្ញាតជាមុនជានិច្ច។ ប្រើមុខងារជួសជុលសុវត្ថិភាព 43 មុខ ពិនិត្យ Magic Bytes និង SHA-256 ឯកសារពិត គណនា IPv4/CCTV និងគ្រប់គ្រងឧបករណ៍ SOC ទាំង 9 ក្នុងរចនាបថ Liquid Glass ទំនើប។',
+      'ការពារ Website, API និងឧបករណ៍ផ្ទាល់ខ្លួនពីការវាយប្រហារដោយ AI ស្វ័យប្រវត្តិជាមួយ AEGIS ZERO។ បង្កើតកម្មវិធីដំឡើងពិតសម្រាប់ Windows (.exe), Fedora Linux (.rpm / .AppImage), និង macOS (.dmg), វាស់ល្បឿន WiFi (Speedtest & MPTC), ជួសជុលសុវត្ថិភាព 43 មុខ, និងប្តូរឡូហ្គោបាន 12 ម៉ូដ (លំនាំដើម #04 Orbital Core Sphere)។',
     signInBtn: 'ចូលប្រើ CyberVerse (Login)',
     guestBtn: 'សាកប្រើជា Guest',
     guestNote:
@@ -305,10 +305,10 @@ const KM_COPY: CyberVerseCopy = {
     pauseGlobe: 'ផ្អាក',
     resumeGlobe: 'បង្វិល',
     metrics: [
-      { label: 'មុខងារជួសជុលសុវត្ថិភាព', value: '43', note: 'Win PS · Linux · macOS' },
-      { label: 'ឧបករណ៍ SOC រួមបញ្ចូល', value: '9', note: 'ផែនទី 3D, TLS, SQLi & PDF' },
-      { label: 'ប្រព័ន្ធប្រតិបត្តិការគាំទ្រ', value: '4', note: 'Windows · macOS · Linux · Mobile' },
-      { label: 'ម៉ូឌុលបច្ចេកទេសសំខាន់', value: '7', note: 'ជួសជុល, Anti-Hack, DNS & CCTV' },
+      { label: 'ការពារប្រឆាំង AI Hack', value: 'AEGIS', note: 'ស្កេន URL, Logs & Prompt Guard' },
+      { label: 'ទម្រង់ដំឡើង Native App', value: '5', note: '.exe · .rpm · .AppImage · .deb · .dmg' },
+      { label: 'មុខងារជួសជុលសុវត្ថិភាព', value: '43', note: 'Win PS · Fedora/Linux · macOS' },
+      { label: 'ឧបករណ៍ SOC & ឡូហ្គោ', value: '9 / 12', note: 'Speedtest, TLS, SQLi & #04' },
     ],
     endpointSectionTitle: '01. ឧបករណ៍ការពារប្រព័ន្ធកុំព្យូទ័រ (Endpoint Shield)',
     endpointSectionDesc:

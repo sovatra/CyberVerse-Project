@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   Lock,
   Network,
+  Package,
   Search,
   Server,
   ShieldAlert,
@@ -102,6 +103,7 @@ export function CommandPaletteModal({
       { id: 'toolkit', label: t.navItems.toolkit, desc: 'Password hygiene, email headers & Wi-Fi audit' },
       { id: 'alerts', label: t.navItems.alerts, desc: 'Custom alert routing & escalation rules' },
       { id: 'reports', label: t.navItems.reports, desc: 'Executive PDF exports & team notes' },
+      { id: 'packager', label: t.navItems.packager, desc: 'Electron builder config for Windows .exe, Fedora .rpm/AppImage & macOS .dmg' },
     ];
     if (isAppAdmin) {
       tools.push({
@@ -255,6 +257,8 @@ export function CommandPaletteModal({
         return <Bell className="h-4 w-4 text-sky-400" />;
       case 'reports':
         return <FileText className="h-4 w-4 text-sky-400" />;
+      case 'packager':
+        return <Package className="h-4 w-4 text-emerald-300" />;
       case 'admin':
         return <ShieldCheck className="h-4 w-4 text-emerald-400" />;
       default:
