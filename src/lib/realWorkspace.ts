@@ -1,7 +1,7 @@
 import type { SavedDomainScan } from './cloudSync';
 import type { EndpointDevice, NetworkNode, OsFamily } from './types';
 
-export type UnifiedScanKind = 'port' | 'cve' | 'tls' | 'log' | 'geoip' | 'endpoint';
+export type UnifiedScanKind = 'port' | 'cve' | 'tls' | 'log' | 'geoip' | 'endpoint' | 'speedtest';
 export type UnifiedScanSeverity = 'critical' | 'high' | 'medium' | 'low' | 'info';
 
 export interface UnifiedScanEntry {
@@ -41,7 +41,7 @@ export interface ScanTrendPoint {
 
 export const SECURITY_WORKSPACE_STORAGE_KEY = 'cyberverse_security_workspace_real_v1';
 
-const VALID_SCAN_KINDS = new Set<UnifiedScanKind>(['port', 'cve', 'tls', 'log', 'geoip', 'endpoint']);
+const VALID_SCAN_KINDS = new Set<UnifiedScanKind>(['port', 'cve', 'tls', 'log', 'geoip', 'endpoint', 'speedtest']);
 const VALID_SCAN_SEVS = new Set<UnifiedScanSeverity>(['critical', 'high', 'medium', 'low', 'info']);
 const VALID_OS_FAMILIES = new Set<OsFamily>(['windows', 'macos', 'linux', 'other']);
 

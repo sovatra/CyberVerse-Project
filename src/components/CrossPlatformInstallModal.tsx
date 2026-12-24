@@ -643,6 +643,12 @@ export function CrossPlatformInstallModal({
                       <code>{ghWindowsCmd || 'Enter a valid owner/repo above'}</code>
                     </pre>
                   </div>
+
+                  <p className="rounded-xl border border-emerald-500/20 bg-emerald-950/20 px-3 py-2 text-[11px] text-emerald-200">
+                    {km
+                      ? 'បន្ទាប់ពី Update លើ Fedora / Ubuntu / Arch / macOS៖ ដំណើរការ ~/.local/bin/cyberverse --restart ដើម្បីបើក Local Diagnostics API ថ្មីបំផុតលើ http://127.0.0.1:3000។'
+                      : 'After updating on Fedora, Ubuntu, Arch, or macOS, run ~/.local/bin/cyberverse --restart so the newest local diagnostics backend binds to http://127.0.0.1:3000.'}
+                  </p>
                 </div>
               </div>
             )}

@@ -47,12 +47,14 @@ import {
   type SavedCctvProfile,
 } from '../lib/itsWorkspace';
 import type { Language } from '../lib/types';
+import { CrossPlatformToolkitPanel } from './CrossPlatformToolkitPanel';
 import { DiagnosticImporterCard } from './DiagnosticImporterCard';
 import { CctvSpecialistPanel, NetworkBasicPanel } from './ItsProNetworkCctvPanels';
 import { ToolRunnerModal, type ToolRunRequest } from './ToolRunnerModal';
 
 type ItsTab =
   | 'repairs'
+  | 'linuxos'
   | 'desktop'
   | 'antihack'
   | 'netadmin'
@@ -389,6 +391,7 @@ export function ItsProSuiteView({
 
   const tabs: Array<{ id: ItsTab; labelEn: string; labelKm: string; icon: React.ComponentType<{ className?: string }> }> = [
     { id: 'repairs', labelEn: '43 Quick Repairs', labelKm: 'ជួសជុល 43 មុខ', icon: Wrench },
+    { id: 'linuxos', labelEn: 'All Linux & OS', labelKm: 'Linux & គ្រប់ OS', icon: Terminal },
     { id: 'desktop', labelEn: 'Desktop & BSOD', labelKm: 'Desktop & BSOD', icon: Laptop },
     { id: 'antihack', labelEn: 'Anti-Hack Shield', labelKm: 'Anti-Hack Shield', icon: ShieldAlert },
     { id: 'netadmin', labelEn: 'Network & Consoles', labelKm: 'បណ្តាញ & Consoles', icon: Terminal },
@@ -1339,6 +1342,13 @@ export function ItsProSuiteView({
             ))}
           </div>
         </div>
+      )}
+
+      {activeTab === 'linuxos' && (
+        <CrossPlatformToolkitPanel
+          lang={lang}
+          onRunWithPermission={(req) => setRunRequest(req)}
+        />
       )}
 
       <ToolRunnerModal

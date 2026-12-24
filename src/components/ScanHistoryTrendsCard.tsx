@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import {
   Activity,
   Download,
+  Gauge,
   Globe,
   HardDrive,
   Lock,
@@ -37,6 +38,8 @@ function kindMeta(kind: UnifiedScanKind, isKm: boolean) {
       return { icon: ScrollText, label: isKm ? 'នាំចូល Log' : 'Log Import', color: 'text-violet-400' };
     case 'geoip':
       return { icon: Globe, label: isKm ? 'GeoIP' : 'GeoIP', color: 'text-cyan-400' };
+    case 'speedtest':
+      return { icon: Gauge, label: isKm ? 'ល្បឿន WiFi' : 'Speed Test', color: 'text-emerald-400' };
     default:
       return { icon: HardDrive, label: isKm ? 'ឧបករណ៍' : 'Endpoint', color: 'text-slate-300' };
   }

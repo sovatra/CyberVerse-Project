@@ -291,20 +291,44 @@ set -euo pipefail
 APP_DIR="${INSTALL_DIR}"
 PORT="\${CYBERVERSE_PORT:-${DEFAULT_PORT}}"
 URL="http://127.0.0.1:\${PORT}"
+FORCE_RESTART="\${1:-}"
 
-if ! curl -fsS "\${URL}/api/health" >/dev/null 2>&1 && ! curl -fsS "\${URL}" >/dev/null 2>&1; then
+api_ready() {
+  local body
+  body="\$(curl -fsS --max-time 2 "\${URL}/api/local/diagnostics" 2>/dev/null || true)"
+  case "\$body" in
+    *'"distroFamily"'*|*'"listeningPorts"'*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+if [ "\$FORCE_RESTART" = "--restart" ]; then
+  pkill -f "\${APP_DIR}/node_modules/.bin/tsx server.ts" 2>/dev/null || true
+  pkill -f "tsx server.ts" 2>/dev/null || true
+  sleep 0.6
+fi
+
+if ! api_ready; then
   cd "\${APP_DIR}"
   if [ -x "\${APP_DIR}/node_modules/.bin/tsx" ] && [ -f "\${APP_DIR}/server.ts" ]; then
+    pkill -f "\${APP_DIR}/node_modules/.bin/tsx server.ts" 2>/dev/null || true
+    sleep 0.3
     NODE_ENV=production HOST="127.0.0.1" PORT="\${PORT}" "\${APP_DIR}/node_modules/.bin/tsx" server.ts >/tmp/cyberverse-app.log 2>&1 &
   else
-    HOST="127.0.0.1" PORT="\${PORT}" npm run preview -- --host 127.0.0.1 --port "\${PORT}" >/tmp/cyberverse-app.log 2>&1 &
+    echo "ERROR: Local backend requires tsx and server.ts inside \${APP_DIR}." >&2
+    echo "Re-run: cd \${APP_DIR} && npm install --no-audit --no-fund --legacy-peer-deps" >&2
+    exit 1
   fi
-  for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
-    if curl -fsS "\${URL}/api/health" >/dev/null 2>&1 || curl -fsS "\${URL}" >/dev/null 2>&1; then
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+    if api_ready; then
       break
     fi
     sleep 0.5
   done
+  if ! api_ready; then
+    echo "WARNING: CyberVerse backend did not respond on \${URL}/api/local/diagnostics yet." >&2
+    echo "Check logs: cat /tmp/cyberverse-app.log" >&2
+  fi
 fi
 
 for B in google-chrome google-chrome-stable chromium chromium-browser brave-browser microsoft-edge; do

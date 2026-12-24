@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import dns from 'node:dns/promises';
+import fs from 'node:fs/promises';
 import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
@@ -30,6 +31,29 @@ import {
   parseListeningPortsOutput,
   validatePortList,
 } from './src/lib/liveToolsParsers.ts';
+import {
+  LOCAL_READONLY_CHECKS,
+  parseDiskFreeOutput,
+  parseFailedUnitsOutput,
+  parseLoggedUsersOutput,
+  parseOsRelease,
+} from './src/lib/linuxDistroTools.ts';
+import {
+  MPTC_OFFICIAL_INFO,
+  calculateLatencyStats,
+  calculateMbps,
+  classifyStreamingQuality,
+  computeQosScore,
+  isAllowedOoklaHost,
+  normalizeOoklaServerList,
+  parseOoklaCliJson,
+  sanitizeOoklaServerId,
+  sanitizeSpeedtestSearchQuery,
+  type MptcCheckResult,
+  type MptcEndpointProbe,
+  type SpeedTestResult,
+  type SpeedTestServer,
+} from './src/lib/speedTestEngine.ts';
 import { validateWebhookUrl } from './src/lib/realWorkspace.ts';
 
 const execFileAsync = promisify(execFile);
@@ -983,20 +1007,58 @@ async function startServer() {
 
   // Strict loopback-only read-only local diagnostics API (ONLY active on direct localhost desktop installs)
   const localDiagBuckets = new Map<string, number[]>();
-  const runReadOnly = async (bin: string, args: string[]): Promise<string> => {
+  const runReadOnly = async (bin: string, args: string[], timeoutMs = 4000): Promise<{ ok: boolean; out: string }> => {
     try {
-      const { stdout } = await execFileAsync(bin, args, {
-        timeout: 4000,
+      const { stdout, stderr } = await execFileAsync(bin, args, {
+        timeout: timeoutMs,
         maxBuffer: 128 * 1024,
         windowsHide: true,
       });
-      return String(stdout || '').trim();
-    } catch {
-      return '';
+      const text = String(stdout || stderr || '').trim();
+      return { ok: true, out: text };
+    } catch (err) {
+      const e = err as { stdout?: string; stderr?: string };
+      const partial = String(e?.stdout || e?.stderr || '').trim();
+      return { ok: false, out: partial };
     }
   };
 
-  app.get('/api/local/diagnostics', async (req, res) => {
+  const runReadOnlyFirst = async (candidates: Array<[string, string[]]>): Promise<{ ok: boolean; out: string; cmd: string }> => {
+    for (const [bin, args] of candidates) {
+      const result = await runReadOnly(bin, args);
+      if (result.ok && result.out) {
+        return { ok: true, out: result.out, cmd: `${bin} ${args.join(' ')}`.trim() };
+      }
+      if (result.out) {
+        return { ok: false, out: result.out, cmd: `${bin} ${args.join(' ')}`.trim() };
+      }
+    }
+    return { ok: false, out: '', cmd: candidates[0] ? `${candidates[0][0]} ${candidates[0][1].join(' ')}`.trim() : '' };
+  };
+
+  const readLocalOsRelease = async () => {
+    if (os.platform() !== 'linux') {
+      return {
+        id: os.platform(),
+        idLike: '',
+        prettyName: `${os.type()} ${os.release()}`,
+        versionId: os.release(),
+        distroFamily: (os.platform() === 'darwin' ? 'macos' : os.platform() === 'win32' ? 'windows' : 'universal') as
+          | 'macos'
+          | 'windows'
+          | 'universal',
+        packageManager: os.platform() === 'darwin' ? 'brew' : os.platform() === 'win32' ? 'winget' : 'unknown',
+      };
+    }
+    try {
+      const raw = await fs.readFile('/etc/os-release', 'utf8');
+      return parseOsRelease(raw);
+    } catch {
+      return parseOsRelease('ID=linux\nPRETTY_NAME="Linux"');
+    }
+  };
+
+  const enforceLocalOnly = (req: express.Request, res: express.Response, limit = 15): boolean => {
     const remoteAddr = (req.socket.remoteAddress || '').toLowerCase();
     const isLoopbackRemote =
       remoteAddr === '127.0.0.1' || remoteAddr === '::1' || remoteAddr === '::ffff:127.0.0.1';
@@ -1008,49 +1070,424 @@ async function startServer() {
       res.status(403).json({
         localOnly: true,
         error:
-          'Local OS diagnostics run strictly on direct localhost desktop installs (127.0.0.1). Install CyberVerse via GitHub on Windows, macOS, or Linux to unlock this read-only inspection.',
+          'Local OS diagnostics run strictly on direct localhost desktop installs (127.0.0.1). Run CyberVerse locally via GitHub on Fedora, Ubuntu, Arch, openSUSE, Alpine, macOS, or Windows to unlock live inspection.',
       });
-      return;
+      return false;
     }
 
-    if (isGenericRateLimited(localDiagBuckets, remoteAddr, 10)) {
+    if (isGenericRateLimited(localDiagBuckets, remoteAddr, limit)) {
       res.status(429).json({ error: 'Too many local diagnostic runs. Wait a moment and retry.' });
-      return;
+      return false;
     }
+    return true;
+  };
+
+  app.get('/api/local/diagnostics', async (req, res) => {
+    if (!enforceLocalOnly(req, res, 12)) return;
 
     const platform = os.platform();
+    const osInfo = await readLocalOsRelease();
     let firewallStatus = 'Unavailable';
+    let macStatus = 'Not detected';
+    let initSystem = 'unknown';
     let rawPorts = '';
+    let diskSummary = null;
+    let failedServices: string[] = [];
+    let loggedUsers: string[] = [];
 
     if (platform === 'linux') {
-      const fwD = await runReadOnly('firewall-cmd', ['--state']);
-      if (fwD) {
-        firewallStatus = `firewalld: ${fwD}`;
+      const [fwD, ufwRes, nftRes, selRes, aaRes, ssRes, dfRes, failRes, rcRes, whoRes] = await Promise.all([
+        runReadOnly('firewall-cmd', ['--state']),
+        runReadOnly('ufw', ['status']),
+        runReadOnly('nft', ['list', 'ruleset']),
+        runReadOnly('getenforce', []),
+        runReadOnly('aa-status', ['--enabled']),
+        runReadOnly('ss', ['-tlnH']),
+        runReadOnly('df', ['-h', '/']),
+        runReadOnly('systemctl', ['--failed', '--no-pager', '--plain', '--no-legend']),
+        runReadOnly('rc-status', ['--crashed']),
+        runReadOnly('who', []),
+      ]);
+
+      if (fwD.out) {
+        firewallStatus = `firewalld: ${fwD.out}`;
+      } else if (ufwRes.out) {
+        firewallStatus = `ufw: ${ufwRes.out.split(/\r?\n/)[0].slice(0, 100)}`;
+      } else if (nftRes.ok) {
+        firewallStatus = 'nftables: ruleset active (read-only)';
       } else {
-        const ufwOut = await runReadOnly('ufw', ['status']);
-        firewallStatus = ufwOut ? ufwOut.split(/\r?\n/)[0].slice(0, 120) : 'No accessible firewall CLI (read-only)';
+        firewallStatus = 'No accessible firewall CLI (read-only)';
       }
-      rawPorts = await runReadOnly('ss', ['-tlnH']);
+
+      if (selRes.out) {
+        macStatus = `SELinux: ${selRes.out.split(/\r?\n/)[0].slice(0, 40)}`;
+      } else if (aaRes.ok) {
+        macStatus = 'AppArmor: enabled';
+      } else {
+        macStatus = 'Standard Linux DAC (no SELinux/AppArmor CLI)';
+      }
+
+      if (failRes.ok || failRes.out) {
+        initSystem = 'systemd';
+        failedServices = parseFailedUnitsOutput(failRes.out);
+      } else if (rcRes.ok || rcRes.out) {
+        initSystem = 'OpenRC';
+        failedServices = parseFailedUnitsOutput(rcRes.out);
+      }
+
+      rawPorts = ssRes.out;
+      diskSummary = parseDiskFreeOutput(dfRes.out);
+      loggedUsers = parseLoggedUsersOutput(whoRes.out);
     } else if (platform === 'darwin') {
-      const fwMac = await runReadOnly('/usr/libexec/ApplicationFirewall/socketfilterfw', ['--getglobalstate']);
-      firewallStatus = fwMac || 'macOS Firewall status unavailable (read-only)';
-      rawPorts = await runReadOnly('lsof', ['-nP', '-iTCP', '-sTCP:LISTEN']);
+      initSystem = 'launchd';
+      const [fwMac, sipRes, lsofRes, dfRes, whoRes] = await Promise.all([
+        runReadOnly('/usr/libexec/ApplicationFirewall/socketfilterfw', ['--getglobalstate']),
+        runReadOnly('csrutil', ['status']),
+        runReadOnly('lsof', ['-nP', '-iTCP', '-sTCP:LISTEN']),
+        runReadOnly('df', ['-h', '/']),
+        runReadOnly('who', []),
+      ]);
+      firewallStatus = fwMac.out || 'macOS Firewall status unavailable (read-only)';
+      macStatus = sipRes.out || 'SIP status unavailable';
+      rawPorts = lsofRes.out;
+      diskSummary = parseDiskFreeOutput(dfRes.out);
+      loggedUsers = parseLoggedUsersOutput(whoRes.out);
     } else if (platform === 'win32') {
-      const fwWin = await runReadOnly('netsh', ['advfirewall', 'show', 'allprofiles', 'state']);
-      firewallStatus = fwWin ? fwWin.replace(/\s+/g, ' ').slice(0, 160) : 'Windows Firewall status unavailable';
-      rawPorts = await runReadOnly('netstat', ['-ano', '-p', 'tcp']);
+      initSystem = 'Windows Services';
+      const [fwWin, netstatRes, userRes] = await Promise.all([
+        runReadOnly('netsh', ['advfirewall', 'show', 'allprofiles', 'state']),
+        runReadOnly('netstat', ['-ano', '-p', 'tcp']),
+        runReadOnly('query', ['user']),
+      ]);
+      firewallStatus = fwWin.out ? fwWin.out.replace(/\s+/g, ' ').slice(0, 160) : 'Windows Firewall status unavailable';
+      macStatus = 'Windows Security / Defender';
+      rawPorts = netstatRes.out;
+      loggedUsers = parseLoggedUsersOutput(userRes.out);
     }
 
     const listeningPorts = parseListeningPortsOutput(platform, rawPorts);
     const dnsServers = dns.getServers().slice(0, 8);
+    const totalMemGb = Number((os.totalmem() / 1024 ** 3).toFixed(1));
+    const freeMemGb = Number((os.freemem() / 1024 ** 3).toFixed(1));
+    const availableChecks = LOCAL_READONLY_CHECKS.filter((c) =>
+      c.platforms.includes(platform as 'linux' | 'darwin' | 'win32')
+    ).map((c) => c.id);
 
     res.json({
       localOnly: false,
       platform,
+      distroFamily: osInfo.distroFamily,
+      distroName: osInfo.prettyName,
+      packageManager: osInfo.packageManager,
+      kernel: os.release(),
+      arch: os.arch(),
+      initSystem,
       hostname: os.hostname(),
       firewallStatus,
+      macStatus,
+      uptimeHours: Number((os.uptime() / 3600).toFixed(1)),
+      loadAvg: os.loadavg().map((n) => Number(n.toFixed(2))),
+      memorySummary: {
+        totalGb: totalMemGb,
+        freeGb: freeMemGb,
+        usedPercent: totalMemGb > 0 ? Math.round(((totalMemGb - freeMemGb) / totalMemGb) * 100) : 0,
+      },
+      diskSummary,
+      failedServices,
+      loggedUsers,
       dnsServers,
       listeningPorts,
+      availableChecks,
+      checkedAt: new Date().toISOString(),
+    });
+  });
+
+  // Allowlisted loopback-only read-only OS check runner (zero arbitrary shell input)
+  app.post('/api/local/run-check', async (req, res) => {
+    if (!enforceLocalOnly(req, res, 25)) return;
+
+    const checkId = typeof req.body?.checkId === 'string' ? req.body.checkId.trim() : '';
+    const checkMeta = LOCAL_READONLY_CHECKS.find((c) => c.id === checkId);
+    if (!checkMeta) {
+      res.status(400).json({ error: 'Unknown or disallowed diagnostic check ID.' });
+      return;
+    }
+
+    const platform = os.platform();
+    if (!checkMeta.platforms.includes(platform as 'linux' | 'darwin' | 'win32')) {
+      res.status(400).json({ error: `Check "${checkId}" is not supported on ${platform}.` });
+      return;
+    }
+
+    const started = Date.now();
+    let result: { ok: boolean; out: string; cmd: string } = { ok: false, out: '', cmd: checkMeta.commandHint };
+
+    switch (checkId) {
+      case 'os-release': {
+        if (platform === 'linux') {
+          const osInfo = await readLocalOsRelease();
+          const uname = await runReadOnly('uname', ['-srmo']);
+          result = {
+            ok: true,
+            cmd: 'cat /etc/os-release && uname -srmo',
+            out: `Distro: ${osInfo.prettyName}\nFamily: ${osInfo.distroFamily}\nPackage Manager: ${osInfo.packageManager}\nKernel: ${uname.out || os.release()}\nHost: ${os.hostname()} (${os.arch()})`,
+          };
+        } else {
+          result = {
+            ok: true,
+            cmd: 'os.type() / os.release()',
+            out: `${os.type()} ${os.release()} (${os.arch()})\nHost: ${os.hostname()}\nCPUs: ${os.cpus().length}`,
+          };
+        }
+        break;
+      }
+      case 'firewall-status': {
+        if (platform === 'linux') {
+          result = await runReadOnlyFirst([
+            ['firewall-cmd', ['--list-all']],
+            ['firewall-cmd', ['--state']],
+            ['ufw', ['status', 'verbose']],
+            ['nft', ['list', 'ruleset']],
+            ['iptables', ['-L', '-n']],
+          ]);
+        } else if (platform === 'darwin') {
+          result = await runReadOnlyFirst([
+            ['/usr/libexec/ApplicationFirewall/socketfilterfw', ['--getglobalstate']],
+          ]);
+        } else {
+          result = await runReadOnlyFirst([
+            ['netsh', ['advfirewall', 'show', 'allprofiles', 'state']],
+          ]);
+        }
+        break;
+      }
+      case 'open-ports': {
+        if (platform === 'linux') {
+          result = await runReadOnlyFirst([
+            ['ss', ['-tulpn']],
+            ['ss', ['-tlnH']],
+            ['netstat', ['-tlnp']],
+          ]);
+        } else if (platform === 'darwin') {
+          result = await runReadOnlyFirst([['lsof', ['-nP', '-iTCP', '-sTCP:LISTEN']]]);
+        } else {
+          result = await runReadOnlyFirst([['netstat', ['-ano', '-p', 'tcp']]]);
+        }
+        break;
+      }
+      case 'network-routes': {
+        if (platform === 'linux') {
+          const [addrs, routes] = await Promise.all([
+            runReadOnly('ip', ['-br', 'addr']),
+            runReadOnly('ip', ['route']),
+          ]);
+          result = {
+            ok: addrs.ok || routes.ok,
+            cmd: 'ip -br addr && ip route',
+            out: [addrs.out, routes.out].filter(Boolean).join('\n\n'),
+          };
+        } else if (platform === 'darwin') {
+          result = await runReadOnlyFirst([['netstat', ['-rn']]]);
+        } else {
+          result = await runReadOnlyFirst([['route', ['print', '-4']]]);
+        }
+        break;
+      }
+      case 'dns-config': {
+        if (platform === 'linux') {
+          const resolv = await runReadOnly('resolvectl', ['status']);
+          if (resolv.ok && resolv.out) {
+            result = { ok: true, cmd: 'resolvectl status', out: resolv.out };
+          } else {
+            result = {
+              ok: true,
+              cmd: 'dns.getServers()',
+              out: `Active DNS resolvers:\n${dns.getServers().join('\n') || '(none reported)'}`,
+            };
+          }
+        } else {
+          result = {
+            ok: true,
+            cmd: 'dns.getServers()',
+            out: `Active DNS resolvers:\n${dns.getServers().join('\n') || '(none reported)'}`,
+          };
+        }
+        break;
+      }
+      case 'disk-usage': {
+        if (platform === 'win32') {
+          result = await runReadOnlyFirst([
+            ['wmic', ['logicaldisk', 'get', 'caption,freespace,size']],
+          ]);
+        } else {
+          result = await runReadOnlyFirst([
+            ['df', ['-hT', '-x', 'tmpfs', '-x', 'devtmpfs']],
+            ['df', ['-h']],
+          ]);
+        }
+        break;
+      }
+      case 'block-devices': {
+        if (platform === 'linux') {
+          result = await runReadOnlyFirst([
+            ['lsblk', ['-o', 'NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT']],
+          ]);
+        } else {
+          result = await runReadOnlyFirst([['diskutil', ['list']]]);
+        }
+        break;
+      }
+      case 'memory-top': {
+        if (platform === 'linux') {
+          result = await runReadOnlyFirst([
+            ['ps', ['-eo', 'pid,user,%cpu,%mem,rss,comm', '--sort=-rss']],
+          ]);
+        } else if (platform === 'darwin') {
+          result = await runReadOnlyFirst([['ps', ['-Ao', 'pid,user,%cpu,%mem,rss,comm', '-m']]]);
+        } else {
+          result = await runReadOnlyFirst([['tasklist', ['/FO', 'TABLE']]]);
+        }
+        break;
+      }
+      case 'failed-services': {
+        result = await runReadOnlyFirst([
+          ['systemctl', ['--failed', '--no-pager', '--plain']],
+          ['rc-status', ['--crashed']],
+        ]);
+        if (result.ok && !result.out) {
+          result.out = '0 failed services reported.';
+        }
+        break;
+      }
+      case 'kernel-errors': {
+        result = await runReadOnlyFirst([
+          ['journalctl', ['-p', 'err', '-b', '--no-pager', '-n', '35']],
+          ['dmesg', ['--level=err,warn']],
+        ]);
+        break;
+      }
+      case 'boot-time': {
+        const [summary, blame] = await Promise.all([
+          runReadOnly('systemd-analyze', []),
+          runReadOnly('systemd-analyze', ['blame']),
+        ]);
+        result = {
+          ok: summary.ok || blame.ok,
+          cmd: 'systemd-analyze && systemd-analyze blame',
+          out: [summary.out, blame.out.split(/\r?\n/).slice(0, 15).join('\n')].filter(Boolean).join('\n\n'),
+        };
+        break;
+      }
+      case 'selinux-apparmor': {
+        if (platform === 'linux') {
+          const [sel, aa] = await Promise.all([
+            runReadOnly('sestatus', []),
+            runReadOnly('aa-status', []),
+          ]);
+          if (sel.out) {
+            result = { ok: true, cmd: 'sestatus', out: sel.out };
+          } else if (aa.out) {
+            result = { ok: true, cmd: 'aa-status', out: aa.out };
+          } else {
+            const getenf = await runReadOnly('getenforce', []);
+            result = {
+              ok: getenf.ok,
+              cmd: 'getenforce / aa-status',
+              out: getenf.out || 'No SELinux or AppArmor CLI accessible without elevated privileges.',
+            };
+          }
+        } else {
+          const [sip, gk] = await Promise.all([
+            runReadOnly('csrutil', ['status']),
+            runReadOnly('spctl', ['--status']),
+          ]);
+          result = {
+            ok: sip.ok || gk.ok,
+            cmd: 'csrutil status && spctl --status',
+            out: [sip.out, gk.out].filter(Boolean).join('\n'),
+          };
+        }
+        break;
+      }
+      case 'security-updates': {
+        if (platform === 'linux') {
+          const osInfo = await readLocalOsRelease();
+          if (osInfo.distroFamily === 'fedora') {
+            result = await runReadOnlyFirst([
+              ['dnf', ['updateinfo', 'list', 'security', '--available']],
+              ['dnf', ['check-update', '--quiet']],
+            ]);
+          } else if (osInfo.distroFamily === 'debian') {
+            result = await runReadOnlyFirst([['apt', ['list', '--upgradable']]]);
+          } else if (osInfo.distroFamily === 'arch') {
+            result = await runReadOnlyFirst([
+              ['checkupdates', []],
+              ['pacman', ['-Qu']],
+            ]);
+          } else if (osInfo.distroFamily === 'opensuse') {
+            result = await runReadOnlyFirst([
+              ['zypper', ['--non-interactive', 'list-patches', '--category', 'security']],
+            ]);
+          } else if (osInfo.distroFamily === 'alpine') {
+            result = await runReadOnlyFirst([['apk', ['version', '-l', '<']]]);
+          } else {
+            result = await runReadOnlyFirst([
+              ['dnf', ['check-update', '--quiet']],
+              ['apt', ['list', '--upgradable']],
+              ['pacman', ['-Qu']],
+              ['zypper', ['--non-interactive', 'list-updates']],
+              ['apk', ['version', '-l', '<']],
+            ]);
+          }
+          if (result.ok && !result.out) {
+            result.out = 'No pending updates reported by local package manager (read-only check).';
+          }
+        } else {
+          result = await runReadOnlyFirst([['brew', ['outdated']]]);
+        }
+        break;
+      }
+      case 'logged-users': {
+        if (platform === 'win32') {
+          result = await runReadOnlyFirst([['query', ['user']]]);
+        } else {
+          result = await runReadOnlyFirst([['who', ['-u']], ['who', []]]);
+        }
+        break;
+      }
+      case 'ssh-hardening': {
+        result = await runReadOnlyFirst([['sshd', ['-T']]]);
+        if (result.out) {
+          const important = result.out
+            .split(/\r?\n/)
+            .filter((l) =>
+              /^(permitrootlogin|passwordauthentication|permitemptypasswords|pubkeyauthentication|port|maxauthtries|x11forwarding)\s/i.test(l)
+            );
+          if (important.length > 0) result.out = important.join('\n');
+        }
+        break;
+      }
+      case 'flatpak-apps': {
+        result = await runReadOnlyFirst([
+          ['flatpak', ['list', '--app', '--columns=application,version,branch']],
+        ]);
+        break;
+      }
+    }
+
+    const clipped = (result.out || 'No output returned (tool may not be installed or requires local user permission).')
+      .split(/\r?\n/)
+      .slice(0, 60)
+      .join('\n')
+      .slice(0, 8000);
+
+    res.json({
+      checkId,
+      commandLabel: result.cmd || checkMeta.commandHint,
+      platform,
+      ok: result.ok,
+      output: clipped,
+      durationMs: Date.now() - started,
       checkedAt: new Date().toISOString(),
     });
   });
@@ -1153,6 +1590,359 @@ async function startServer() {
     } finally {
       clearTimeout(timer);
     }
+  });
+
+  // --- Real WiFi & Broadband Speed Test APIs (Ookla Speedtest + Official MPTC/TRC Probes) ---
+  const speedRateBuckets = new Map<string, number[]>();
+  const ooklaServerCache = new Map<string, { expiresAt: number; servers: SpeedTestServer[] }>();
+  const knownOoklaServers = new Map<string, SpeedTestServer>();
+
+  async function fetchOoklaServersByQuery(searchQuery: string): Promise<SpeedTestServer[]> {
+    const key = searchQuery.toLowerCase();
+    const cached = ooklaServerCache.get(key);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.servers;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6000);
+    try {
+      const url = `https://www.speedtest.net/api/js/servers?engine=js&https_functional=true&limit=25&search=${encodeURIComponent(searchQuery)}`;
+      const upstream = await fetch(url, {
+        method: 'GET',
+        redirect: 'error',
+        signal: controller.signal,
+        headers: {
+          'User-Agent': 'CyberVerse-SpeedTest/1.0',
+          Accept: 'application/json',
+        },
+      });
+      if (!upstream.ok) {
+        throw new Error(`Speedtest server directory returned HTTP ${upstream.status}.`);
+      }
+      const rawJson = await upstream.json();
+      const servers = normalizeOoklaServerList(rawJson);
+      for (const s of servers) {
+        knownOoklaServers.set(s.id, s);
+      }
+      ooklaServerCache.set(key, { expiresAt: Date.now() + 5 * 60_000, servers });
+      return servers;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  function isDirectLoopbackRequest(req: express.Request): boolean {
+    const remoteAddr = (req.socket.remoteAddress || '').toLowerCase();
+    const isLoopbackRemote =
+      remoteAddr === '127.0.0.1' || remoteAddr === '::1' || remoteAddr === '::ffff:127.0.0.1';
+    const host = (req.hostname || '').toLowerCase();
+    const isLoopbackHost = host === 'localhost' || host === '127.0.0.1' || host === '::1';
+    return isLoopbackRemote && isLoopbackHost && !req.headers['x-forwarded-for'];
+  }
+
+  app.get('/api/speedtest/servers', async (req, res) => {
+    const clientIp = req.ip || 'unknown';
+    if (isGenericRateLimited(speedRateBuckets, clientIp, 25)) {
+      res.status(429).json({ error: 'Too many speed test server requests. Please wait a moment.' });
+      return;
+    }
+    const query = sanitizeSpeedtestSearchQuery(req.query?.search);
+    try {
+      const [servers, cliCheck] = await Promise.all([
+        fetchOoklaServersByQuery(query),
+        isDirectLoopbackRequest(req)
+          ? runReadOnly('speedtest', ['--version'], 2000)
+          : Promise.resolve({ ok: false, out: '' }),
+      ]);
+      res.json({
+        query,
+        servers,
+        localCliAvailable: Boolean(cliCheck.ok && cliCheck.out),
+        isDirectLocalhost: isDirectLoopbackRequest(req),
+        fetchedAt: new Date().toISOString(),
+      });
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'Unable to reach Ookla Speedtest server directory right now.',
+      });
+    }
+  });
+
+  app.post('/api/speedtest/ookla-test', async (req, res) => {
+    const clientIp = req.ip || 'unknown';
+    if (isGenericRateLimited(speedRateBuckets, clientIp, 10)) {
+      res.status(429).json({ error: 'Too many speed tests. Please wait a minute before testing again.' });
+      return;
+    }
+
+    const serverId = sanitizeOoklaServerId(req.body?.serverId);
+    if (!serverId) {
+      res.status(400).json({ error: 'Select a valid Ookla Speedtest server ID.' });
+      return;
+    }
+
+    let server = knownOoklaServers.get(serverId) ?? null;
+    if (!server) {
+      try {
+        await fetchOoklaServersByQuery(sanitizeSpeedtestSearchQuery(req.body?.search));
+        server = knownOoklaServers.get(serverId) ?? null;
+      } catch {
+        server = null;
+      }
+    }
+    if (!server || !isAllowedOoklaHost(server.host)) {
+      res.status(400).json({ error: 'Unknown or unverified Speedtest server. Refresh the server list and try again.' });
+      return;
+    }
+
+    const hostname = server.host.split(':')[0];
+    try {
+      const resolved = await dns.lookup(hostname, { all: true });
+      if (!resolved.length || resolved.some((entry) => isBlockedAddress(entry.address, entry.family))) {
+        res.status(403).json({ error: 'Speedtest server resolved to a blocked address range.' });
+        return;
+      }
+    } catch {
+      res.status(422).json({ error: `Could not resolve DNS for ${hostname}.` });
+      return;
+    }
+
+    const baseUrl = `https://${server.host}`;
+    const pingSamples: Array<number | null> = [];
+    for (let i = 0; i < 4; i += 1) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 3500);
+      const t0 = performance.now();
+      try {
+        const resp = await fetch(`${baseUrl}/hello`, {
+          method: 'GET',
+          redirect: 'error',
+          signal: ctrl.signal,
+          headers: { 'User-Agent': 'CyberVerse-SpeedTest/1.0', 'Cache-Control': 'no-store' },
+        });
+        if (!resp.ok) {
+          pingSamples.push(null);
+        } else {
+          await resp.text();
+          pingSamples.push(Number((performance.now() - t0).toFixed(1)));
+        }
+      } catch {
+        pingSamples.push(null);
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    const latency = calculateLatencyStats(pingSamples);
+    if (latency.packetLossPct === 100) {
+      res.status(502).json({ error: `Speedtest server ${server.sponsor} (${server.name}) did not respond.` });
+      return;
+    }
+
+    // Real bounded HTTPS download (2 MB)
+    const dlSize = 2_000_000;
+    let downloadMbps = 0;
+    let webTtfbMs: number | null = null;
+    {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 9000);
+      const t0 = performance.now();
+      try {
+        const resp = await fetch(`${baseUrl}/download?size=${dlSize}&nocache=${Date.now()}`, {
+          method: 'GET',
+          redirect: 'error',
+          signal: ctrl.signal,
+          headers: { 'User-Agent': 'CyberVerse-SpeedTest/1.0', 'Cache-Control': 'no-store' },
+        });
+        webTtfbMs = Number((performance.now() - t0).toFixed(1));
+        if (resp.ok) {
+          const buf = await resp.arrayBuffer();
+          const totalMs = Math.max(1, performance.now() - t0);
+          downloadMbps = calculateMbps(buf.byteLength, totalMs);
+        }
+      } catch {
+        downloadMbps = 0;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    // Real bounded HTTPS upload (512 KB)
+    const ulSize = 512_000;
+    let uploadMbps = 0;
+    {
+      const payload = new Uint8Array(ulSize);
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 9000);
+      const t0 = performance.now();
+      try {
+        const resp = await fetch(`${baseUrl}/upload?nocache=${Date.now()}`, {
+          method: 'POST',
+          redirect: 'error',
+          signal: ctrl.signal,
+          headers: {
+            'User-Agent': 'CyberVerse-SpeedTest/1.0',
+            'Content-Type': 'application/octet-stream',
+            'Cache-Control': 'no-store',
+          },
+          body: payload,
+        });
+        if (resp.ok) {
+          await resp.text();
+          const totalMs = Math.max(1, performance.now() - t0);
+          uploadMbps = calculateMbps(ulSize, totalMs);
+        }
+      } catch {
+        uploadMbps = 0;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    const result: SpeedTestResult = {
+      id: `SPD-${Date.now().toString(36).toUpperCase()}`,
+      provider: 'ookla',
+      serverLabel: server.sponsor,
+      serverLocation: [server.name, server.country].filter(Boolean).join(', '),
+      ispOrEdge: server.host,
+      downloadMbps,
+      uploadMbps,
+      pingMs: latency.avgPingMs,
+      jitterMs: latency.jitterMs,
+      packetLossPct: latency.packetLossPct,
+      webTtfbMs,
+      streamingQuality: classifyStreamingQuality(downloadMbps),
+      score: computeQosScore({
+        downloadMbps,
+        uploadMbps,
+        pingMs: latency.avgPingMs,
+        jitterMs: latency.jitterMs,
+        packetLossPct: latency.packetLossPct,
+      }),
+      testedFrom: 'server',
+      checkedAt: new Date().toISOString(),
+    };
+
+    res.json(result);
+  });
+
+  app.get('/api/speedtest/mptc-check', async (req, res) => {
+    const clientIp = req.ip || 'unknown';
+    if (isGenericRateLimited(speedRateBuckets, clientIp, 15)) {
+      res.status(429).json({ error: 'Too many MPTC portal checks. Please wait a moment.' });
+      return;
+    }
+
+    const targets: Array<{ id: 'mptc-portal' | 'trc-portal'; label: string; url: string }> = [
+      { id: 'mptc-portal', label: 'MPTC Official Portal', url: 'https://www.mptc.gov.kh/' },
+      { id: 'trc-portal', label: 'TRC Cambodia Regulator', url: 'https://www.trc.gov.kh/' },
+    ];
+
+    const probes: MptcEndpointProbe[] = await Promise.all(
+      targets.map(async (target) => {
+        const samples: Array<number | null> = [];
+        let lastStatus: number | null = null;
+        let firstTtfb: number | null = null;
+        let lastError: string | undefined;
+
+        for (let i = 0; i < 3; i += 1) {
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 4500);
+          const t0 = performance.now();
+          try {
+            const resp = await fetch(target.url, {
+              method: 'HEAD',
+              redirect: 'follow',
+              signal: ctrl.signal,
+              headers: { 'User-Agent': 'CyberVerse-MPTC-QoS-Check/1.0', 'Cache-Control': 'no-store' },
+            });
+            const elapsed = Number((performance.now() - t0).toFixed(1));
+            lastStatus = resp.status;
+            if (firstTtfb === null) firstTtfb = elapsed;
+            samples.push(elapsed);
+          } catch (err) {
+            samples.push(null);
+            lastError = err instanceof Error ? err.message : 'Timeout or unreachable';
+          } finally {
+            clearTimeout(timer);
+          }
+        }
+
+        const stats = calculateLatencyStats(samples);
+        const reachable = stats.packetLossPct < 100;
+        return {
+          id: target.id,
+          label: target.label,
+          url: target.url,
+          reachable,
+          statusCode: lastStatus,
+          ttfbMs: firstTtfb,
+          avgPingMs: reachable ? stats.avgPingMs : null,
+          jitterMs: reachable ? stats.jitterMs : null,
+          packetLossPct: stats.packetLossPct,
+          checkedAt: new Date().toISOString(),
+          ...(reachable ? {} : { error: lastError || 'Unreachable' }),
+        };
+      })
+    );
+
+    const payload: MptcCheckResult = {
+      officialApiAvailable: false,
+      noticeEn: MPTC_OFFICIAL_INFO.noticeEn,
+      noticeKm: MPTC_OFFICIAL_INFO.noticeKm,
+      officialLinks: {
+        portalUrl: MPTC_OFFICIAL_INFO.portalUrl,
+        playStoreUrl: MPTC_OFFICIAL_INFO.playStoreUrl,
+        appStoreUrl: MPTC_OFFICIAL_INFO.appStoreUrl,
+        supportEmail: MPTC_OFFICIAL_INFO.supportEmail,
+        trcQosEmail: MPTC_OFFICIAL_INFO.trcQosEmail,
+      },
+      probes,
+      checkedAt: new Date().toISOString(),
+    };
+    res.json(payload);
+  });
+
+  app.post('/api/speedtest/local-cli', async (req, res) => {
+    if (!enforceLocalOnly(req, res, 6)) return;
+    const rawServerId = req.body?.serverId;
+    const serverId = rawServerId ? sanitizeOoklaServerId(rawServerId) : null;
+    if (rawServerId && !serverId) {
+      res.status(400).json({ error: 'Invalid numeric Ookla server ID.' });
+      return;
+    }
+
+    const args = ['--accept-license', '--accept-gdpr', '--format=json'];
+    if (serverId) args.push(`--server-id=${serverId}`);
+
+    try {
+      const { stdout } = await execFileAsync('speedtest', args, {
+        timeout: 45_000,
+        maxBuffer: 256 * 1024,
+        windowsHide: true,
+      });
+      const json = JSON.parse(String(stdout || '').trim());
+      const parsed = parseOoklaCliJson(json);
+      if (!parsed) {
+        res.status(502).json({ error: 'Ookla CLI finished without readable speed metrics.' });
+        return;
+      }
+      res.json(parsed);
+    } catch {
+      res.status(501).json({
+        error:
+          'Official Ookla "speedtest" CLI is not installed on this device. Install it from speedtest.net/apps/cli or use Browser WiFi / Ookla Server mode.',
+      });
+    }
+  });
+
+  // Ensure unknown /api/* routes return JSON 404 instead of SPA index.html
+  app.use('/api', (_req, res) => {
+    res.status(404).json({
+      apiMissing: true,
+      error: 'API endpoint not found. Pull the latest CyberVerse code and restart your local server.',
+    });
   });
 
   if (!IS_PROD) {

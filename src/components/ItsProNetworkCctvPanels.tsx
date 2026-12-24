@@ -30,6 +30,7 @@ import {
 } from '../lib/itsProEngines';
 import type { SavedCctvProfile, SavedSubnetPreset } from '../lib/itsWorkspace';
 import type { Language } from '../lib/types';
+import { WifiSpeedTestCard } from './WifiSpeedTestCard';
 
 function CopyBtn({
   text,
@@ -93,6 +94,9 @@ export function NetworkBasicPanel({
 
   return (
     <div className="space-y-6">
+      {/* Live WiFi Speed Test (Cloudflare, Ookla Cambodia & MPTC QoS) */}
+      <WifiSpeedTestCard lang={lang} />
+
       {/* IPv4 Subnet / CIDR Calculator */}
       <section className="lg-glass rounded-[22px] p-5 sm:p-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">

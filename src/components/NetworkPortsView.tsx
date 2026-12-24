@@ -16,6 +16,7 @@ import { BandwidthChartsPanel } from './BandwidthChartsPanel';
 import { GeoAttackGlobeCanvas } from './GeoAttackGlobeCanvas';
 import { LivePortCheckCard } from './LivePortCheckCard';
 import { SeverityText } from './SeverityText';
+import { WifiSpeedTestCard } from './WifiSpeedTestCard';
 
 interface NetworkPortsViewProps {
   nodes: NetworkNode[];
@@ -155,6 +156,9 @@ export function NetworkPortsView({
 
   return (
     <div className="space-y-6">
+      {/* Live WiFi & Broadband Speed Test (Cloudflare Browser WiFi, Ookla Speedtest Cambodia & MPTC QoS) */}
+      <WifiSpeedTestCard lang={lang} onRecordScan={onRecordScan} />
+
       {/* Real Multi-Port TCP Reachability Check & History */}
       <LivePortCheckCard lang={lang} onRecordScan={onRecordScan} />
 
