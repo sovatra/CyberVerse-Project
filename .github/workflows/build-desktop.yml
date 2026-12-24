@@ -30,7 +30,7 @@ jobs:
               release/*.deb
               release/*.rpm
           - platform: macos
-            os: macos-latest
+            os: macos-15-intel
             builder_cmd: npx electron-builder --mac dmg zip --config electron-builder.yml --publish never
             artifact_glob: |
               release/*.dmg

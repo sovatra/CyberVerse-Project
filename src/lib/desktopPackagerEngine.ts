@@ -394,7 +394,7 @@ export function buildGithubWorkflowYaml(rawConfig: DesktopPackagerConfig): strin
     '              release/*.deb',
     '              release/*.rpm',
     '          - platform: macos',
-    '            os: macos-latest',
+    '            os: macos-15-intel',
     `            builder_cmd: npx electron-builder --mac ${macTargets} --config electron-builder.yml --publish never`,
     '            artifact_glob: |',
     '              release/*.dmg',

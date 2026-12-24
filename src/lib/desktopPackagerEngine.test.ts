@@ -67,7 +67,7 @@ test('buildGithubWorkflowYaml and generateAllPackagerFiles emit all 5 clean arti
   const wf = buildGithubWorkflowYaml(DEFAULT_PACKAGER_CONFIG);
   assert.ok(wf.includes('windows-latest'));
   assert.ok(wf.includes('ubuntu-latest'));
-  assert.ok(wf.includes('macos-latest'));
+  assert.ok(wf.includes('macos-15-intel'));
   assert.ok(wf.includes('release/*.rpm'));
   assert.ok(wf.includes('actions/checkout@v7'));
   assert.ok(wf.includes('actions/upload-artifact@v7'));
