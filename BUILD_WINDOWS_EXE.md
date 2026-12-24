@@ -6,8 +6,9 @@ See **[`BUILD_CROSS_PLATFORM.md`](./BUILD_CROSS_PLATFORM.md)** for full **Window
 ```powershell
 npm install
 npm install -D electron electron-builder
-$env:ELECTRON_BUILD="true"
 npm run build
-npx electron-builder --win nsis --config electron-builder.yml
+npm run build:desktop-server
+$env:CSC_IDENTITY_AUTO_DISCOVERY="false"
+npx electron-builder --win nsis portable --config electron-builder.yml --publish never
 ```
-Output: `release\CyberVerse-Setup-0.0.0-win-x64.exe`
+Output: `release\CyberVerse-Setup-1.0.0-win-x64.exe` & `release\CyberVerse-Portable-1.0.0-win-x64.exe`

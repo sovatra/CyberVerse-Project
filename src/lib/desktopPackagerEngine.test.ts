@@ -52,6 +52,8 @@ test('buildElectronBuilderYaml includes embedded server bundle and Fedora rpm ta
   assert.ok(yaml.includes('target: nsis'));
   assert.ok(yaml.includes('target: portable'));
   assert.ok(yaml.includes('target: dmg'));
+  assert.ok(!yaml.includes('${target}'));
+  assert.ok(yaml.includes('artifactName: "${productName}-Setup-${version}-win-${arch}.${ext}"'));
 });
 
 test('buildFedoraScript includes rpm-build check and dnf install instruction', () => {
@@ -67,6 +69,10 @@ test('buildGithubWorkflowYaml and generateAllPackagerFiles emit all 5 clean arti
   assert.ok(wf.includes('ubuntu-latest'));
   assert.ok(wf.includes('macos-latest'));
   assert.ok(wf.includes('release/*.rpm'));
+  assert.ok(wf.includes('actions/checkout@v7'));
+  assert.ok(wf.includes('actions/upload-artifact@v7'));
+  assert.ok(wf.includes('AllowDevelopmentWithoutDevLicense'));
+  assert.ok(wf.includes('winCodeSign-2.6.0'));
 
   const files = generateAllPackagerFiles(DEFAULT_PACKAGER_CONFIG);
   assert.equal(files.length, 5);

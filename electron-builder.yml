@@ -18,6 +18,7 @@ asar: true
 
 extraMetadata:
   main: electron/main.cjs
+  version: "1.0.0"
 
 win:
   icon: public/icons/cyberverse.ico
@@ -28,7 +29,6 @@ win:
     - target: portable
       arch:
         - x64
-  artifactName: "${productName}-${version}-win-${arch}-${target}.${ext}"
 
 nsis:
   oneClick: false
@@ -38,6 +38,7 @@ nsis:
   createStartMenuShortcut: true
   shortcutName: CyberVerse
   deleteAppDataOnUninstall: false
+  artifactName: "${productName}-Setup-${version}-win-${arch}.${ext}"
 
 portable:
   artifactName: "${productName}-Portable-${version}-win-${arch}.${ext}"
