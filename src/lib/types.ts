@@ -3,6 +3,7 @@ export type Severity = 'critical' | 'high' | 'medium' | 'low' | 'info';
 export type IncidentStatus = 'open' | 'investigating' | 'contained' | 'resolved';
 
 export type NavSection =
+  | 'aegis'
   | 'endpoint'
   | 'mobile'
   | 'itspro'

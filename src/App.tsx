@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { AdminDashboardView } from './components/AdminDashboardView';
+import { AegisZeroView } from './components/AegisZeroView';
 import { AlertRulesView } from './components/AlertRulesView';
 import { AuthGateModal } from './components/AuthGateModal';
 import { CommandPaletteModal } from './components/CommandPaletteModal';
@@ -194,7 +195,7 @@ export default function App() {
     open: false,
   });
 
-  const [activeSection, setActiveSection] = useState<NavSection>('endpoint');
+  const [activeSection, setActiveSection] = useState<NavSection>('aegis');
   const [threats, setThreats] = useState<ThreatEvent[]>(() =>
     dedupeById(loadStored(STORAGE_KEYS.threats, [] as ThreatEvent[]))
   );
@@ -681,12 +682,12 @@ export default function App() {
   const verifiedAdminAccess = canRenderAdminDashboard(isAppAdmin, cloudUid, session);
 
   const navigateSection = (section: NavSection) => {
-    setActiveSection(resolveSafeSection(section, verifiedAdminAccess, 'endpoint'));
+    setActiveSection(resolveSafeSection(section, verifiedAdminAccess, 'aegis'));
   };
 
   useEffect(() => {
     if (activeSection === 'admin' && !verifiedAdminAccess) {
-      setActiveSection('endpoint');
+      setActiveSection('aegis');
     }
   }, [activeSection, verifiedAdminAccess]);
 
@@ -703,7 +704,7 @@ export default function App() {
       setIsAppAdmin(false);
       setCloudUid(null);
       setUserSuspendedReason(null);
-      setActiveSection((prev) => resolveSafeSection(prev, false, 'endpoint'));
+      setActiveSection((prev) => resolveSafeSection(prev, false, 'aegis'));
     }
     sessionRef.current = nextSession;
     setSession(nextSession);
@@ -823,7 +824,7 @@ export default function App() {
     setIsAppAdmin(false);
     setCloudUid(null);
     setUserSuspendedReason(null);
-    setActiveSection('endpoint');
+    setActiveSection('aegis');
     sessionRef.current = null;
     setSession(null);
   };
@@ -1110,7 +1111,7 @@ export default function App() {
             setCloudUid(null);
             setUserSuspendedReason(null);
             setSession(guest);
-            setActiveSection('endpoint');
+            setActiveSection('aegis');
           }}
         />
         <AuthGateModal
@@ -1235,6 +1236,10 @@ export default function App() {
           />
         }
       >
+
+        {activeSection === 'aegis' && (
+          <AegisZeroView lang={lang} onRecordScan={handleRecordUnifiedScan} />
+        )}
 
         {activeSection === 'endpoint' &&
           (!appConfig.endpointShieldEnabled && !verifiedAdminAccess ? (

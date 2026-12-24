@@ -19,6 +19,7 @@ import {
   Settings,
   ShieldCheck,
   Smartphone,
+  Sparkles,
   Sun,
   UserCheck,
   Wrench,
@@ -265,6 +266,49 @@ export function SidebarLayout({
           aria-label="Primary security modules"
           className={collapsed ? 'space-y-2.5 px-2 py-4' : 'space-y-6 px-3 py-5'}
         >
+          {/* Exclusive Flagship Anti-AI Defense — Always at the very top */}
+          <div className="space-y-1">
+            <button
+              type="button"
+              onClick={() => handleNavigate('aegis')}
+              title={
+                lang === 'km'
+                  ? 'AEGIS ZERO — ការពារប្រព័ន្ធរបស់អ្នកពីអា AI ចង្រៃដែលដើរ hack របស់គេ'
+                  : 'AEGIS ZERO — Anti-AI Attack Defense'
+              }
+              aria-label={collapsed ? 'AEGIS ZERO' : undefined}
+              aria-current={activeSection === 'aegis' ? 'page' : undefined}
+              className={`group relative flex w-full overflow-hidden rounded-2xl border text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 ${
+                collapsed ? 'items-center justify-center p-2.5' : 'flex-col gap-1 px-3 py-3'
+              } ${
+                activeSection === 'aegis'
+                  ? 'border-emerald-400/55 bg-[radial-gradient(ellipse_at_top_right,rgba(16,185,129,0.28),transparent_70%),rgba(6,24,28,0.92)] shadow-[0_0_24px_-8px_rgba(16,185,129,0.65)]'
+                  : 'border-emerald-500/30 bg-[radial-gradient(ellipse_at_top_right,rgba(16,185,129,0.14),transparent_72%),rgba(9,18,29,0.85)] hover:border-emerald-400/50 hover:shadow-[0_0_20px_-10px_rgba(16,185,129,0.5)]'
+              }`}
+            >
+              {collapsed ? (
+                <Sparkles className="h-4.5 w-4.5 shrink-0 text-emerald-300" />
+              ) : (
+                <>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-2 font-mono text-xs font-bold tracking-[0.16em] text-emerald-300">
+                      <Sparkles className="h-4 w-4 shrink-0 text-emerald-300" />
+                      AEGIS ZERO
+                    </span>
+                    <span className="rounded border border-emerald-400/35 bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase text-emerald-200">
+                      TOP
+                    </span>
+                  </div>
+                  <p className="line-clamp-2 text-[11px] leading-snug text-slate-300 group-hover:text-slate-100">
+                    {lang === 'km'
+                      ? 'ការពារប្រព័ន្ធរបស់អ្នកពីអា AI ចង្រៃដែលដើរ hack របស់គេ'
+                      : 'Anti-AI Autonomous Attack Defense'}
+                  </p>
+                </>
+              )}
+            </button>
+          </div>
+
           {/* Core Device Protection */}
           <div className="space-y-1">
             {!collapsed && (
@@ -575,6 +619,13 @@ export function SidebarLayout({
     onClick: () => void;
   }> = [
     {
+      id: 'aegis',
+      label: 'AEGIS',
+      icon: Sparkles,
+      active: activeSection === 'aegis',
+      onClick: () => handleNavigate('aegis'),
+    },
+    {
       id: 'endpoint',
       label: lang === 'km' ? 'កុំព្យូទ័រ' : 'PC Shield',
       icon: Laptop,
@@ -820,19 +871,23 @@ export function SidebarLayout({
       {/* Floating Mobile Liquid Glass Dock */}
       <nav
         aria-label={lang === 'km' ? 'ការរុករកចល័ត' : 'Mobile quick navigation'}
-        className="cv-sidebar fixed inset-x-3 bottom-[max(0.625rem,env(safe-area-inset-bottom))] z-40 grid h-14 grid-cols-4 rounded-[22px] border lg:hidden"
+        className="cv-sidebar fixed inset-x-3 bottom-[max(0.625rem,env(safe-area-inset-bottom))] z-40 grid h-14 grid-cols-5 rounded-[22px] border lg:hidden"
       >
         {mobileTabs.map((tab) => {
           const Icon = tab.icon;
+          const activeClass =
+            tab.id === 'aegis' && tab.active
+              ? 'text-emerald-300'
+              : tab.active
+                ? 'text-sky-400'
+                : 'text-slate-400 hover:text-slate-200';
           return (
             <button
               key={tab.id}
               type="button"
               onClick={tab.onClick}
               aria-current={tab.active ? 'page' : undefined}
-              className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
-                tab.active ? 'text-sky-400' : 'text-slate-400 hover:text-slate-200'
-              }`}
+              className={`relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${activeClass}`}
             >
               <span className="relative inline-flex">
                 <Icon className="h-5 w-5" />

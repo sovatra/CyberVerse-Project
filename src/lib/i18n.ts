@@ -135,6 +135,7 @@ const EN_DICT: TranslationDictionary = {
     governance: 'Governance',
   },
   navItems: {
+    aegis: 'AEGIS ZERO',
     endpoint: 'Endpoint Shield',
     mobile: 'Mobile Shield & Repair',
     itspro: 'System Command Hub',
@@ -152,6 +153,7 @@ const EN_DICT: TranslationDictionary = {
     admin: 'Admin Console',
   },
   sectionTitles: {
+    aegis: 'AEGIS ZERO — Anti-AI Attack Defense',
     endpoint: 'CyberVerse Endpoint Shield',
     mobile: 'Mobile Shield & Repair Hub',
     itspro: 'System Command Hub',
@@ -302,6 +304,7 @@ const KM_DICT: TranslationDictionary = {
     governance: 'ការគ្រប់គ្រង និងរបាយការណ៍',
   },
   navItems: {
+    aegis: 'AEGIS ZERO',
     endpoint: 'ការពារប្រព័ន្ធ & មេរោគ',
     mobile: 'ការពារ & ជួសជុលទូរស័ព្ទ',
     itspro: 'មជ្ឈមណ្ឌលបច្ចេកទេស',
@@ -319,6 +322,7 @@ const KM_DICT: TranslationDictionary = {
     admin: 'ផ្ទាំងគ្រប់គ្រង Admin',
   },
   sectionTitles: {
+    aegis: 'AEGIS ZERO · ការពារពីអា AI ចង្រៃ',
     endpoint: 'ការពារប្រព័ន្ធ & មេរោគ',
     mobile: 'ការពារ & ជួសជុលទូរស័ព្ទ',
     itspro: 'មជ្ឈមណ្ឌលបច្ចេកទេស',

@@ -9,6 +9,7 @@ import {
   Network,
   PackageSearch,
   ScrollText,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
 import { downloadTextFile } from '../lib/incidentResponse';
@@ -28,6 +29,8 @@ interface ScanHistoryTrendsCardProps {
 
 function kindMeta(kind: UnifiedScanKind, isKm: boolean) {
   switch (kind) {
+    case 'aegis':
+      return { icon: Sparkles, label: 'AEGIS ZERO', color: 'text-emerald-300' };
     case 'port':
       return { icon: Network, label: isKm ? 'Port Check' : 'Port Check', color: 'text-sky-400' };
     case 'cve':

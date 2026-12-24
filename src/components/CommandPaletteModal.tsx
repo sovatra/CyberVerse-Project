@@ -16,6 +16,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Smartphone,
+  Sparkles,
   Wrench,
   X,
 } from 'lucide-react';
@@ -84,6 +85,11 @@ export function CommandPaletteModal({
 
   const items = useMemo<SearchItem[]>(() => {
     const tools: Array<{ id: NavSection; label: string; desc: string }> = [
+      {
+        id: 'aegis',
+        label: lang === 'km' ? 'AEGIS ZERO — ការពារពីអា AI ចង្រៃ' : 'AEGIS ZERO — Anti-AI Attack Defense',
+        desc: 'Live website/API scanner, ARTEX/AI bot log detector, prompt-injection guard, hardening rules',
+      },
       { id: 'endpoint', label: t.navItems.endpoint, desc: 'Windows, macOS, Linux, SHA-256 inspector' },
       { id: 'mobile', label: t.navItems.mobile, desc: 'iOS, Android, HarmonyOS repair, APK/QR/SMS scanner, ADB' },
       { id: 'itspro', label: t.navItems.itspro, desc: '43 Quick Repairs, BSOD, Anti-Hack, Subnet/RJ45, CCTV RTSP/PoE/HDD' },
@@ -223,6 +229,8 @@ export function CommandPaletteModal({
     if (item.icon === 'file') return <ShieldAlert className="h-4 w-4 text-amber-400" />;
     if (item.icon === 'node') return <Server className="h-4 w-4 text-sky-400" />;
     switch (item.navIcon) {
+      case 'aegis':
+        return <Sparkles className="h-4 w-4 text-emerald-300" />;
       case 'endpoint':
         return <Laptop className="h-4 w-4 text-sky-400" />;
       case 'mobile':

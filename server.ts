@@ -55,6 +55,12 @@ import {
   type SpeedTestServer,
 } from './src/lib/speedTestEngine.ts';
 import { validateWebhookUrl } from './src/lib/realWorkspace.ts';
+import {
+  AEGIS_FIXED_PROBE_PATHS,
+  parseRobotsTxtForAiBots,
+  scoreAegisExposure,
+  type AegisPathProbe,
+} from './src/lib/aegisZeroEngine.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -1934,6 +1940,210 @@ async function startServer() {
         error:
           'Official Ookla "speedtest" CLI is not installed on this device. Install it from speedtest.net/apps/cli or use Browser WiFi / Ookla Server mode.',
       });
+    }
+  });
+
+  // AEGIS ZERO: Read-only live website/API AI-exposure scanner (SSRF-hardened, DNS-pinned)
+  const aegisRateBuckets = new Map<string, number[]>();
+
+  const fetchPinnedHttpsPath = (
+    ip: string,
+    hostname: string,
+    family: number,
+    reqPath: string,
+    maxBytes: number
+  ): Promise<{
+    reachable: boolean;
+    statusCode: number | null;
+    headers: Record<string, string | null>;
+    bodySnippet: string;
+    tlsValid: boolean;
+    tlsProtocol: string | null;
+  }> => {
+    return new Promise((resolve) => {
+      const req = https.request(
+        {
+          host: ip,
+          port: 443,
+          path: reqPath,
+          method: 'GET',
+          servername: hostname,
+          family: family === 6 ? 6 : 4,
+          rejectUnauthorized: false,
+          timeout: 4500,
+          headers: {
+            Host: hostname,
+            'User-Agent': 'CyberVerse-AegisZero-DefensiveAudit/1.0',
+            Accept: 'text/plain,application/json,text/html;q=0.8,*/*;q=0.5',
+            'Accept-Encoding': 'identity',
+          },
+        },
+        (upstream) => {
+          const sock = upstream.socket as tls.TLSSocket | undefined;
+          const tlsValid = Boolean(sock && sock.authorized);
+          const tlsProtocol = sock && typeof sock.getProtocol === 'function' ? sock.getProtocol() : null;
+          const headers: Record<string, string | null> = {};
+          for (const [k, v] of Object.entries(upstream.headers)) {
+            if (Array.isArray(v)) headers[k.toLowerCase()] = v.join(', ').slice(0, 260);
+            else if (typeof v === 'string') headers[k.toLowerCase()] = v.slice(0, 260);
+            else headers[k.toLowerCase()] = null;
+          }
+
+          let received = 0;
+          const chunks: Buffer[] = [];
+          upstream.on('data', (chunk: Buffer) => {
+            if (received < maxBytes) {
+              const slice = chunk.subarray(0, Math.max(0, maxBytes - received));
+              chunks.push(slice);
+              received += slice.length;
+            }
+            if (received >= maxBytes) {
+              upstream.destroy();
+            }
+          });
+          const finalize = () => {
+            resolve({
+              reachable: true,
+              statusCode: upstream.statusCode ?? null,
+              headers,
+              bodySnippet: Buffer.concat(chunks).toString('utf8'),
+              tlsValid,
+              tlsProtocol,
+            });
+          };
+          upstream.on('end', finalize);
+          upstream.on('close', finalize);
+          upstream.on('error', finalize);
+        }
+      );
+
+      req.on('timeout', () => {
+        req.destroy();
+        resolve({
+          reachable: false,
+          statusCode: null,
+          headers: {},
+          bodySnippet: '',
+          tlsValid: false,
+          tlsProtocol: null,
+        });
+      });
+
+      req.on('error', () => {
+        resolve({
+          reachable: false,
+          statusCode: null,
+          headers: {},
+          bodySnippet: '',
+          tlsValid: false,
+          tlsProtocol: null,
+        });
+      });
+
+      req.end();
+    });
+  };
+
+  app.post('/api/aegis/scan-url', async (req, res) => {
+    const clientIp = req.ip || 'unknown';
+    if (isGenericRateLimited(aegisRateBuckets, clientIp, 10)) {
+      res.status(429).json({ error: 'Rate limit exceeded (10 scans/min). Please wait a moment and try again.' });
+      return;
+    }
+
+    const rawDomain = typeof req.body?.domain === 'string' ? req.body.domain : '';
+    const check = isValidPublicDomainSyntax(rawDomain);
+    if (!check.ok) {
+      res.status(400).json({ error: check.error });
+      return;
+    }
+    const { domain } = check;
+    const start = Date.now();
+
+    let resolved: Array<{ address: string; family: number }>;
+    try {
+      resolved = await dns.lookup(domain, { all: true });
+    } catch {
+      res.status(422).json({ error: `Could not resolve DNS for ${domain}.` });
+      return;
+    }
+    if (!resolved.length || resolved.some((entry) => isBlockedAddress(entry.address, entry.family))) {
+      res.status(403).json({
+        error: 'Target resolved to a private, loopback, or reserved IP range and cannot be scanned.',
+      });
+      return;
+    }
+
+    const target = resolved.find((r) => r.family === 4) ?? resolved[0];
+
+    try {
+      const [rootRes, robotsRes, ...pathResults] = await Promise.all([
+        fetchPinnedHttpsPath(target.address, domain, target.family, '/', 2048),
+        fetchPinnedHttpsPath(target.address, domain, target.family, '/robots.txt', 16384),
+        ...AEGIS_FIXED_PROBE_PATHS.map((entry) =>
+          fetchPinnedHttpsPath(target.address, domain, target.family, entry.path, 2048)
+        ),
+      ]);
+
+      const robots = parseRobotsTxtForAiBots(robotsRes.bodySnippet, robotsRes.statusCode);
+      const pathProbes: AegisPathProbe[] = AEGIS_FIXED_PROBE_PATHS.map((spec, idx) => {
+        const probe = pathResults[idx];
+        const status = probe.statusCode;
+        const ct = (probe.headers['content-type'] || '').toLowerCase();
+        const body = probe.bodySnippet;
+        const looksLikeHtml = ct.includes('text/html') || /^\s*<!doctype\s+html/i.test(body) || /<html[\s>]/i.test(body);
+
+        let exposed = false;
+        let note = status === null ? 'Unreachable / Timeout' : `HTTP ${status}`;
+
+        if (spec.path === '/.well-known/security.txt') {
+          note = status === 200 && !looksLikeHtml ? 'Published' : status === null ? 'Unreachable' : `Not published (HTTP ${status})`;
+        } else if (spec.path === '/.env') {
+          exposed = status === 200 && !looksLikeHtml && /^[A-Z0-9_]{2,}\s*=/m.test(body);
+          note = exposed ? 'EXPOSED — env key/value content readable!' : status === 200 && looksLikeHtml ? 'Protected (SPA fallback)' : `Blocked / Not found (HTTP ${status ?? '-'})`;
+        } else if (spec.path === '/.git/config') {
+          exposed = status === 200 && !looksLikeHtml && /\[(?:core|remote)\b/i.test(body);
+          note = exposed ? 'EXPOSED — git repository config readable!' : status === 200 && looksLikeHtml ? 'Protected (SPA fallback)' : `Blocked / Not found (HTTP ${status ?? '-'})`;
+        } else if (spec.path === '/openapi.json' || spec.path === '/swagger.json') {
+          exposed = status === 200 && !looksLikeHtml && (ct.includes('json') || /"(?:openapi|swagger)"/i.test(body));
+          note = exposed ? 'Publicly readable API schema' : status === 200 && looksLikeHtml ? 'Not exposed (SPA fallback)' : `Protected / Not found (HTTP ${status ?? '-'})`;
+        } else if (spec.path === '/graphql') {
+          exposed = (status === 200 || status === 400) && !looksLikeHtml && (ct.includes('json') || /graphql/i.test(body));
+          note = exposed ? 'GraphQL endpoint responds publicly' : status === 200 && looksLikeHtml ? 'Not exposed (SPA fallback)' : `Protected / Not found (HTTP ${status ?? '-'})`;
+        } else if (spec.path === '/server-status') {
+          exposed = status === 200 && /apache server status|total accesses/i.test(body);
+          note = exposed ? 'EXPOSED — Apache server metrics readable!' : `Protected / Not found (HTTP ${status ?? '-'})`;
+        } else if (spec.path === '/wp-login.php') {
+          exposed = status === 200 && /(?:wp-login|user_login|wordpress)/i.test(body);
+          note = exposed ? 'WordPress login page publicly accessible' : `Not exposed (HTTP ${status ?? '-'})`;
+        }
+
+        return {
+          path: spec.path,
+          label: spec.label,
+          severity: spec.severity,
+          statusCode: status,
+          exposed,
+          note,
+        };
+      });
+
+      const result = scoreAegisExposure({
+        domain,
+        resolvedIp: target.address,
+        reachable: rootRes.reachable,
+        statusCode: rootRes.statusCode,
+        tlsValid: rootRes.tlsValid,
+        tlsProtocol: rootRes.tlsProtocol,
+        headers: rootRes.headers,
+        robots,
+        pathProbes,
+        latencyMs: Date.now() - start,
+      });
+
+      res.json(result);
+    } catch {
+      res.status(502).json({ error: `AEGIS ZERO scan failed to reach ${domain}.` });
     }
   });
 
