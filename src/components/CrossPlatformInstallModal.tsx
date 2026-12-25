@@ -242,8 +242,8 @@ export function CrossPlatformInstallModal({
                   </p>
                   <p className="text-xs leading-relaxed text-slate-400">
                     {isKm
-                      ? 'Github Actions បាន Build កម្មវិធីពិតសម្រាប់ Windows, macOS និង Linux រួចរាល់ហើយ ប៉ុន្តែឯកសារមិនទាន់ត្រូវបានភ្ជាប់ចូល GitHub Release ទេ ទើប User ទាញយកផ្ទាល់មិនទាន់បាន។'
-                      : 'GitHub Actions has already compiled native apps for Windows, macOS, and Linux, but they are stored as private workflow artifacts instead of attached to a public Release.'}
+                      ? 'Github Actions បាន Build កម្មវិធីពិតសម្រាប់កុំព្យូទ័ររួចរាល់ហើយ ប៉ុន្តែឯកសារមិនទាន់ត្រូវបានភ្ជាប់ចូល GitHub Release ទេ ទើប User ទាញយកផ្ទាល់មិនទាន់បាន។'
+                      : 'GitHub Actions has already compiled native desktop installers, but they are stored as private workflow artifacts instead of attached to a public Release.'}
                   </p>
                 </div>
                 <button
@@ -257,7 +257,15 @@ export function CrossPlatformInstallModal({
               </div>
 
               {latestRun && latestRun.artifacts.length > 0 && (
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <div
+                  className={`grid grid-cols-1 gap-2 ${
+                    latestRun.artifacts.length === 1
+                      ? 'sm:grid-cols-1'
+                      : latestRun.artifacts.length === 2
+                        ? 'sm:grid-cols-2'
+                        : 'sm:grid-cols-3'
+                  }`}
+                >
                   {latestRun.artifacts.map((art) => {
                     const meta = OS_META[art.platform];
                     const Icon = meta.icon;
@@ -320,8 +328,8 @@ export function CrossPlatformInstallModal({
                   {isKm ? 'ដើម្បីឱ្យ User ទាំងអស់ចុច 1-Click ទាញយកបានភ្លាមៗ (ម្ចាស់គម្រោងធ្វើតែម្តង)៖ ' : 'One-time owner step to enable public 1-click downloads: '}
                 </strong>
                 {isKm
-                  ? 'Push workflow ថ្មីឡើង GitHub ហើយចុច Run "Build Desktop Apps" (វានឹងបង្ហោះ .exe / .dmg / .rpm / .deb / .AppImage ចូល Releases ស្វ័យប្រវត្តិ) ឬ Upload ឯកសារទាំង ៣ ពី Build ខាងលើចូល Release ផ្ទាល់។ បន្ទាប់មក ប៊ូតុងលើវេបសាយនេះនឹងក្លាយជា 1-Click ទាញយកផ្ទាល់ស្វ័យប្រវត្តិ!'
-                  : 'Re-run the updated "Build Desktop Apps" workflow on GitHub (now auto-publishes to Releases on any tag or manual dispatch) or upload the 3 built files to your Release. CyberVerse automatically switches to direct 1-click downloads the moment they are published.'}
+                  ? 'Push workflow ថ្មីឡើង GitHub ហើយចុច Re-run "Build Desktop Apps" (វានឹងបង្ហោះ .exe / .AppImage / .rpm / .deb / .dmg ចូល Releases ស្វ័យប្រវត្តិ ទោះ macOS runner ជាប់គាំងក៏ដោយ) ឬ Upload ឯកសារពី Build ខាងលើចូល Release ផ្ទាល់។ បន្ទាប់មក ប៊ូតុងលើវេបសាយនេះនឹងក្លាយជា 1-Click ទាញយកផ្ទាល់ស្វ័យប្រវត្តិ!'
+                  : 'Push the updated workflow to GitHub and re-run "Build Desktop Apps" (now auto-publishes Windows and Linux installers even if the macOS runner stalls) or upload the built files above directly to your Release.'}
               </div>
             </div>
           )}

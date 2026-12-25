@@ -1715,41 +1715,44 @@ async function startServer() {
               created_at?: string;
             }>;
           };
-          const goodRun = (runsData.workflow_runs ?? []).find(
-            (r) => r.conclusion === 'success' && /desktop/i.test(r.name || '')
-          );
-          if (goodRun) {
+          const desktopRuns = (runsData.workflow_runs ?? []).filter((r) => /desktop/i.test(r.name || ''));
+          for (const run of desktopRuns) {
             let artifacts: LatestBuildRunInfo['artifacts'] = [];
             try {
               const artRes = await fetch(
-                `https://api.github.com/repos/${DESKTOP_REPO}/actions/runs/${goodRun.id}/artifacts`,
+                `https://api.github.com/repos/${DESKTOP_REPO}/actions/runs/${run.id}/artifacts`,
                 { headers: ghHeaders, signal: AbortSignal.timeout(7000) }
               );
               if (artRes.ok) {
                 const artJson = (await artRes.json()) as {
                   artifacts?: Array<{ name?: string; size_in_bytes?: number; expired?: boolean }>;
                 };
-                artifacts = (artJson.artifacts ?? []).map((a) => ({
-                  name: String(a.name || 'installer'),
-                  platform: mapArtifactPlatform(String(a.name || '')),
-                  sizeBytes: typeof a.size_in_bytes === 'number' ? a.size_in_bytes : 0,
-                  sizeLabel: formatBytesMb(typeof a.size_in_bytes === 'number' ? a.size_in_bytes : 0),
-                  expired: Boolean(a.expired),
-                }));
+                artifacts = (artJson.artifacts ?? [])
+                  .filter((a) => !a.expired)
+                  .map((a) => ({
+                    name: String(a.name || 'installer'),
+                    platform: mapArtifactPlatform(String(a.name || '')),
+                    sizeBytes: typeof a.size_in_bytes === 'number' ? a.size_in_bytes : 0,
+                    sizeLabel: formatBytesMb(typeof a.size_in_bytes === 'number' ? a.size_in_bytes : 0),
+                    expired: Boolean(a.expired),
+                  }));
               }
             } catch {
               artifacts = [];
             }
 
-            latestBuildRun = {
-              id: goodRun.id,
-              name: goodRun.name || 'Build Desktop Apps',
-              status: goodRun.status || 'completed',
-              conclusion: goodRun.conclusion ?? null,
-              url: goodRun.html_url || actionsUrl,
-              createdAt: goodRun.created_at || new Date().toISOString(),
-              artifacts,
-            };
+            if (artifacts.length > 0 || !latestBuildRun) {
+              latestBuildRun = {
+                id: run.id,
+                name: run.name || 'Build Desktop Apps',
+                status: run.status || 'completed',
+                conclusion: run.conclusion ?? null,
+                url: run.html_url || actionsUrl,
+                createdAt: run.created_at || new Date().toISOString(),
+                artifacts,
+              };
+            }
+            if (artifacts.length > 0) break;
           }
         }
       }

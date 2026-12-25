@@ -74,6 +74,10 @@ test('buildGithubWorkflowYaml and generateAllPackagerFiles emit all 5 clean arti
   assert.ok(wf.includes('actions/upload-artifact@v7'));
   assert.ok(wf.includes('AllowDevelopmentWithoutDevLicense'));
   assert.ok(wf.includes('winCodeSign-2.6.0'));
+  assert.ok(wf.includes("continue-on-error: ${{ matrix.platform == 'macos' }}"));
+  assert.ok(wf.includes('always()'));
+  assert.ok(wf.includes('fail_on_unmatched_files: false'));
+  assert.ok(wf.includes('check_files'));
 
   const files = generateAllPackagerFiles(DEFAULT_PACKAGER_CONFIG);
   assert.equal(files.length, 5);
