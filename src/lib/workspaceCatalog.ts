@@ -1,0 +1,263 @@
+import type { Language, NavSection } from './types';
+
+export type PillarId = 'command' | 'endpoints' | 'defense' | 'governance';
+
+export interface WorkspacePillarMeta {
+  id: PillarId;
+  code: string;
+  sectionHeaderEn: string;
+  sectionHeaderKm: string;
+  labelEn: string;
+  labelKm: string;
+  summaryEn: string;
+  summaryKm: string;
+}
+
+export interface WorkspaceToolEntry {
+  id: NavSection;
+  pillar: PillarId;
+  titleEn: string;
+  titleKm: string;
+  shortEn: string;
+  shortKm: string;
+  descEn: string;
+  descKm: string;
+  keywords: string;
+  guestLocked?: boolean;
+  adminOnly?: boolean;
+  flagship?: boolean;
+}
+
+export const WORKSPACE_PILLARS: WorkspacePillarMeta[] = [
+  {
+    id: 'command',
+    code: '01',
+    sectionHeaderEn: 'COMMAND',
+    sectionHeaderKm: 'មជ្ឈមណ្ឌលបញ្ជា',
+    labelEn: 'Command & AI Defense',
+    labelKm: 'មជ្ឈមណ្ឌលបញ្ជា & ការពារ AI',
+    summaryEn: 'Real-time autonomous AI attack protection, executive posture, and incident triage.',
+    summaryKm: 'ការពារការវាយប្រហារដោយ AI ស្វ័យប្រវត្តិ ទិដ្ឋភាពរួម SOC និងការដោះស្រាយឧប្បត្តិហេតុ។',
+  },
+  {
+    id: 'endpoints',
+    code: '02',
+    sectionHeaderEn: 'ENDPOINTS',
+    sectionHeaderKm: 'ឧបករណ៍ & ជួសជុល',
+    labelEn: 'Endpoint & Field Lab',
+    labelKm: 'ឧបករណ៍ & មជ្ឈមណ្ឌលជួសជុល',
+    summaryEn: 'Cross-OS malware audits, iOS/Android repair, 43 safe OS repairs, and subnet/CCTV calculators.',
+    summaryKm: 'ការពារកុំព្យូទ័រ (Win/macOS/Linux), ជួសជុលទូរស័ព្ទ និងជួសជុលសុវត្ថិភាព ៤៣ មុខ។',
+  },
+  {
+    id: 'defense',
+    code: '03',
+    sectionHeaderEn: 'DEFENSE LAB',
+    sectionHeaderKm: 'បន្ទប់ការពារ & បណ្តាញ',
+    labelEn: 'Network & App Security',
+    labelKm: 'បណ្តាញ & ការវាយតម្លៃសុវត្ថិភាព',
+    summaryEn: '3D Earth GeoIP telemetry, live SSL/TLS grading, OSV vulnerability scans, SQLi & WiFi speed tests.',
+    summaryKm: 'ផែនដី 3D Geo-IP, វិភាគ SSL/TLS ផ្ទាល់, ស្កេន CVE, SQLi និងវាស់ល្បឿន WiFi។',
+  },
+  {
+    id: 'governance',
+    code: '04',
+    sectionHeaderEn: 'GOVERNANCE',
+    sectionHeaderKm: 'អភិបាលកិច្ច & របាយការណ៍',
+    labelEn: 'Governance & Delivery',
+    labelKm: 'ការគ្រប់គ្រង, PDF & Desktop',
+    summaryEn: 'Automated escalation rules, executive PDF reporting, native desktop packaging & workspace studio.',
+    summaryKm: 'ច្បាប់ជូនដំណឹង, របាយការណ៍ PDF, បង្កើតកម្មវិធី (.exe/.rpm/.dmg) និងការកំណត់។',
+  },
+];
+
+export const WORKSPACE_TOOLS: WorkspaceToolEntry[] = [
+  // 01 Command & AI Defense
+  {
+    id: 'overview',
+    pillar: 'command',
+    titleEn: 'Overview',
+    titleKm: 'ទិដ្ឋភាពរួម SOC',
+    shortEn: 'Command Grid',
+    shortKm: 'ទិដ្ឋភាពរួម',
+    descEn: 'AEGIS ZERO posture, real threat activity telemetry, 3D global map, and endpoint inventory status.',
+    descKm: 'ស្ថានភាព AEGIS ZERO, សកម្មភាពគំរាមកំហែងផ្ទាល់, ផែនដី 3D និងស្ថានភាពឧបករណ៍។',
+    keywords: 'overview dashboard posture telemetry command grid',
+  },
+  {
+    id: 'aegis',
+    pillar: 'command',
+    titleEn: 'AEGIS Monitor',
+    titleKm: 'AEGIS ZERO',
+    shortEn: 'Anti-AI Defense',
+    shortKm: 'ការពារពី AI Hack',
+    descEn: 'Live website/API exposure probe, AI-agent crawler detector, prompt-injection shield & hardening rules.',
+    descKm: 'ស្កេន Website/API ផ្ទាល់ រក AI Bot ក្នុង Logs ការពារ Prompt Injection និងបង្កើតច្បាប់បិទ។',
+    keywords: 'aegis zero ai anti-bot prompt injection waf scanner',
+    flagship: true,
+  },
+  {
+    id: 'threats',
+    pillar: 'command',
+    titleEn: 'Threat Feed',
+    titleKm: 'លំហូរគំរាមកំហែង',
+    shortEn: 'Live Incidents',
+    shortKm: 'ឧប្បត្តិហេតុផ្ទាល់',
+    descEn: 'Live GeoIP lookup & real server log import with SLA triage checklists and analyst assignment.',
+    descKm: 'ពិនិត្យ IP ផ្ទាល់ នាំចូល Log ពិត និងដោះស្រាយតាមជំហាន SLA។',
+    keywords: 'threats incident feed triage siem checklist analyst logs',
+  },
+  // 02 Endpoint & Field Lab
+  {
+    id: 'endpoint',
+    pillar: 'endpoints',
+    titleEn: 'Endpoint Shield',
+    titleKm: 'ការពារកុំព្យូទ័រ',
+    shortEn: 'PC & OS Audit',
+    shortKm: 'ស្កេនមេរោគ PC',
+    descEn: 'Windows, macOS, Linux & appliance protection with local in-browser SHA-256 & entropy analysis.',
+    descKm: 'ការពារ Windows, macOS, Linux រួមទាំងឆែកឯកសារ SHA-256 ផ្ទាល់ក្នុង Browser។',
+    keywords: 'endpoint malware rootkit sha256 windows macos linux quarantine',
+  },
+  {
+    id: 'mobile',
+    pillar: 'endpoints',
+    titleEn: 'Mobile Shield & Repair',
+    titleKm: 'ការពារ & ជួសជុលទូរស័ព្ទ',
+    shortEn: 'iOS & Android',
+    shortKm: 'iOS & Android',
+    descEn: 'iOS, iPadOS & Android posture checks, APK/QR/SMS link screening, and guided repair workflows.',
+    descKm: 'ត្រួតពិនិត្យសុវត្ថិភាព iPhone, iPad, Android និងជំហានជួសជុលដោយសុវត្ថិភាព។',
+    keywords: 'mobile ios android ipad apk qr sms adb repair',
+  },
+  {
+    id: 'itspro',
+    pillar: 'endpoints',
+    titleEn: 'System Command Hub',
+    titleKm: 'មជ្ឈមណ្ឌលបច្ចេកទេស (43)',
+    shortEn: '43 Safe Repairs',
+    shortKm: '៤៣ មុខងារជួសជុល',
+    descEn: '43 non-destructive repairs, magic-byte file verifier, IPv4 CIDR/RJ45 & CCTV/RTSP calculators.',
+    descKm: '៤៣ មុខងារជួសជុលឥតបាត់ទិន្នន័យ ឆែក Magic Bytes គណនា Subnet/RJ45 និង CCTV។',
+    keywords: 'itspro repairs 43 magic byte subnet cctv rtsp poe bsod',
+  },
+  // 03 Network & App Security
+  {
+    id: 'network',
+    pillar: 'defense',
+    titleEn: 'Network & 3D Geo-IP',
+    titleKm: 'ផែនដី 3D & ច្រកបណ្តាញ',
+    shortEn: 'Globe & Ports',
+    shortKm: 'ផែនដី 3D & Ports',
+    descEn: '3D Earth attack globe, Natural Earth map, continent heatmap, topology, and firewall port auditor.',
+    descKm: 'ផែនដី 3D Geo-IP ផែនទីពិភពលោក ផែនទីកម្តៅ និងសវនកម្មច្រក Firewall។',
+    keywords: 'network 3d globe geoip heatmap topology ports firewall',
+  },
+  {
+    id: 'tls',
+    pillar: 'defense',
+    titleEn: 'SSL / TLS & DNS Audit',
+    titleKm: 'វិភាគ SSL / TLS & DNS',
+    shortEn: 'Live HTTPS Grade',
+    shortKm: 'វិភាគ HTTPS ផ្ទាល់',
+    descEn: 'Live TLS handshake inspection, cipher grading, HSTS/CSP headers, and DNS SPF/DMARC/CAA check.',
+    descKm: 'ពិនិត្យវិញ្ញាបនបត្រ HTTPS/TLS ផ្ទាល់ Security Headers និងកំណត់ត្រា DNS។',
+    keywords: 'tls ssl https certificate headers dns spf dmarc caa',
+  },
+  {
+    id: 'vulnerabilities',
+    pillar: 'defense',
+    titleEn: 'Vulnerability Scanner',
+    titleKm: 'ស្កេនចំណុចខ្សោយ CVE',
+    shortEn: 'Headers & OSV',
+    shortKm: 'ស្កេន CVE & CORS',
+    descEn: 'Audit HTTP headers, cookie/CORS policies, and bulk-scan manifests against Google OSV.dev CVEs.',
+    descKm: 'ត្រួតពិនិត្យ Headers, CORS និងស្កេនបណ្ណាល័យកម្មវិធីធៀបនឹងទិន្នន័យ OSV.dev CVE។',
+    keywords: 'vulnerability cve osv scanner headers cors cookies',
+  },
+  {
+    id: 'sqli',
+    pillar: 'defense',
+    titleEn: 'SQLi Detection Engine',
+    titleKm: 'រកមើល SQL Injection',
+    shortEn: 'Code & WAF Audit',
+    shortKm: 'វិភាគកូដ SQLi',
+    descEn: 'Static SQL concatenation analyzer and WAF log inspector with parameterized query fixes.',
+    descKm: 'វិភាគកូដ SQL និងកំណត់ហេតុ WAF ដើម្បីរកចំណុច SQL Injection ព្រមទាំងដំណោះស្រាយ។',
+    keywords: 'sqli sql injection waf static analyzer parameterized',
+  },
+  {
+    id: 'toolkit',
+    pillar: 'defense',
+    titleEn: 'WiFi Speed & Forensics',
+    titleKm: 'ល្បឿន WiFi & ពាក្យសម្ងាត់',
+    shortEn: 'Speedtest & Audit',
+    shortKm: 'ល្បឿន WiFi & Email',
+    descEn: 'Live Speedtest + MPTC Cambodia QoS check, saved Wi-Fi guide, email header & k-anonymity password audit.',
+    descKm: 'តេស្តល្បឿន WiFi + MPTC, រកពាក្យសម្ងាត់ Wi-Fi, វិភាគ Email Header និងឆែកពាក្យសម្ងាត់បែកធ្លាយ។',
+    keywords: 'wifi speedtest mptc password breach email header forensics',
+  },
+  // 04 Governance & Delivery
+  {
+    id: 'alerts',
+    pillar: 'governance',
+    titleEn: 'Alert Rules & Webhooks',
+    titleKm: 'ច្បាប់ជូនដំណឹង & Webhook',
+    shortEn: 'Rules & SIEM',
+    shortKm: 'ច្បាប់ & Webhook',
+    descEn: 'Build automated severity escalation rules and forward critical alerts to Slack/SIEM webhooks.',
+    descKm: 'បង្កើតច្បាប់ជូនដំណឹងស្វ័យប្រវត្តិ និងភ្ជាប់ Webhook ទៅ Slack ឬ SIEM ផ្ទាល់។',
+    keywords: 'alert rules webhook slack siem escalation',
+  },
+  {
+    id: 'reports',
+    pillar: 'governance',
+    titleEn: 'Executive PDF & Notes',
+    titleKm: 'របាយការណ៍ PDF & ក្រុម',
+    shortEn: 'PDF & Handoff',
+    shortKm: 'នាំចេញ PDF',
+    descEn: 'Generate formatted executive PDF security posture reports and team investigation handoff notes.',
+    descKm: 'នាំចេញរបាយការណ៍សុវត្ថិភាព PDF ផ្លូវការ និងកំណត់ត្រាសហការក្រុម។',
+    keywords: 'reports pdf export team notes handoff',
+  },
+  {
+    id: 'packager',
+    pillar: 'governance',
+    titleEn: 'Desktop App Packager',
+    titleKm: 'បង្កើត Desktop App',
+    shortEn: '.exe · .rpm · .dmg',
+    shortKm: '.exe · .rpm · .dmg',
+    descEn: 'Configure Electron targets and build native installers for Windows, Fedora Workstation Linux, Ubuntu & macOS.',
+    descKm: 'រៀបចំ Electron build និងទាញយកការណែនាំដំឡើង Windows (.exe), Fedora (.rpm), Ubuntu (.deb), macOS (.dmg)។',
+    keywords: 'desktop packager electron exe rpm fedora appimage deb dmg macos',
+  },
+  {
+    id: 'settings',
+    pillar: 'governance',
+    titleEn: 'Workspace, Themes & Logos',
+    titleKm: 'ការកំណត់, UI & ឡូហ្គោ',
+    shortEn: '3 UIs · 12 Logos',
+    shortKm: 'ប្លង់ 3 & ឡូហ្គោ 12',
+    descEn: 'Manage your account, Cloudflare verification security, 3 selectable UI themes, and 12 brand logos.',
+    descKm: 'គ្រប់គ្រងគណនី ភាសា ទម្រង់ UI ទាំង ៣ ប្លង់ និងស្ទូឌីយ៉ូឡូហ្គោទាំង ១២ ម៉ូដ។',
+    keywords: 'settings profile theme ui obsidian daylight sovereign logo security',
+  },
+];
+
+export function getToolsByPillar(pillar: PillarId): WorkspaceToolEntry[] {
+  return WORKSPACE_TOOLS.filter((tool) => tool.pillar === pillar);
+}
+
+export function getToolEntry(section: NavSection): WorkspaceToolEntry | undefined {
+  return WORKSPACE_TOOLS.find((tool) => tool.id === section);
+}
+
+export function getPillarForSection(section: NavSection): PillarId {
+  return getToolEntry(section)?.pillar ?? 'command';
+}
+
+export function getPillarLabel(pillar: PillarId, lang: Language): string {
+  const found = WORKSPACE_PILLARS.find((p) => p.id === pillar);
+  if (!found) return pillar;
+  return lang === 'km' ? found.labelKm : found.labelEn;
+}

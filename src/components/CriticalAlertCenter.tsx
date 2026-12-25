@@ -42,7 +42,6 @@ interface CriticalAlertCenterProps {
   onAcknowledge: (alertId: string) => void;
   onAcknowledgeAll: () => void;
   onInspectIncident: (incidentId: string) => void;
-  onSimulateCriticalAlert: () => void;
   lang: Language;
   open?: boolean;
   onOpenChange?: (next: boolean) => void;
@@ -86,7 +85,6 @@ export function CriticalAlertCenter({
   onAcknowledge,
   onAcknowledgeAll,
   onInspectIncident,
-  onSimulateCriticalAlert,
   lang,
   open: controlledOpen,
   onOpenChange,
@@ -229,15 +227,6 @@ export function CriticalAlertCenter({
                       <span>{t.criticalBanner.soundMuted}</span>
                     </>
                   )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={onSimulateCriticalAlert}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#111827] px-2.5 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-red-700/70 hover:text-red-300 whitespace-nowrap"
-                >
-                  <AlertTriangle className="h-3.5 w-3.5 text-red-400" />
-                  <span>{t.criticalBanner.simulateCritical}</span>
                 </button>
 
                 {unreadCount > 0 && (

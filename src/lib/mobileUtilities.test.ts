@@ -5,9 +5,9 @@ import {
   buildMobileRepairCsv,
   computeByteEntropy,
   computeMobileHardeningScore,
-  INITIAL_MOBILE_DEVICES,
-  INITIAL_MOBILE_FINDINGS,
   inspectMobileBuffer,
+  type MobileDeviceProfile,
+  type MobilePermissionFinding,
 } from './mobileEngine';
 import {
   analyzeEmailHeaders,
@@ -44,11 +44,39 @@ test('inspectMobileBuffer detects risky Android permissions & HTTP endpoints', (
 });
 
 test('buildMobileRepairCsv neutralizes spreadsheet formula injection', () => {
-  const csv = buildMobileRepairCsv(
-    [{ ...INITIAL_MOBILE_DEVICES[0], name: '=cmd|calc!A1' }],
-    INITIAL_MOBILE_FINDINGS.slice(0, 1),
-    'en'
-  );
+  const sampleDev: MobileDeviceProfile = {
+    id: 'mob-1',
+    name: '=cmd|calc!A1',
+    model: 'Pixel 9',
+    osFamily: 'android',
+    osVersion: 'Android 15',
+    latestOsVersion: 'Android 15',
+    patchLagDays: 0,
+    authorized: true,
+    rootedOrJailbroken: false,
+    developerModeEnabled: false,
+    unknownProfilesCount: 0,
+    batteryHealthPct: 98,
+    batteryCycles: 12,
+    storageUsedGb: 42,
+    storageTotalGb: 128,
+    backgroundDrainScore: 5,
+    lastCheckedAt: '2026-12-24T00:00:00Z',
+  };
+  const sampleFinding: MobilePermissionFinding = {
+    id: 'mf-1',
+    deviceId: 'mob-1',
+    osFamily: 'android',
+    risk: 'high',
+    kind: 'permission',
+    appName: 'SampleApp',
+    packageOrBundle: 'com.sample.app',
+    permission: 'READ_SMS',
+    summary: 'SMS permission',
+    remediation: 'Revoke',
+    status: 'active',
+  };
+  const csv = buildMobileRepairCsv([sampleDev], [sampleFinding], 'en');
   assert.ok(csv.includes('"\'=cmd|calc!A1"'));
 });
 

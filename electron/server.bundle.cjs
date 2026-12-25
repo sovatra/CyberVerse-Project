@@ -20879,14 +20879,14 @@ var require_etag = __commonJS({
   "node_modules/etag/index.js"(exports2, module2) {
     "use strict";
     module2.exports = etag;
-    var crypto = require("crypto");
+    var crypto2 = require("crypto");
     var Stats = require("fs").Stats;
     var toString = Object.prototype.toString;
     function entitytag(entity) {
       if (entity.length === 0) {
         return '"0-2jmj7l5rSw0yVb/vlWAYkK/YBwk"';
       }
-      var hash = crypto.createHash("sha1").update(entity, "utf8").digest("base64").substring(0, 27);
+      var hash = crypto2.createHash("sha1").update(entity, "utf8").digest("base64").substring(0, 27);
       var len = typeof entity === "string" ? Buffer.byteLength(entity, "utf8") : entity.length;
       return '"' + len.toString(16) + "-" + hash + '"';
     }
@@ -23804,11 +23804,11 @@ var require_request = __commonJS({
 // node_modules/cookie-signature/index.js
 var require_cookie_signature = __commonJS({
   "node_modules/cookie-signature/index.js"(exports2) {
-    var crypto = require("crypto");
+    var crypto2 = require("crypto");
     exports2.sign = function(val, secret) {
       if ("string" !== typeof val) throw new TypeError("Cookie value must be provided as a string.");
       if (null == secret) throw new TypeError("Secret key must be provided.");
-      return val + "." + crypto.createHmac("sha256", secret).update(val).digest("base64").replace(/\=+$/, "");
+      return val + "." + crypto2.createHmac("sha256", secret).update(val).digest("base64").replace(/\=+$/, "");
     };
     exports2.unsign = function(val, secret) {
       if ("string" !== typeof val) throw new TypeError("Signed cookie string must be provided.");
@@ -23817,7 +23817,7 @@ var require_cookie_signature = __commonJS({
       return sha1(mac) == sha1(val) ? str : false;
     };
     function sha1(str) {
-      return crypto.createHash("sha1").update(str).digest("hex");
+      return crypto2.createHash("sha1").update(str).digest("hex");
     }
   }
 });
@@ -24791,7 +24791,7 @@ var require_main = __commonJS({
     var fs2 = require("fs");
     var path2 = require("path");
     var os2 = require("os");
-    var crypto = require("crypto");
+    var crypto2 = require("crypto");
     var TIPS = [
       "\u25C8 encrypted .env [www.dotenvx.com]",
       "\u25C8 secrets for agents [www.dotenvx.com]",
@@ -25035,7 +25035,7 @@ var require_main = __commonJS({
       const authTag = ciphertext.subarray(-16);
       ciphertext = ciphertext.subarray(12, -16);
       try {
-        const aesgcm = crypto.createDecipheriv("aes-256-gcm", key, nonce);
+        const aesgcm = crypto2.createDecipheriv("aes-256-gcm", key, nonce);
         aesgcm.setAuthTag(authTag);
         return `${aesgcm.update(ciphertext)}${aesgcm.final()}`;
       } catch (error) {
@@ -25111,6 +25111,7 @@ __export(server_exports, {
 });
 module.exports = __toCommonJS(server_exports);
 var import_node_child_process = require("node:child_process");
+var import_node_crypto = __toESM(require("node:crypto"), 1);
 var import_promises = __toESM(require("node:dns/promises"), 1);
 var import_promises2 = __toESM(require("node:fs/promises"), 1);
 var import_node_https = __toESM(require("node:https"), 1);
@@ -26440,6 +26441,201 @@ async function startServer() {
   app.use(import_express.default.json({ limit: "128kb" }));
   app.get("/api/health", (_req, res) => {
     res.json({ status: "ok", service: "cyberverse" });
+  });
+  const HUMAN_HMAC_KEY = (process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY || "").trim() || import_node_crypto.default.randomBytes(32).toString("hex");
+  const humanRateBuckets = /* @__PURE__ */ new Map();
+  const usedHumanChallenges = /* @__PURE__ */ new Map();
+  const signChallengePayload = (challengeId, answer, issuedAt, expiresAt) => import_node_crypto.default.createHmac("sha256", HUMAN_HMAC_KEY).update(`${challengeId}:${answer}:${issuedAt}:${expiresAt}`).digest("hex");
+  const signVerificationReceipt = (provider, issuedAt, ip) => {
+    const nonce = import_node_crypto.default.randomBytes(8).toString("hex");
+    const sig = import_node_crypto.default.createHmac("sha256", HUMAN_HMAC_KEY).update(`verified:${provider}:${issuedAt}:${ip}:${nonce}`).digest("hex").slice(0, 24);
+    return `CVH-${issuedAt.toString(36).toUpperCase()}-${sig.toUpperCase()}`;
+  };
+  app.get("/api/auth/turnstile-config", (_req, res) => {
+    const siteKey = (process.env.VITE_CLOUDFLARE_TURNSTILE_SITE_KEY || process.env.CLOUDFLARE_TURNSTILE_SITE_KEY || "").trim();
+    const secretConfigured = Boolean((process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY || "").trim());
+    const configured = Boolean(siteKey && secretConfigured);
+    res.json({
+      configured,
+      provider: configured ? "cloudflare-turnstile" : "server-hmac-fallback",
+      siteKey: configured ? siteKey : null,
+      testSiteKeyHint: "1x00000000000000000000AA"
+    });
+  });
+  app.get("/api/auth/human-challenge", (req, res) => {
+    const clientIp = req.ip || "unknown";
+    if (isGenericRateLimited(humanRateBuckets, clientIp, 25)) {
+      res.status(429).json({ error: "Too many verification challenges requested. Please wait a minute." });
+      return;
+    }
+    const now = Date.now();
+    for (const [cid, exp] of usedHumanChallenges.entries()) {
+      if (exp < now) usedHumanChallenges.delete(cid);
+    }
+    const a = import_node_crypto.default.randomInt(12, 42);
+    const b = import_node_crypto.default.randomInt(4, 18);
+    const answer = a + b;
+    const decoy1 = answer + import_node_crypto.default.randomInt(2, 7);
+    const decoy2 = Math.max(2, answer - import_node_crypto.default.randomInt(2, 7));
+    const options = [answer, decoy1, decoy2].sort(() => import_node_crypto.default.randomInt(-1, 2));
+    const distinctOptions = Array.from(new Set(options));
+    while (distinctOptions.length < 3) {
+      distinctOptions.push(answer + distinctOptions.length * 3 + 1);
+    }
+    for (let i = distinctOptions.length - 1; i > 0; i -= 1) {
+      const j = import_node_crypto.default.randomInt(0, i + 1);
+      const tmp = distinctOptions[i];
+      distinctOptions[i] = distinctOptions[j];
+      distinctOptions[j] = tmp;
+    }
+    const challengeId = import_node_crypto.default.randomBytes(12).toString("hex");
+    const issuedAt = now;
+    const expiresAt = now + 5 * 6e4;
+    const signature = signChallengePayload(challengeId, answer, issuedAt, expiresAt);
+    res.json({
+      challengeId,
+      promptEn: `Select the result of ${a} + ${b} to confirm you are human`,
+      promptKm: `\u1787\u17D2\u179A\u17BE\u179F\u179A\u17BE\u179F\u1785\u1798\u17D2\u179B\u17BE\u1799\u1793\u17C3 ${a} + ${b} \u178A\u17BE\u1798\u17D2\u1794\u17B8\u1794\u1789\u17D2\u1787\u17B6\u1780\u17CB\u1790\u17B6\u17A2\u17D2\u1793\u1780\u1787\u17B6\u1798\u1793\u17BB\u179F\u17D2\u179F\u1796\u17B7\u178F`,
+      options: distinctOptions,
+      issuedAt,
+      expiresAt,
+      signature
+    });
+  });
+  app.post("/api/auth/verify-human", async (req, res) => {
+    const clientIp = req.ip || "unknown";
+    if (isGenericRateLimited(humanRateBuckets, clientIp, 25)) {
+      res.status(429).json({
+        ok: false,
+        message: "Too many verification attempts. Wait a minute and retry."
+      });
+      return;
+    }
+    const mode = req.body?.mode === "turnstile" ? "turnstile" : "fallback";
+    if (mode === "turnstile") {
+      const token = typeof req.body?.token === "string" ? req.body.token.trim() : "";
+      if (!token || token.length > 2048) {
+        res.status(400).json({ ok: false, message: "Missing or invalid Cloudflare Turnstile token." });
+        return;
+      }
+      const secret = (process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY || "").trim();
+      if (!secret) {
+        res.status(503).json({
+          ok: false,
+          message: "Cloudflare Turnstile secret key is not configured on this server."
+        });
+        return;
+      }
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5e3);
+      try {
+        const form = new URLSearchParams();
+        form.set("secret", secret);
+        form.set("response", token);
+        if (clientIp && clientIp !== "unknown") {
+          form.set("remoteip", clientIp);
+        }
+        const upstream = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+          method: "POST",
+          signal: controller.signal,
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: form.toString()
+        });
+        if (!upstream.ok) {
+          res.status(502).json({
+            ok: false,
+            message: `Cloudflare Turnstile verification returned HTTP ${upstream.status}.`
+          });
+          return;
+        }
+        const json = await upstream.json();
+        if (!json.success) {
+          res.status(403).json({
+            ok: false,
+            provider: "cloudflare-turnstile",
+            message: `Turnstile check failed (${(json["error-codes"] || ["invalid-input"]).join(", ")}).`
+          });
+          return;
+        }
+        const verifiedAt = (/* @__PURE__ */ new Date()).toISOString();
+        res.json({
+          ok: true,
+          provider: "cloudflare-turnstile",
+          receipt: signVerificationReceipt("cf", Date.now(), clientIp),
+          verifiedAt,
+          hostname: typeof json.hostname === "string" ? json.hostname : void 0
+        });
+        return;
+      } catch {
+        res.status(502).json({
+          ok: false,
+          message: "Could not reach Cloudflare Turnstile verification endpoint."
+        });
+        return;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    const honeypot = typeof req.body?.honeypot === "string" ? req.body.honeypot.trim() : "";
+    if (honeypot.length > 0) {
+      res.status(403).json({
+        ok: false,
+        provider: "server-hmac-fallback",
+        message: "Automated bot submission rejected."
+      });
+      return;
+    }
+    const challengeId = typeof req.body?.challengeId === "string" ? req.body.challengeId.trim() : "";
+    const signature = typeof req.body?.signature === "string" ? req.body.signature.trim() : "";
+    const answer = Number(req.body?.answer);
+    const issuedAt = Number(req.body?.issuedAt);
+    const expiresAt = Number(req.body?.expiresAt);
+    const dwellMs = Number(req.body?.dwellMs);
+    const now = Date.now();
+    if (!/^[a-f0-9]{24}$/.test(challengeId) || !/^[a-f0-9]{64}$/.test(signature) || !Number.isInteger(answer) || !Number.isFinite(issuedAt) || !Number.isFinite(expiresAt)) {
+      res.status(400).json({ ok: false, message: "Invalid verification challenge payload." });
+      return;
+    }
+    if (now > expiresAt || issuedAt > now + 5e3) {
+      res.status(400).json({
+        ok: false,
+        message: "Verification challenge expired. Refresh and try again."
+      });
+      return;
+    }
+    if (usedHumanChallenges.has(challengeId)) {
+      res.status(409).json({
+        ok: false,
+        message: "Challenge already consumed. Refresh for a fresh check."
+      });
+      return;
+    }
+    if (!Number.isFinite(dwellMs) || dwellMs < 350 || now - issuedAt < 350) {
+      res.status(403).json({
+        ok: false,
+        provider: "server-hmac-fallback",
+        message: "Submission completed too quickly for human interaction. Please retry."
+      });
+      return;
+    }
+    const expectedSig = signChallengePayload(challengeId, answer, issuedAt, expiresAt);
+    const sigBuf = Buffer.from(signature, "hex");
+    const expBuf = Buffer.from(expectedSig, "hex");
+    if (sigBuf.length !== expBuf.length || !import_node_crypto.default.timingSafeEqual(sigBuf, expBuf)) {
+      res.status(403).json({
+        ok: false,
+        provider: "server-hmac-fallback",
+        message: "Incorrect verification answer. Try again."
+      });
+      return;
+    }
+    usedHumanChallenges.set(challengeId, expiresAt);
+    res.json({
+      ok: true,
+      provider: "server-hmac-fallback",
+      receipt: signVerificationReceipt("hmac", now, clientIp),
+      verifiedAt: (/* @__PURE__ */ new Date()).toISOString()
+    });
   });
   app.post("/api/diagnose", async (req, res) => {
     const clientIp = req.ip || "unknown";

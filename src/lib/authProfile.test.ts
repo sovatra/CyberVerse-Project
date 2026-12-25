@@ -62,3 +62,26 @@ test('resetLocalPasswordByEmail resets matching local account and blocks unknown
     true
   );
 });
+
+test('federated auth providers and display names resolve correctly', async () => {
+  const { getProviderDisplayName, isFederatedAuthProvider } = await import('./types');
+  const { CLOUDFLARE_UNIVERSAL_TEST_SITE_KEY, CLOUDFLARE_UNIVERSAL_TEST_SECRET_KEY } = await import(
+    './humanVerification'
+  );
+
+  assert.equal(isFederatedAuthProvider('federated-github'), true);
+  assert.equal(isFederatedAuthProvider('federated-microsoft'), true);
+  assert.equal(isFederatedAuthProvider('federated-apple'), true);
+  assert.equal(isFederatedAuthProvider('firebase-google'), true);
+  assert.equal(isFederatedAuthProvider('local'), false);
+  assert.equal(isFederatedAuthProvider('firebase-email'), false);
+
+  assert.equal(getProviderDisplayName('federated-github'), 'GitHub');
+  assert.equal(getProviderDisplayName('federated-microsoft'), 'Microsoft');
+  assert.equal(getProviderDisplayName('federated-apple'), 'Apple');
+  assert.equal(getProviderDisplayName('firebase-google'), 'Google (Cloud Sync)');
+  assert.equal(getProviderDisplayName('local'), 'Local Operator');
+
+  assert.equal(CLOUDFLARE_UNIVERSAL_TEST_SITE_KEY, '1x00000000000000000000AA');
+  assert.equal(CLOUDFLARE_UNIVERSAL_TEST_SECRET_KEY, '1x0000000000000000000000000000000AA');
+});

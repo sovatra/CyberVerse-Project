@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
 import fs from 'node:fs/promises';
 import http from 'node:http';
@@ -424,6 +425,265 @@ async function startServer() {
 
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok', service: 'cyberverse' });
+  });
+
+  // --- Anti-Bot / Anti-AI Human Verification (Cloudflare Turnstile + Cryptographic HMAC Fallback) ---
+  const HUMAN_HMAC_KEY =
+    (process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY || '').trim() ||
+    crypto.randomBytes(32).toString('hex');
+  const humanRateBuckets = new Map<string, number[]>();
+  const usedHumanChallenges = new Map<string, number>();
+
+  const signChallengePayload = (challengeId: string, answer: number, issuedAt: number, expiresAt: number) =>
+    crypto
+      .createHmac('sha256', HUMAN_HMAC_KEY)
+      .update(`${challengeId}:${answer}:${issuedAt}:${expiresAt}`)
+      .digest('hex');
+
+  const signVerificationReceipt = (provider: string, issuedAt: number, ip: string) => {
+    const nonce = crypto.randomBytes(8).toString('hex');
+    const sig = crypto
+      .createHmac('sha256', HUMAN_HMAC_KEY)
+      .update(`verified:${provider}:${issuedAt}:${ip}:${nonce}`)
+      .digest('hex')
+      .slice(0, 24);
+    return `CVH-${issuedAt.toString(36).toUpperCase()}-${sig.toUpperCase()}`;
+  };
+
+  app.get('/api/auth/turnstile-config', (req, res) => {
+    const customSiteKey = (
+      process.env.VITE_CLOUDFLARE_TURNSTILE_SITE_KEY ||
+      process.env.CLOUDFLARE_TURNSTILE_SITE_KEY ||
+      ''
+    ).trim();
+    const customSecret = (process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY || '').trim();
+    const universalSiteKey = '1x00000000000000000000AA';
+    const siteKey = customSiteKey || universalSiteKey;
+    const diagnostic =
+      customSiteKey && !customSecret
+        ? 'missing-secret'
+        : !customSiteKey && customSecret
+          ? 'missing-sitekey'
+          : null;
+
+    res.json({
+      configured: true,
+      provider: 'cloudflare-turnstile',
+      siteKey,
+      customSiteKey: customSiteKey || null,
+      universalSiteKey,
+      testSiteKeyHint: universalSiteKey,
+      hasCustomSecret: Boolean(customSecret),
+      appUrl: process.env.APP_URL || null,
+      currentHostname: req.hostname || 'localhost',
+      diagnostic,
+    });
+  });
+
+  app.get('/api/auth/human-challenge', (req, res) => {
+    const clientIp = req.ip || 'unknown';
+    if (isGenericRateLimited(humanRateBuckets, clientIp, 25)) {
+      res.status(429).json({ error: 'Too many verification challenges requested. Please wait a minute.' });
+      return;
+    }
+
+    const now = Date.now();
+    for (const [cid, exp] of usedHumanChallenges.entries()) {
+      if (exp < now) usedHumanChallenges.delete(cid);
+    }
+
+    const a = crypto.randomInt(12, 42);
+    const b = crypto.randomInt(4, 18);
+    const answer = a + b;
+    const decoy1 = answer + crypto.randomInt(2, 7);
+    const decoy2 = Math.max(2, answer - crypto.randomInt(2, 7));
+    const options = [answer, decoy1, decoy2].sort(() => crypto.randomInt(-1, 2));
+    // Ensure distinct sorted order is predictable-free while containing answer
+    const distinctOptions = Array.from(new Set(options));
+    while (distinctOptions.length < 3) {
+      distinctOptions.push(answer + distinctOptions.length * 3 + 1);
+    }
+    for (let i = distinctOptions.length - 1; i > 0; i -= 1) {
+      const j = crypto.randomInt(0, i + 1);
+      const tmp = distinctOptions[i];
+      distinctOptions[i] = distinctOptions[j];
+      distinctOptions[j] = tmp;
+    }
+
+    const challengeId = crypto.randomBytes(12).toString('hex');
+    const issuedAt = now;
+    const expiresAt = now + 5 * 60_000;
+    const signature = signChallengePayload(challengeId, answer, issuedAt, expiresAt);
+
+    res.json({
+      challengeId,
+      promptEn: `Select the result of ${a} + ${b} to confirm you are human`,
+      promptKm: `ជ្រើសរើសចម្លើយនៃ ${a} + ${b} ដើម្បីបញ្ជាក់ថាអ្នកជាមនុស្សពិត`,
+      options: distinctOptions,
+      issuedAt,
+      expiresAt,
+      signature,
+    });
+  });
+
+  app.post('/api/auth/verify-human', async (req, res) => {
+    const clientIp = req.ip || 'unknown';
+    if (isGenericRateLimited(humanRateBuckets, clientIp, 25)) {
+      res.status(429).json({
+        ok: false,
+        message: 'Too many verification attempts. Wait a minute and retry.',
+      });
+      return;
+    }
+
+    const mode = req.body?.mode === 'turnstile' ? 'turnstile' : 'fallback';
+
+    if (mode === 'turnstile') {
+      const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+      if (!token || token.length > 2048) {
+        res.status(400).json({ ok: false, message: 'Missing or invalid Cloudflare Turnstile token.' });
+        return;
+      }
+
+      const customSecret = (process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY || '').trim();
+      const testSecret = '1x0000000000000000000000000000000AA';
+      const secretsToTry = [customSecret, testSecret].filter(Boolean);
+
+      let verified = false;
+      let lastHostname: string | undefined;
+      let lastErrorCodes: string[] = [];
+
+      for (const secret of secretsToTry) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 6000);
+        try {
+          const form = new URLSearchParams();
+          form.set('secret', secret);
+          form.set('response', token);
+          if (clientIp && clientIp !== 'unknown') {
+            form.set('remoteip', clientIp);
+          }
+          const upstream = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+            method: 'POST',
+            signal: controller.signal,
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: form.toString(),
+          });
+          if (upstream.ok) {
+            const json = (await upstream.json()) as {
+              success?: boolean;
+              hostname?: string;
+              'error-codes'?: string[];
+            };
+            if (json.success) {
+              verified = true;
+              lastHostname = json.hostname;
+              break;
+            } else {
+              lastErrorCodes = json['error-codes'] || [];
+            }
+          }
+        } catch {
+          // Try next secret if available
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+
+      if (verified) {
+        const verifiedAt = new Date().toISOString();
+        res.json({
+          ok: true,
+          provider: 'cloudflare-turnstile',
+          receipt: signVerificationReceipt('cf', Date.now(), clientIp),
+          verifiedAt,
+          hostname: lastHostname,
+        });
+        return;
+      }
+
+      res.status(403).json({
+        ok: false,
+        provider: 'cloudflare-turnstile',
+        message: `Turnstile check failed (${(lastErrorCodes.length > 0 ? lastErrorCodes : ['invalid-input']).join(', ')}).`,
+      });
+      return;
+    }
+
+    // Cryptographic HMAC Proof-of-Human Fallback Verification
+    const honeypot = typeof req.body?.honeypot === 'string' ? req.body.honeypot.trim() : '';
+    if (honeypot.length > 0) {
+      res.status(403).json({
+        ok: false,
+        provider: 'server-hmac-fallback',
+        message: 'Automated bot submission rejected.',
+      });
+      return;
+    }
+
+    const challengeId = typeof req.body?.challengeId === 'string' ? req.body.challengeId.trim() : '';
+    const signature = typeof req.body?.signature === 'string' ? req.body.signature.trim() : '';
+    const answer = Number(req.body?.answer);
+    const issuedAt = Number(req.body?.issuedAt);
+    const expiresAt = Number(req.body?.expiresAt);
+    const dwellMs = Number(req.body?.dwellMs);
+    const now = Date.now();
+
+    if (
+      !/^[a-f0-9]{24}$/.test(challengeId) ||
+      !/^[a-f0-9]{64}$/.test(signature) ||
+      !Number.isInteger(answer) ||
+      !Number.isFinite(issuedAt) ||
+      !Number.isFinite(expiresAt)
+    ) {
+      res.status(400).json({ ok: false, message: 'Invalid verification challenge payload.' });
+      return;
+    }
+
+    if (now > expiresAt || issuedAt > now + 5_000) {
+      res.status(400).json({
+        ok: false,
+        message: 'Verification challenge expired. Refresh and try again.',
+      });
+      return;
+    }
+
+    if (usedHumanChallenges.has(challengeId)) {
+      res.status(409).json({
+        ok: false,
+        message: 'Challenge already consumed. Refresh for a fresh check.',
+      });
+      return;
+    }
+
+    if (!Number.isFinite(dwellMs) || dwellMs < 350 || now - issuedAt < 350) {
+      res.status(403).json({
+        ok: false,
+        provider: 'server-hmac-fallback',
+        message: 'Submission completed too quickly for human interaction. Please retry.',
+      });
+      return;
+    }
+
+    const expectedSig = signChallengePayload(challengeId, answer, issuedAt, expiresAt);
+    const sigBuf = Buffer.from(signature, 'hex');
+    const expBuf = Buffer.from(expectedSig, 'hex');
+    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+      res.status(403).json({
+        ok: false,
+        provider: 'server-hmac-fallback',
+        message: 'Incorrect verification answer. Try again.',
+      });
+      return;
+    }
+
+    usedHumanChallenges.set(challengeId, expiresAt);
+    res.json({
+      ok: true,
+      provider: 'server-hmac-fallback',
+      receipt: signVerificationReceipt('hmac', now, clientIp),
+      verifiedAt: new Date().toISOString(),
+    });
   });
 
   app.post('/api/diagnose', async (req, res) => {

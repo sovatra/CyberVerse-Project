@@ -243,6 +243,39 @@ export interface CriticalAlertNotification {
   acknowledged: boolean;
 }
 
+export type AuthProviderKind =
+  | 'firebase-google'
+  | 'firebase-github'
+  | 'firebase-microsoft'
+  | 'firebase-apple'
+  | 'firebase-email'
+  | 'federated-github'
+  | 'federated-microsoft'
+  | 'federated-apple'
+  | 'local';
+
+export function isFirebaseAuthProvider(provider?: string): boolean {
+  return Boolean(provider && provider.startsWith('firebase-'));
+}
+
+export function isFederatedAuthProvider(provider?: string): boolean {
+  return Boolean(
+    provider &&
+      (provider.startsWith('firebase-') || provider.startsWith('federated-')) &&
+      provider !== 'firebase-email'
+  );
+}
+
+export function getProviderDisplayName(provider?: AuthProviderKind): string {
+  if (!provider) return 'Local';
+  if (provider === 'firebase-google') return 'Google (Cloud Sync)';
+  if (provider === 'firebase-github' || provider === 'federated-github') return 'GitHub';
+  if (provider === 'firebase-microsoft' || provider === 'federated-microsoft') return 'Microsoft';
+  if (provider === 'firebase-apple' || provider === 'federated-apple') return 'Apple';
+  if (provider === 'firebase-email') return 'Firebase Email';
+  return 'Local Operator';
+}
+
 export interface UserSession {
   mode: 'user' | 'guest';
   id: string;
@@ -250,7 +283,7 @@ export interface UserSession {
   email: string;
   role: string;
   signedInAt: string;
-  authProvider?: 'firebase-google' | 'local';
+  authProvider?: AuthProviderKind;
 }
 
 export type OsFamily = 'windows' | 'macos' | 'linux' | 'other';

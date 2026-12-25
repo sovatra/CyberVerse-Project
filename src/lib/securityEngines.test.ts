@@ -27,13 +27,10 @@ import {
 import {
   calculateByteEntropy,
   evaluateLocalFileSignals,
-  generateDeepScanFinding,
-  INITIAL_ENDPOINT_DEVICES,
-  INITIAL_ENDPOINT_FINDINGS,
   summarizeEndpointFindings,
 } from './endpointEngine';
 import { getTranslations } from './i18n';
-import type { AlertRule, HostTlsProfile, ThreatEvent } from './types';
+import type { AlertRule, EndpointFileFinding, HostTlsProfile, ThreatEvent } from './types';
 
 test('vulnScanner flags missing headers, unsafe CORS, and vulnerable packages', () => {
   const rawHeaders = [
@@ -268,18 +265,47 @@ test('authSession enforces guest read-only gate and validates local sign-in and 
   );
 });
 
-test('endpointEngine summarizes risk tiers, generates deep scan rootkit artifacts, and scores local files', () => {
-  const winFindings = INITIAL_ENDPOINT_FINDINGS.filter((f) => f.deviceId === 'DEV-WIN-01');
-  const summary = summarizeEndpointFindings(winFindings);
+test('endpointEngine summarizes risk tiers and scores local files cleanly', () => {
+  const sampleFindings: EndpointFileFinding[] = [
+    {
+      id: 'F1',
+      deviceId: 'D1',
+      fileName: 'dropper.exe',
+      filePath: 'C:\\Temp\\dropper.exe',
+      fileSizeKb: 420,
+      riskLevel: 'critical',
+      threatType: 'Trojan',
+      detectionLayer: 'kernel',
+      signature: 'Test.Crit',
+      sha256: 'abc',
+      reason: 'Unsigned service',
+      recommendation: 'Delete',
+      status: 'active',
+      detectedAt: '2026-12-24T00:00:00Z',
+    },
+    {
+      id: 'F2',
+      deviceId: 'D1',
+      fileName: 'helper.ps1',
+      filePath: 'C:\\Temp\\helper.ps1',
+      fileSizeKb: 18,
+      riskLevel: 'high',
+      threatType: 'Script',
+      detectionLayer: 'filesystem',
+      signature: 'Test.High',
+      sha256: 'def',
+      reason: 'Encoded script',
+      recommendation: 'Quarantine',
+      status: 'active',
+      detectedAt: '2026-12-24T00:00:00Z',
+    },
+  ];
+  const summary = summarizeEndpointFindings(sampleFindings);
   assert.equal(summary.critical, 1);
   assert.equal(summary.high, 1);
-  assert.equal(summary.medium, 1);
-  assert.equal(summary.low, 1);
+  assert.equal(summary.medium, 0);
+  assert.equal(summary.low, 0);
   assert.ok(summary.healthScore < 100);
-
-  const deep = generateDeepScanFinding(INITIAL_ENDPOINT_DEVICES[2], 'deep', 7);
-  assert.equal(deep.riskLevel, 'critical');
-  assert.equal(deep.detectionLayer, 'kernel');
 
   const payload = new TextEncoder().encode('powershell -encodedcommand ZQBjAGgAbwA=');
   assert.ok(calculateByteEntropy(payload) > 0);

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Download, FileDown, Pause, Play, Plus, Search, Send } from 'lucide-react';
+import { Download, FileDown, Pause, Play, Search, Send } from 'lucide-react';
 import { getTranslations } from '../lib/i18n';
 import {
   buildIncidentCsv,
@@ -33,7 +33,6 @@ interface ThreatFeedViewProps {
   onToggleChecklistStep?: (incidentId: string, stepId: string) => void;
   streamActive: boolean;
   onToggleStream: () => void;
-  onSimulateEvent: () => void;
   notes: CollaborationNote[];
   onAddNote: (relatedRef: string, content: string, author: string) => void;
   onLogRealIpIncident?: (result: LiveGeoIpResult) => void;
@@ -52,7 +51,6 @@ export function ThreatFeedView({
   onToggleChecklistStep,
   streamActive,
   onToggleStream,
-  onSimulateEvent,
   notes,
   onAddNote,
   onLogRealIpIncident,
@@ -194,15 +192,6 @@ export function ThreatFeedView({
                 <span>{t.overview.resumeStream}</span>
               </>
             )}
-          </button>
-
-          <button
-            type="button"
-            onClick={onSimulateEvent}
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#0B1120] px-3 py-2 text-xs font-medium text-slate-200 transition-colors hover:border-sky-500/60 hover:text-sky-300 whitespace-nowrap shrink-0"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>{km ? 'សាកល្បងព្រឹត្តិការណ៍' : 'Simulate Event'}</span>
           </button>
         </div>
       </div>

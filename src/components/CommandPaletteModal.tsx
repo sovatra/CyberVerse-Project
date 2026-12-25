@@ -30,6 +30,7 @@ import type {
   NetworkNode,
   ThreatEvent,
 } from '../lib/types';
+import { WORKSPACE_TOOLS, getPillarLabel } from '../lib/workspaceCatalog';
 
 interface CommandPaletteModalProps {
   open: boolean;
@@ -85,40 +86,12 @@ export function CommandPaletteModal({
   }, [open]);
 
   const items = useMemo<SearchItem[]>(() => {
-    const tools: Array<{ id: NavSection; label: string; desc: string }> = [
-      {
-        id: 'aegis',
-        label: lang === 'km' ? 'AEGIS ZERO — ការពារពីអា AI ចង្រៃ' : 'AEGIS ZERO — Anti-AI Attack Defense',
-        desc: 'Live website/API scanner, ARTEX/AI bot log detector, prompt-injection guard, hardening rules',
-      },
-      { id: 'endpoint', label: t.navItems.endpoint, desc: 'Windows, macOS, Linux, SHA-256 inspector' },
-      { id: 'mobile', label: t.navItems.mobile, desc: 'iOS, Android, HarmonyOS repair, APK/QR/SMS scanner, ADB' },
-      { id: 'itspro', label: t.navItems.itspro, desc: '43 Quick Repairs, BSOD, Anti-Hack, Subnet/RJ45, CCTV RTSP/PoE/HDD' },
-      { id: 'overview', label: t.navItems.overview, desc: 'SOC KPIs, posture score, and active alerts' },
-      { id: 'threats', label: t.navItems.threats, desc: 'Real-time threat feed, timelines & playbooks' },
-      { id: 'vulnerabilities', label: t.navItems.vulnerabilities, desc: 'Automated posture & header scanning' },
-      { id: 'network', label: t.navItems.network, desc: '3D Earth, World Map, Geo-IP & port auditor' },
-      { id: 'tls', label: t.navItems.tls, desc: 'Live domain diagnostics, SSL/TLS, headers & DNS' },
-      { id: 'sqli', label: t.navItems.sqli, desc: 'SQL injection payload & query analyzer' },
-      { id: 'toolkit', label: t.navItems.toolkit, desc: 'Password hygiene, email headers & Wi-Fi audit' },
-      { id: 'alerts', label: t.navItems.alerts, desc: 'Custom alert routing & escalation rules' },
-      { id: 'reports', label: t.navItems.reports, desc: 'Executive PDF exports & team notes' },
-      { id: 'packager', label: t.navItems.packager, desc: 'Electron builder config for Windows .exe, Fedora .rpm/AppImage & macOS .dmg' },
-    ];
-    if (isAppAdmin) {
-      tools.push({
-        id: 'admin',
-        label: t.navItems.admin,
-        desc: 'Owner feature controls, moderation, and audit log',
-      });
-    }
-
-    const list: SearchItem[] = tools.map((tool) => ({
+    const list: SearchItem[] = WORKSPACE_TOOLS.map((tool) => ({
       id: `nav-${tool.id}`,
-      group: lang === 'km' ? 'ឧបករណ៍' : 'Tools',
-      title: tool.label,
-      subtitle: tool.desc,
-      keywords: `${tool.id} ${tool.label} ${tool.desc}`,
+      group: getPillarLabel(tool.pillar, lang),
+      title: lang === 'km' ? tool.titleKm : tool.titleEn,
+      subtitle: lang === 'km' ? tool.descKm : tool.descEn,
+      keywords: `${tool.id} ${tool.titleEn} ${tool.titleKm} ${tool.keywords}`,
       icon: 'nav',
       navIcon: tool.id,
       onSelect: () => {
@@ -126,6 +99,22 @@ export function CommandPaletteModal({
         onClose();
       },
     }));
+
+    if (isAppAdmin) {
+      list.push({
+        id: 'nav-admin',
+        group: lang === 'km' ? 'ម្ចាស់កម្មវិធី' : 'Administration',
+        title: t.navItems.admin,
+        subtitle: 'Owner feature controls, moderation, and audit log',
+        keywords: `admin owner moderation ${t.navItems.admin}`,
+        icon: 'nav',
+        navIcon: 'admin',
+        onSelect: () => {
+          onNavigateSection('admin');
+          onClose();
+        },
+      });
+    }
 
     for (const threat of threats.slice(0, 20)) {
       list.push({

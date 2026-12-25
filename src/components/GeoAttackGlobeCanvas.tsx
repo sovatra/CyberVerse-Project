@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Flame, Pause, Play, ShieldAlert } from 'lucide-react';
+import { Flame, Pause, Play } from 'lucide-react';
 import type {
   ContinentHeatMetric,
   ContinentId,
@@ -21,7 +21,6 @@ interface GeoAttackGlobeCanvasProps {
   selectedVectorId: string | null;
   onSelectVector: (id: string) => void;
   onFilterRegion?: (region: string | null) => void;
-  onSimulateCriticalVector: () => void;
   lang: Language;
   mode?: MapViewMode;
   onFallbackToWorldMap?: () => void;
@@ -37,7 +36,6 @@ export function GeoAttackGlobeCanvas({
   selectedVectorId,
   onSelectVector,
   onFilterRegion,
-  onSimulateCriticalVector,
   lang,
   mode = 'globe3d',
   onFallbackToWorldMap,
@@ -226,15 +224,6 @@ export function GeoAttackGlobeCanvas({
                 <span>{t.network.autoRotate}</span>
               </>
             )}
-          </button>
-
-          <button
-            type="button"
-            onClick={onSimulateCriticalVector}
-            className="inline-flex items-center gap-1.5 rounded-md border border-red-800/70 bg-red-950/30 px-2.5 py-1.5 text-xs font-medium text-red-200 transition-colors hover:bg-red-950/60 whitespace-nowrap"
-          >
-            <ShieldAlert className="h-3.5 w-3.5 text-red-400" />
-            <span>{t.network.simulateInbound}</span>
           </button>
         </div>
       </div>

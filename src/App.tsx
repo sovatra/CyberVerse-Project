@@ -71,15 +71,13 @@ import {
 } from './lib/cloudSync';
 import { getCyberVerseCopy } from './lib/cyberverseCopy';
 import type { LiveDomainDiagnosticResult } from './lib/domainDiagnostics';
-import { generateDeepScanFinding } from './lib/endpointEngine';
+import type { MobileDeviceProfile, MobilePermissionFinding } from './lib/mobileEngine';
+import { auth, resolveFirebaseAuthProviderKind, testConnection } from './lib/firebase';
 import {
-  INITIAL_MOBILE_DEVICES,
-  INITIAL_MOBILE_FINDINGS,
-  type MobileDeviceProfile,
-  type MobilePermissionFinding,
-} from './lib/mobileEngine';
-import { auth, testConnection } from './lib/firebase';
-import { createNextGeoVector } from './lib/geoTelemetry';
+  DEFAULT_UI_THEME,
+  isLightUiTheme,
+  normalizeUiThemePreset,
+} from './lib/uiThemeCatalog';
 import {
   loadLocalSecurityWorkspace,
   mergeSecurityWorkspaces,
@@ -88,28 +86,25 @@ import {
   type UnifiedScanEntry,
   type WebhookAlertConfig,
 } from './lib/realWorkspace';
+import { INITIAL_ALERT_RULES, TEAM_ANALYSTS } from './lib/seedData';
 import {
-  INITIAL_ALERT_RULES,
-  STREAMING_THREAT_POOL,
-  TEAM_ANALYSTS,
-} from './lib/seedData';
-import type {
-  AlertRule,
-  CollaborationNote,
-  CriticalAlertNotification,
-  EndpointDevice,
-  EndpointFileFinding,
-  GeoAttackVector,
-  IncidentStatus,
-  Language,
-  NavSection,
-  PersistenceEntry,
-  RunningProcessItem,
-  ScanDepth,
-  SqliAnalysisResult,
-  ThreatEvent,
-  UserSession,
-  VulnerabilityFinding,
+  isFirebaseAuthProvider,
+  type AlertRule,
+  type CollaborationNote,
+  type CriticalAlertNotification,
+  type EndpointDevice,
+  type EndpointFileFinding,
+  type GeoAttackVector,
+  type IncidentStatus,
+  type Language,
+  type NavSection,
+  type PersistenceEntry,
+  type RunningProcessItem,
+  type ScanDepth,
+  type SqliAnalysisResult,
+  type ThreatEvent,
+  type UserSession,
+  type VulnerabilityFinding,
 } from './lib/types';
 import { calculatePostureScore } from './lib/vulnScanner';
 
@@ -129,8 +124,8 @@ const STORAGE_KEYS = {
   scanHistory: 'cyberverse_scan_history_v1',
   checklists: 'cyberverse_checklists_v1',
   contrast: 'cyberverse_contrast_v1',
-  mobileDevices: 'cyberverse_mobile_devices_v1',
-  mobileFindings: 'cyberverse_mobile_findings_v1',
+  mobileDevices: 'cyberverse_mobile_devices_real_v1',
+  mobileFindings: 'cyberverse_mobile_findings_real_v1',
   mobileRepairSteps: 'cyberverse_mobile_repair_steps_v1',
   mobileHardening: 'cyberverse_mobile_hardening_v1',
   wifiChecks: 'cyberverse_wifi_checks_v1',
@@ -196,7 +191,7 @@ export default function App() {
     open: false,
   });
 
-  const [activeSection, setActiveSection] = useState<NavSection>('aegis');
+  const [activeSection, setActiveSection] = useState<NavSection>('overview');
   const [threats, setThreats] = useState<ThreatEvent[]>(() =>
     dedupeById(loadStored(STORAGE_KEYS.threats, [] as ThreatEvent[]))
   );
@@ -241,16 +236,15 @@ export default function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [alertsDrawerOpen, setAlertsDrawerOpen] = useState(false);
   const [contrastPreset, setContrastPreset] = useState<ContrastPreset>(() => {
-    const raw = loadStored<string>(STORAGE_KEYS.contrast, 'space');
-    const valid: ContrastPreset[] = ['space', 'light', 'contrast', 'slate', 'amber'];
-    return valid.includes(raw as ContrastPreset) ? (raw as ContrastPreset) : 'space';
+    const raw = loadStored<string>(STORAGE_KEYS.contrast, DEFAULT_UI_THEME);
+    return normalizeUiThemePreset(raw);
   });
   const [utilityInitialTab, setUtilityInitialTab] = useState<SecurityUtilityTab>('savedwifi');
   const [mobileDevices, setMobileDevices] = useState<MobileDeviceProfile[]>(() =>
-    dedupeById(loadStored(STORAGE_KEYS.mobileDevices, INITIAL_MOBILE_DEVICES))
+    dedupeById(loadStored(STORAGE_KEYS.mobileDevices, [] as MobileDeviceProfile[]))
   );
   const [mobileFindings, setMobileFindings] = useState<MobilePermissionFinding[]>(() =>
-    dedupeById(loadStored(STORAGE_KEYS.mobileFindings, INITIAL_MOBILE_FINDINGS))
+    dedupeById(loadStored(STORAGE_KEYS.mobileFindings, [] as MobilePermissionFinding[]))
   );
   const [completedRepairSteps, setCompletedRepairSteps] = useState<string[]>(() =>
     loadStored<string[]>(STORAGE_KEYS.mobileRepairSteps, [])
@@ -273,7 +267,7 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.dataset.contrast = contrastPreset;
-    document.documentElement.classList.toggle('dark', contrastPreset !== 'light');
+    document.documentElement.classList.toggle('dark', !isLightUiTheme(contrastPreset));
     try {
       window.localStorage.setItem(STORAGE_KEYS.contrast, JSON.stringify(contrastPreset));
     } catch {
@@ -301,10 +295,6 @@ export default function App() {
   const [streamActive, setStreamActive] = useState(false);
   const [latestSqliResult, setLatestSqliResult] = useState<SqliAnalysisResult | null>(null);
 
-  const poolIndexRef = useRef<number | null>(null);
-  const alertSeqRef = useRef(0);
-  const geoSeqRef = useRef(0);
-  const deepScanSeqRef = useRef(1);
   const threatsRef = useRef(threats);
   threatsRef.current = threats;
   const criticalAlertsRef = useRef(criticalAlerts);
@@ -314,30 +304,17 @@ export default function App() {
   const webhookRef = useRef(webhookConfig);
   webhookRef.current = webhookConfig;
   const securityHydratedUidRef = useRef<string | null>(null);
-  const soundRef = useRef(alertSoundEnabled);
-  soundRef.current = alertSoundEnabled;
 
   const isGuest = !canPerformProtectedAction(session);
   const authCopy = getCyberVerseCopy(lang).auth;
 
-  const getNextIncidentSequence = () => {
-    if (poolIndexRef.current === null) {
-      poolIndexRef.current = getMaxIncidentOffset(
-        threatsRef.current,
-        criticalAlertsRef.current
-      );
-    }
-    const existingIds = new Set([
-      ...threatsRef.current.map((t) => t.id),
-      ...criticalAlertsRef.current.map((a) => a.incidentId),
-    ]);
-    let next = poolIndexRef.current + 1;
-    while (existingIds.has(`INC-${INCIDENT_ID_BASE + next}`)) {
-      next += 1;
-    }
-    poolIndexRef.current = next;
-    return next;
-  };
+  void criticalAlertsRef;
+  void rulesRef;
+  void evaluateEventAgainstRules;
+  void playCriticalAlertChime;
+  void setBandwidthTick;
+  void getMaxIncidentOffset;
+  void INCIDENT_ID_BASE;
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -449,8 +426,9 @@ export default function App() {
           } else {
             setUserSuspendedReason(null);
           }
+          const resolvedProvider = resolveFirebaseAuthProviderKind(fbUser);
           setSession((prev) =>
-            prev?.authProvider === 'firebase-google' && prev.id === fbUser.uid
+            isFirebaseAuthProvider(prev?.authProvider) && prev?.id === fbUser.uid
               ? prev
               : {
                   mode: 'user',
@@ -459,7 +437,7 @@ export default function App() {
                   email: profile.email,
                   role: profile.role,
                   signedInAt: new Date().toISOString(),
-                  authProvider: 'firebase-google',
+                  authProvider: resolvedProvider,
                 }
           );
           const [hydrated, secCloud] = await Promise.all([
@@ -567,96 +545,11 @@ export default function App() {
       });
   };
 
-  const raiseCriticalAlertForEvent = (event: ThreatEvent) => {
-    dispatchWebhookIfMatched(event);
-    if (event.severity !== 'critical') return;
-    alertSeqRef.current += 1;
-    const notif: CriticalAlertNotification = {
-      id: `ALERT-${event.id}-${Date.now().toString(36)}-${alertSeqRef.current}`,
-      incidentId: event.id,
-      timestamp: event.timestamp,
-      title: event.title,
-      targetAsset: event.targetAsset,
-      sourceIp: event.sourceIp,
-      category: event.category,
-      acknowledged: false,
-    };
-    setCriticalAlerts((prev) => dedupeById([notif, ...prev]).slice(0, 20));
-    if (soundRef.current) {
-      playCriticalAlertChime();
-    }
-  };
-
-  const ingestNextTelemetryEvent = (forceCritical = false) => {
-    const seq = getNextIncidentSequence();
-    const criticalTemplates = STREAMING_THREAT_POOL.filter((e) => e.severity === 'critical');
-    const template =
-      forceCritical && criticalTemplates.length > 0
-        ? criticalTemplates[(seq - 1) % criticalTemplates.length]
-        : STREAMING_THREAT_POOL[(seq - 1) % STREAMING_THREAT_POOL.length];
-
-    const newEvent: ThreatEvent = {
-      ...template,
-      severity: forceCritical ? 'critical' : template.severity,
-      id: `INC-${INCIDENT_ID_BASE + seq}`,
-      timestamp: new Date().toISOString(),
-    };
-
-    const matchedRules = evaluateEventAgainstRules(newEvent, rulesRef.current);
-    if (matchedRules.length > 0) {
-      newEvent.matchedRuleId = matchedRules[0].id;
-      const matchedIds = new Set(matchedRules.map((r) => r.id));
-      setRules((prev) =>
-        prev.map((r) => (matchedIds.has(r.id) ? { ...r, triggerCount: r.triggerCount + 1 } : r))
-      );
-    }
-
-    setThreats((prev) => dedupeById([newEvent, ...prev]).slice(0, 40));
-    raiseCriticalAlertForEvent(newEvent);
-
-    geoSeqRef.current += 1;
-    const nextGeo = createNextGeoVector(geoSeqRef.current, forceCritical);
-    setGeoVectors((prev) => dedupeById([nextGeo, ...prev]).slice(0, 14));
-    setBandwidthTick((prev) => prev + 1);
-  };
-
-  const handleSimulateCriticalGeoVector = () => {
-    geoSeqRef.current += 1;
-    const critVec = createNextGeoVector(geoSeqRef.current, true);
-    setGeoVectors((prev) => dedupeById([critVec, ...prev]).slice(0, 14));
-    setBandwidthTick((prev) => prev + 1);
-
-    const seq = getNextIncidentSequence();
-    const incident: ThreatEvent = {
-      id: `INC-${INCIDENT_ID_BASE + seq}`,
-      timestamp: critVec.timestamp,
-      severity: 'critical',
-      category: critVec.vectorType === 'SQLi Probe' ? 'SQL Injection' : 'Port Exposure',
-      title: `Inbound ${critVec.vectorType} (${critVec.throughputMbps} Mbps) from ${critVec.originCity}, ${critVec.originCountry}`,
-      sourceIp: critVec.sourceIp,
-      targetAsset: critVec.targetHost,
-      sensor: `GeoIP-${critVec.targetCity.split(' ')[0]}`,
-      status: 'open',
-      assignee: 'Elena Vance',
-      summary: `Origin ${critVec.asn} (${critVec.sourceIp}) launched ${critVec.vectorType} over ${critVec.protocol} at ${critVec.packetsPerSec.toLocaleString()} pps; edge action: ${critVec.action}.`,
-      recommendedAction:
-        'Confirm ASN block rule propagation across edge WAF nodes and monitor link saturation.',
-    };
-
-    const matchedRules = evaluateEventAgainstRules(incident, rulesRef.current);
-    if (matchedRules.length > 0) {
-      incident.matchedRuleId = matchedRules[0].id;
-    }
-
-    setThreats((prev) => dedupeById([incident, ...prev]).slice(0, 40));
-    raiseCriticalAlertForEvent(incident);
-  };
-
-  // Periodic simulated real-time telemetry feed (only when inside workspace)
+  // Periodic real host telemetry tick when live auto-refresh is enabled
   useEffect(() => {
     if (!session || !streamActive) return;
     const timer = window.setInterval(() => {
-      ingestNextTelemetryEvent(false);
+      setBandwidthTick((prev) => prev + 1);
     }, 15000);
     return () => window.clearInterval(timer);
   }, [session, streamActive]);
@@ -683,12 +576,12 @@ export default function App() {
   const verifiedAdminAccess = canRenderAdminDashboard(isAppAdmin, cloudUid, session);
 
   const navigateSection = (section: NavSection) => {
-    setActiveSection(resolveSafeSection(section, verifiedAdminAccess, 'aegis'));
+    setActiveSection(resolveSafeSection(section, verifiedAdminAccess, 'overview'));
   };
 
   useEffect(() => {
     if (activeSection === 'admin' && !verifiedAdminAccess) {
-      setActiveSection('aegis');
+      setActiveSection('overview');
     }
   }, [activeSection, verifiedAdminAccess]);
 
@@ -699,13 +592,13 @@ export default function App() {
     if (newAccount) {
       setAccounts((prev) => dedupeById([newAccount, ...prev]));
     }
-    if (nextSession.authProvider !== 'firebase-google') {
-      // Sign out any lingering Firebase Auth owner token when switching to a local/demo account.
+    if (!isFirebaseAuthProvider(nextSession.authProvider)) {
+      // Sign out any lingering Firebase Auth token when switching to a local/demo account.
       void signOut(auth).catch(() => {});
       setIsAppAdmin(false);
       setCloudUid(null);
       setUserSuspendedReason(null);
-      setActiveSection((prev) => resolveSafeSection(prev, false, 'aegis'));
+      setActiveSection((prev) => resolveSafeSection(prev, false, 'overview'));
     }
     sessionRef.current = nextSession;
     setSession(nextSession);
@@ -825,7 +718,7 @@ export default function App() {
     setIsAppAdmin(false);
     setCloudUid(null);
     setUserSuspendedReason(null);
-    setActiveSection('aegis');
+    setActiveSection('overview');
     sessionRef.current = null;
     setSession(null);
   };
@@ -834,7 +727,7 @@ export default function App() {
     if (!session || session.mode !== 'user') {
       return { ok: false, message: lang === 'km' ? 'សូមចូលប្រើជាមុនសិន។' : 'Please sign in first.' };
     }
-    if (session.authProvider === 'firebase-google') {
+    if (isFirebaseAuthProvider(session.authProvider)) {
       const cleanName = nextName.trim();
       if (cleanName.length < 2) {
         return {
@@ -862,7 +755,7 @@ export default function App() {
     currentPassword: string,
     newPassword: string
   ): { ok: boolean; message: string } => {
-    if (!session || session.mode !== 'user' || session.authProvider === 'firebase-google') {
+    if (!session || session.mode !== 'user' || isFirebaseAuthProvider(session.authProvider)) {
       return { ok: false, message: 'Password changes apply only to local accounts.' };
     }
     const res = changeLocalPassword(accounts, session.id, currentPassword, newPassword);
@@ -987,33 +880,6 @@ export default function App() {
     );
   };
 
-  const handleRunEndpointScan = (deviceId: string, depth: ScanDepth) => {
-    const dev = devices.find((d) => d.id === deviceId);
-    if (!dev) return;
-    deepScanSeqRef.current += 1;
-    const artifact = generateDeepScanFinding(dev, depth, deepScanSeqRef.current);
-    setEndpointFindings((prev) => dedupeById([artifact, ...prev]));
-    if (artifact.riskLevel === 'critical') {
-      const seq = getNextIncidentSequence();
-      const threat: ThreatEvent = {
-        id: `INC-${INCIDENT_ID_BASE + seq}`,
-        timestamp: artifact.detectedAt,
-        severity: 'critical',
-        category: 'Malware C2',
-        title: `Endpoint Deep Scan Flagged ${artifact.fileName} on ${dev.name}`,
-        sourceIp: dev.ip,
-        targetAsset: dev.name,
-        sensor: `CyberVerse-Endpoint-${dev.osFamily.toUpperCase()}`,
-        status: 'open',
-        assignee: session?.name ?? 'Elena Vance',
-        summary: artifact.reason,
-        recommendedAction: artifact.recommendation,
-      };
-      setThreats((prev) => dedupeById([threat, ...prev]).slice(0, 40));
-      raiseCriticalAlertForEvent(threat);
-    }
-  };
-
   const handleQuarantineFile = (fileId: string) => {
     const target = endpointFindings.find((f) => f.id === fileId);
     setEndpointFindings((prev) =>
@@ -1102,6 +968,8 @@ export default function App() {
       <>
         <CyberVerseLanding
           lang={lang}
+          activeTheme={contrastPreset}
+          onSelectTheme={setContrastPreset}
           onChangeLanguage={setLang}
           onOpenLogin={() => openLoginModal()}
           onEnterGuest={() => {
@@ -1112,7 +980,7 @@ export default function App() {
             setCloudUid(null);
             setUserSuspendedReason(null);
             setSession(guest);
-            setActiveSection('aegis');
+            setActiveSection('overview');
           }}
           onEnterGuestSection={(section, utilityTab) => {
             void signOut(auth).catch(() => {});
@@ -1132,6 +1000,7 @@ export default function App() {
           initialTab={authModalState.initialTab}
           accounts={accounts}
           lang={lang}
+          isLightTheme={isLightUiTheme(contrastPreset)}
           onClose={() => setAuthModalState({ open: false })}
           onAuthenticated={handleAuthenticated}
           onPasswordReset={setAccounts}
@@ -1197,6 +1066,7 @@ export default function App() {
           initialTab={authModalState.initialTab}
           accounts={accounts}
           lang={lang}
+          isLightTheme={isLightUiTheme(contrastPreset)}
           onClose={() => setAuthModalState({ open: false })}
           onAuthenticated={handleAuthenticated}
           onPasswordReset={setAccounts}
@@ -1241,7 +1111,6 @@ export default function App() {
             onAcknowledge={handleAcknowledgeCriticalAlert}
             onAcknowledgeAll={handleAcknowledgeAllCriticalAlerts}
             onInspectIncident={handleInspectThreat}
-            onSimulateCriticalAlert={() => ingestNextTelemetryEvent(true)}
             lang={lang}
             open={alertsDrawerOpen}
             onOpenChange={setAlertsDrawerOpen}
@@ -1273,7 +1142,6 @@ export default function App() {
               isGuest={isGuest}
               lang={lang}
               onAuthorizeDevice={handleAuthorizeDevice}
-              onRunScan={handleRunEndpointScan}
               onQuarantineFile={handleQuarantineFile}
               onDeleteFiles={handleDeleteFiles}
               onRestoreFile={handleRestoreFile}
@@ -1310,6 +1178,12 @@ export default function App() {
                   )
                 )
               }
+              onAddDevice={(device) =>
+                setMobileDevices((prev) => dedupeById([device, ...prev]).slice(0, 20))
+              }
+              onRemoveDevice={(deviceId) =>
+                setMobileDevices((prev) => prev.filter((d) => d.id !== deviceId))
+              }
               onUpdateFindingStatus={(findingId, status) =>
                 setMobileFindings((prev) =>
                   prev.map((f) => (f.id === findingId ? { ...f, status } : f))
@@ -1344,6 +1218,8 @@ export default function App() {
             openIncidentCount={openIncidentCount}
             openVulnCount={openVulnCount}
             activeRuleCount={activeRuleCount}
+            activeEndpointThreats={activeEndpointThreats}
+            activeMobileFindings={mobileFindings.filter((f) => f.status === 'active').length}
             liveDomainAuditEnabled={appConfig.liveDomainAuditEnabled}
             wifiRecoveryEnabled={appConfig.wifiRecoveryEnabled}
             onSelectSection={setActiveSection}
@@ -1368,6 +1244,9 @@ export default function App() {
             vulnerabilities={vulnerabilities}
             nodes={realNodes}
             rules={rules}
+            devices={devices}
+            endpointFindings={endpointFindings}
+            geoVectors={geoVectors}
             streamActive={streamActive}
             onToggleStream={() => setStreamActive((prev) => !prev)}
             onNavigate={setActiveSection}
@@ -1391,7 +1270,6 @@ export default function App() {
             onToggleChecklistStep={handleToggleChecklistStep}
             streamActive={streamActive}
             onToggleStream={() => setStreamActive((prev) => !prev)}
-            onSimulateEvent={() => ingestNextTelemetryEvent(false)}
             notes={notes}
             onAddNote={handleAddNote}
             onLogRealIpIncident={(result: LiveGeoIpResult) => {
@@ -1469,9 +1347,7 @@ export default function App() {
             geoVectors={geoVectors}
             threats={threats}
             onInspectThreat={handleInspectThreat}
-            onSimulateCriticalVector={handleSimulateCriticalGeoVector}
             lang={lang}
-            bandwidthTick={bandwidthTick}
             onRecordScan={handleRecordUnifiedScan}
           />
         )}
@@ -1574,6 +1450,7 @@ export default function App() {
         initialTab={authModalState.initialTab}
         accounts={accounts}
         lang={lang}
+        isLightTheme={isLightUiTheme(contrastPreset)}
         onClose={() => setAuthModalState({ open: false })}
         onAuthenticated={handleAuthenticated}
         onPasswordReset={setAccounts}

@@ -6,12 +6,23 @@ import {
   Code2,
   FileText,
   KeyRound,
+  Laptop,
   LayoutDashboard,
   Lock,
   Network,
+  Package,
+  Settings,
   ShieldAlert,
+  Smartphone,
+  Sparkles,
+  Wrench,
 } from 'lucide-react';
 import type { Language, NavSection } from '../lib/types';
+import {
+  WORKSPACE_PILLARS,
+  WORKSPACE_TOOLS,
+  type PillarId,
+} from '../lib/workspaceCatalog';
 
 interface SocToolsHubProps {
   lang: Language;
@@ -19,23 +30,32 @@ interface SocToolsHubProps {
   openIncidentCount: number;
   openVulnCount: number;
   activeRuleCount: number;
+  activeEndpointThreats?: number;
+  activeMobileFindings?: number;
   liveDomainAuditEnabled?: boolean;
   wifiRecoveryEnabled?: boolean;
   onSelectSection: (section: NavSection) => void;
 }
 
-interface HubToolCard {
-  id: NavSection;
-  group: 'operations' | 'assessment' | 'governance';
-  titleEn: string;
-  titleKm: string;
-  descEn: string;
-  descKm: string;
-  icon: React.ComponentType<{ className?: string }>;
-  badge?: string;
-  guestLocked?: boolean;
-  disabledNote?: string;
-}
+const TOOL_ICONS: Record<NavSection, React.ComponentType<{ className?: string }>> = {
+  aegis: Sparkles,
+  overview: LayoutDashboard,
+  threats: Activity,
+  endpoint: Laptop,
+  mobile: Smartphone,
+  itspro: Wrench,
+  network: Network,
+  tls: Lock,
+  vulnerabilities: ShieldAlert,
+  sqli: Code2,
+  toolkit: KeyRound,
+  alerts: Bell,
+  reports: FileText,
+  packager: Package,
+  settings: Settings,
+  hub: LayoutDashboard,
+  admin: ShieldAlert,
+};
 
 export function SocToolsHub({
   lang,
@@ -43,205 +63,186 @@ export function SocToolsHub({
   openIncidentCount,
   openVulnCount,
   activeRuleCount,
+  activeEndpointThreats = 0,
+  activeMobileFindings = 0,
   liveDomainAuditEnabled = true,
   wifiRecoveryEnabled = true,
   onSelectSection,
 }: SocToolsHubProps) {
   const isKm = lang === 'km';
-  const [groupFilter, setGroupFilter] = useState<'all' | 'operations' | 'assessment' | 'governance'>('all');
+  const [pillarFilter, setPillarFilter] = useState<'all' | PillarId>('all');
 
-  const tools: HubToolCard[] = [
-    {
-      id: 'overview',
-      group: 'operations',
-      titleEn: 'SOC Overview',
-      titleKm: 'ទិដ្ឋភាពរួម SOC',
-      descEn: 'Executive security posture score, live bandwidth, and incident summary.',
-      descKm: 'ពិន្ទុសុវត្ថិភាពរួម ក្រាហ្វិក Bandwidth និងសង្ខេបឧប្បត្តិហេតុ។',
-      icon: LayoutDashboard,
-    },
-    {
-      id: 'threats',
-      group: 'operations',
-      titleEn: 'Threat Feed',
-      titleKm: 'លំហូរការគំរាមកំហែង',
-      descEn: 'Triage live alerts, assign analysts, and run response checklists.',
-      descKm: 'ពិនិត្យការជូនដំណឹងផ្ទាល់ ចាត់តាំងអ្នកវិភាគ និងដោះស្រាយតាមជំហាន។',
-      icon: Activity,
-      badge: openIncidentCount > 0 ? `${openIncidentCount} open` : undefined,
-    },
-    {
-      id: 'network',
-      group: 'operations',
-      titleEn: 'Network & Ports',
-      titleKm: 'ផែនទីបណ្តាញ & ច្រក',
-      descEn: '3D Earth Geo-IP attack vectors, segmented topology, and firewall auditor.',
-      descKm: 'ផែនដី 3D Geo-IP, រចនាសម្ព័ន្ធបណ្តាញ និងសវនកម្មច្រក Firewall។',
-      icon: Network,
-    },
-    {
-      id: 'vulnerabilities',
-      group: 'assessment',
-      titleEn: 'Vulnerability Scanner',
-      titleKm: 'ស្កេនចំណុចខ្សោយ',
-      descEn: 'Inspect HTTP headers, CORS policies, cookie flags, and dependencies.',
-      descKm: 'ត្រួតពិនិត្យ HTTP Headers, CORS, Cookie និងបណ្ណាល័យកម្មវិធី។',
-      icon: ShieldAlert,
-      badge: openVulnCount > 0 ? `${openVulnCount} open` : undefined,
-    },
-    {
-      id: 'tls',
-      group: 'assessment',
-      titleEn: 'SSL / TLS Analyzer',
-      titleKm: 'វិភាគ SSL / TLS',
-      descEn: 'Live HTTPS certificate, cipher, DNS (SPF/DMARC/CAA) & header grading.',
-      descKm: 'ពិនិត្យ HTTPS/TLS ផ្ទាល់, DNS (SPF/DMARC/CAA) និង Security Headers។',
-      icon: Lock,
-      disabledNote: liveDomainAuditEnabled
-        ? undefined
-        : isKm
-          ? 'បានផ្អាកបណ្តោះអាសន្ន'
-          : 'Temporarily paused',
-    },
-    {
-      id: 'sqli',
-      group: 'assessment',
-      titleEn: 'SQLi Detector',
-      titleKm: 'រកមើល SQL Injection',
-      descEn: 'Static SQL query & WAF log inspection with parameterized fixes.',
-      descKm: 'វិភាគកូដ SQL និងកំណត់ហេតុ WAF ដើម្បីរកចំណុច SQL Injection។',
-      icon: Code2,
-    },
-    {
-      id: 'toolkit',
-      group: 'assessment',
-      titleEn: 'Hygiene & Forensics',
-      titleKm: 'ពាក្យសម្ងាត់, អ៊ីមែល & Wi-Fi',
-      descEn: 'Saved Wi-Fi recovery guides, email header analyzer, and password tools.',
-      descKm: 'ស្វែងរកពាក្យសម្ងាត់ Wi-Fi ដែលបានរក្សាទុក, វិភាគអ៊ីមែល និងពាក្យសម្ងាត់។',
-      icon: KeyRound,
-      disabledNote: wifiRecoveryEnabled
-        ? undefined
-        : isKm
-          ? 'Wi-Fi Guide ផ្អាកបណ្តោះអាសន្ន'
-          : 'Temporarily unavailable',
-    },
-    {
-      id: 'alerts',
-      group: 'governance',
-      titleEn: 'Alert Rules',
-      titleKm: 'ច្បាប់ជូនដំណឹង',
-      descEn: 'Create automated escalation rules synced to your cloud workspace.',
-      descKm: 'បង្កើតច្បាប់ជូនដំណឹងស្វ័យប្រវត្តិដែលរក្សាទុកលើ Cloud។',
-      icon: Bell,
-      badge: activeRuleCount > 0 ? `${activeRuleCount} active` : undefined,
-      guestLocked: true,
-    },
-    {
-      id: 'reports',
-      group: 'governance',
-      titleEn: 'Reports & Team',
-      titleKm: 'របាយការណ៍ PDF & ក្រុម',
-      descEn: 'Export formatted executive PDF security reports and handoff notes.',
-      descKm: 'នាំចេញរបាយការណ៍ PDF ផ្លូវការ និងកំណត់ត្រាសហការក្រុម។',
-      icon: FileText,
-      guestLocked: true,
-    },
-  ];
+  const getBadgeText = (id: NavSection): string | undefined => {
+    if (id === 'threats' && openIncidentCount > 0) {
+      return isKm ? `${openIncidentCount} សកម្ម` : `${openIncidentCount} open`;
+    }
+    if (id === 'vulnerabilities' && openVulnCount > 0) {
+      return isKm ? `${openVulnCount} រកឃើញ` : `${openVulnCount} open`;
+    }
+    if (id === 'endpoint' && activeEndpointThreats > 0) {
+      return isKm ? `${activeEndpointThreats} គំរាម` : `${activeEndpointThreats} alerts`;
+    }
+    if (id === 'mobile' && activeMobileFindings > 0) {
+      return `${activeMobileFindings}`;
+    }
+    if (id === 'itspro') {
+      return '43';
+    }
+    if (id === 'alerts' && activeRuleCount > 0) {
+      return isKm ? `${activeRuleCount} ច្បាប់` : `${activeRuleCount} active`;
+    }
+    return undefined;
+  };
 
-  const groups: Array<{ id: 'all' | 'operations' | 'assessment' | 'governance'; labelEn: string; labelKm: string }> = [
-    { id: 'all', labelEn: 'All Tools (9)', labelKm: 'ឧបករណ៍ទាំងអស់ (9)' },
-    { id: 'operations', labelEn: 'Operations', labelKm: 'ប្រតិបត្តិការ' },
-    { id: 'assessment', labelEn: 'Assessment', labelKm: 'ការវាយតម្លៃ' },
-    { id: 'governance', labelEn: 'Governance', labelKm: 'របាយការណ៍ & ច្បាប់' },
-  ];
+  const getPausedNote = (id: NavSection): string | undefined => {
+    if (id === 'tls' && !liveDomainAuditEnabled) {
+      return isKm ? 'បានផ្អាកបណ្តោះអាសន្ន' : 'Temporarily paused';
+    }
+    if (id === 'toolkit' && !wifiRecoveryEnabled) {
+      return isKm ? 'Wi-Fi Guide ផ្អាកបណ្តោះអាសន្ន' : 'Temporarily unavailable';
+    }
+    return undefined;
+  };
 
-  const visible = groupFilter === 'all' ? tools : tools.filter((t) => t.group === groupFilter);
+  const visiblePillars =
+    pillarFilter === 'all'
+      ? WORKSPACE_PILLARS
+      : WORKSPACE_PILLARS.filter((p) => p.id === pillarFilter);
 
   return (
-    <section className="lg-glass rounded-[24px] p-5 sm:p-6">
-      <div className="flex flex-col gap-4 border-b border-slate-700/40 pb-5 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="font-display text-lg font-semibold text-slate-50 sm:text-xl">
-            {isKm ? 'បណ្តុំឧបករណ៍ SOC ទាំងអស់' : 'SOC Defense Suite Hub'}
-          </h2>
-          <p className="mt-1 text-xs text-slate-400 sm:text-sm">
-            {isKm
-              ? 'ឧបករណ៍វិភាគ បណ្តាញ និងរបាយការណ៍ទាំង 9 ត្រូវបានរៀបចំយ៉ាងស្អាតនៅក្នុងប្រអប់តែមួយ។'
-              : 'All 9 operations, assessment, and governance modules organized in one clean launcher.'}
-          </p>
-        </div>
+    <div className="space-y-6">
+      <section className="lg-glass rounded-[24px] p-5 sm:p-6">
+        <div className="flex flex-col gap-4 border-b border-slate-700/40 pb-5 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-sky-400">
+              {isKm ? 'ស្ថាបត្យកម្ម ៤ ផ្នែកបច្ចេកទេស' : '4-Pillar Security Architecture'}
+            </p>
+            <h2 className="mt-1 font-display text-lg font-bold text-slate-50 sm:text-xl">
+              {isKm ? 'បណ្តុំឧបករណ៍ CyberVerse ទាំង ១៥ មុខងារ' : 'CyberVerse Unified Command Directory'}
+            </h2>
+            <p className="mt-1 text-xs text-slate-400 sm:text-sm">
+              {isKm
+                ? 'មុខងារ និងឧបករណ៍ទាំងអស់ត្រូវបានរៀបចំតាមក្រុមជំនាញយ៉ាងច្បាស់លាស់ងាយស្រួលស្វែងរក និងប្រើប្រាស់។'
+                : 'Every defensive scanner, device repair toolkit, and governance control organized by operational domain.'}
+            </p>
+          </div>
 
-        <div
-          role="group"
-          aria-label="Filter SOC tools"
-          className="lg-glass-input inline-flex flex-wrap gap-1 rounded-xl p-1"
-        >
-          {groups.map((g) => (
+          <div
+            role="group"
+            aria-label={isKm ? 'ច្រោះតាមផ្នែកបច្ចេកទេស' : 'Filter by security pillar'}
+            className="lg-glass-input inline-flex flex-wrap gap-1 rounded-xl p-1"
+          >
             <button
-              key={g.id}
               type="button"
-              onClick={() => setGroupFilter(g.id)}
-              aria-pressed={groupFilter === g.id}
+              onClick={() => setPillarFilter('all')}
+              aria-pressed={pillarFilter === 'all'}
               className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
-                groupFilter === g.id
+                pillarFilter === 'all'
                   ? 'bg-sky-500/20 text-sky-300 ring-1 ring-inset ring-sky-400/35'
                   : 'text-slate-400 hover:text-slate-100'
               }`}
             >
-              {isKm ? g.labelKm : g.labelEn}
+              {isKm ? `ទាំងអស់ (${WORKSPACE_TOOLS.length})` : `All (${WORKSPACE_TOOLS.length})`}
             </button>
-          ))}
+            {WORKSPACE_PILLARS.map((pillar) => (
+              <button
+                key={pillar.id}
+                type="button"
+                onClick={() => setPillarFilter(pillar.id)}
+                aria-pressed={pillarFilter === pillar.id}
+                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                  pillarFilter === pillar.id
+                    ? 'bg-sky-500/20 text-sky-300 ring-1 ring-inset ring-sky-400/35'
+                    : 'text-slate-400 hover:text-slate-100'
+                }`}
+              >
+                <span className="font-mono opacity-75">{pillar.code}</span>{' '}
+                {isKm ? pillar.labelKm : pillar.labelEn}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
 
-      <div className="mt-5 grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-        {visible.map((tool) => {
-          const Icon = tool.icon;
-          const isPaused = Boolean(tool.disabledNote);
-          return (
-            <button
-              key={tool.id}
-              type="button"
-              onClick={() => onSelectSection(tool.id)}
-              className="lg-glass-subtle group flex flex-col justify-between rounded-[20px] p-4 text-left transition-all hover:border-sky-400/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400"
-            >
-              <div>
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-sky-500/10 text-sky-400 transition-colors group-hover:border-sky-400/40 group-hover:bg-sky-500/20">
-                    <Icon className="h-5 w-5" />
+        <div className="mt-6 space-y-8">
+          {visiblePillars.map((pillar) => {
+            const tools = WORKSPACE_TOOLS.filter((tool) => tool.pillar === pillar.id);
+            return (
+              <div key={pillar.id} className="space-y-3.5">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-700/30 pb-2">
+                  <div className="flex items-center gap-2.5">
+                    <span className="font-mono text-xs font-bold text-sky-400">{pillar.code}</span>
+                    <h3 className="font-display text-sm font-bold text-slate-100 sm:text-base">
+                      {isKm ? pillar.labelKm : pillar.labelEn}
+                    </h3>
                   </div>
-                  <div className="flex items-center gap-2">
-                    {isGuest && tool.guestLocked && (
-                      <Lock
-                        className="h-3.5 w-3.5 text-amber-400"
-                        aria-label={isKm ? 'ត្រូវការ Login' : 'Sign in required'}
-                      />
-                    )}
-                    {tool.badge && (
-                      <span className="font-mono text-[11px] font-medium text-amber-400">
-                        {tool.badge}
-                      </span>
-                    )}
-                    <ArrowUpRight className="h-4 w-4 text-slate-600 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-sky-400" />
-                  </div>
+                  <p className="text-xs text-slate-400">
+                    {isKm ? pillar.summaryKm : pillar.summaryEn}
+                  </p>
                 </div>
 
-                <h3 className="mt-3.5 font-display text-sm font-semibold text-slate-100 group-hover:text-white">
-                  {isKm ? tool.titleKm : tool.titleEn}
-                </h3>
-                <p className="mt-1 text-xs leading-relaxed text-slate-400">
-                  {isKm ? tool.descKm : tool.descEn}
-                </p>
-              </div>
+                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+                  {tools.map((tool) => {
+                    const Icon = TOOL_ICONS[tool.id] ?? LayoutDashboard;
+                    const badgeText = getBadgeText(tool.id);
+                    const pausedNote = getPausedNote(tool.id);
+                    return (
+                      <button
+                        key={tool.id}
+                        type="button"
+                        onClick={() => onSelectSection(tool.id)}
+                        className={`lg-glass-subtle group flex flex-col justify-between rounded-[20px] p-4 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${
+                          tool.flagship
+                            ? 'border-emerald-500/40 hover:border-emerald-400/70'
+                            : 'hover:border-sky-400/50'
+                        }`}
+                      >
+                        <div>
+                          <div className="flex items-start justify-between gap-3">
+                            <div
+                              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-colors ${
+                                tool.flagship
+                                  ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-300'
+                                  : 'border-white/10 bg-sky-500/10 text-sky-400 group-hover:border-sky-400/40 group-hover:bg-sky-500/20'
+                              }`}
+                            >
+                              <Icon className="h-5 w-5" />
+                            </div>
+                            <div className="flex items-center gap-2">
+                              {isGuest && tool.guestLocked && (
+                                <Lock
+                                  className="h-3.5 w-3.5 text-amber-400"
+                                  aria-label={isKm ? 'ត្រូវការ Login' : 'Sign in required'}
+                                />
+                              )}
+                              {badgeText && (
+                                <span className="font-mono text-[11px] font-semibold tabular-nums text-amber-400">
+                                  {badgeText}
+                                </span>
+                              )}
+                              <ArrowUpRight className="h-4 w-4 text-slate-600 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-sky-400" />
+                            </div>
+                          </div>
 
-              {isPaused && (
-                <p className="mt-3 font-mono text-[11px] text-amber-400">{tool.disabledNote}</p>
-              )}
-            </button>
-          );
-        })}
-      </div>
-    </section>
+                          <h4 className="mt-3.5 font-display text-sm font-semibold text-slate-100 group-hover:text-white">
+                            {isKm ? tool.titleKm : tool.titleEn}
+                          </h4>
+                          <p className="mt-1 text-xs leading-relaxed text-slate-400">
+                            {isKm ? tool.descKm : tool.descEn}
+                          </p>
+                        </div>
+
+                        {pausedNote && (
+                          <p className="mt-3 font-mono text-[11px] text-amber-400">{pausedNote}</p>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    </div>
   );
 }

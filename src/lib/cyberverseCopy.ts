@@ -187,8 +187,8 @@ const EN_COPY: CyberVerseCopy = {
     roleLabel: 'Security Role',
     submitSignIn: 'Sign In',
     submitCreate: 'Create Account & Enter',
-    demoHintTitle: 'Quick demo user credentials',
-    demoFillBtn: 'Fill Demo Account',
+    demoHintTitle: 'Local offline operator credentials',
+    demoFillBtn: 'Fill Local Operator',
     close: 'Close',
     guestBadge: 'Guest Mode',
     loginRequired: 'Login required',
@@ -202,7 +202,7 @@ const EN_COPY: CyberVerseCopy = {
     permissionSubtitle:
       'Before CyberVerse inspects this device, explicit authorization is required from the device owner.',
     permissionNote:
-      'Transparent security mode: simulated OS telemetry is paired with real in-browser SHA-256 local file inspection. Nothing is uploaded outside your device.',
+      'Transparent security mode: live OS host & browser hardware telemetry is paired with real in-browser SHA-256 local file inspection. Nothing is uploaded outside your device.',
     permissionScopes: [
       {
         title: 'Deep File System & Hidden Sector Audit',
@@ -360,8 +360,8 @@ const KM_COPY: CyberVerseCopy = {
     roleLabel: 'តួនាទីសុវត្ថិភាព',
     submitSignIn: 'ចូលប្រើប្រាស់',
     submitCreate: 'បង្កើតគណនី & ចូលប្រើ',
-    demoHintTitle: 'គណនីសាកល្បងរហ័ស',
-    demoFillBtn: 'បំពេញគណនីសាកល្បង',
+    demoHintTitle: 'គណនីប្រតិបត្តិការក្នុងម៉ាស៊ីន',
+    demoFillBtn: 'បំពេញគណនីក្នុងម៉ាស៊ីន',
     close: 'បិទ',
     guestBadge: 'Guest Mode',
     loginRequired: 'ត្រូវ Login',
@@ -375,7 +375,7 @@ const KM_COPY: CyberVerseCopy = {
     permissionSubtitle:
       'មុនពេល CyberVerse ចូលឆែក និងការពារសុវត្ថិភាពលើកុំព្យូទ័រនេះ ត្រូវការការអនុញ្ញាតពីម្ចាស់ឧបករណ៍ជាមុនសិន។',
     permissionNote:
-      'របៀបដំណើរការប្រកបដោយតម្លាភាព៖ ទិន្នន័យ OS ត្រូវបានសាកល្បងសម្រាប់ការគ្រប់គ្រង រួមជាមួយឧបករណ៍ពិនិត្យ SHA-256 ឯកសារពិតផ្ទាល់ក្នុង Browser ដោយមិនបញ្ជូនទិន្នន័យចេញក្រៅឡើយ។',
+      'របៀបដំណើរការប្រកបដោយតម្លាភាព៖ ទិន្នន័យពិតពី Host OS និង Browser រួមជាមួយឧបករណ៍ពិនិត្យ SHA-256 ឯកសារពិតផ្ទាល់ក្នុង Browser ដោយមិនបញ្ជូនទិន្នន័យចេញក្រៅឡើយ។',
     permissionScopes: [
       {
         title: 'ឆែកមើលឯកសារ និងតំបន់លាក់ខ្លួនកម្រិតជ្រៅ',

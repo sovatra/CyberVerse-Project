@@ -12,7 +12,6 @@ import { getTranslations } from '../lib/i18n';
 import { auditPortManifest, type PortAuditSummary } from '../lib/portAuditor';
 import type { GeoAttackVector, Language, NetworkNode, ThreatEvent } from '../lib/types';
 import type { UnifiedScanEntry } from '../lib/realWorkspace';
-import { BandwidthChartsPanel } from './BandwidthChartsPanel';
 import { GeoAttackGlobeCanvas } from './GeoAttackGlobeCanvas';
 import { LivePortCheckCard } from './LivePortCheckCard';
 import { SeverityText } from './SeverityText';
@@ -23,9 +22,7 @@ interface NetworkPortsViewProps {
   geoVectors: GeoAttackVector[];
   threats?: ThreatEvent[];
   onInspectThreat?: (threatId: string) => void;
-  onSimulateCriticalVector: () => void;
   lang: Language;
-  bandwidthTick: number;
   onRecordScan?: (entry: UnifiedScanEntry) => void;
 }
 
@@ -43,9 +40,7 @@ export function NetworkPortsView({
   geoVectors,
   threats = [],
   onInspectThreat,
-  onSimulateCriticalVector,
   lang,
-  bandwidthTick,
   onRecordScan,
 }: NetworkPortsViewProps) {
   const t = getTranslations(lang);
@@ -245,7 +240,6 @@ export function NetworkPortsView({
               onFilterRegion={(region) =>
                 setRegionFilter((prev) => (prev === region ? null : region))
               }
-              onSimulateCriticalVector={onSimulateCriticalVector}
               lang={lang}
               mode={mapMode === 'worldmap' ? 'worldmap' : 'globe3d'}
               onFallbackToWorldMap={() => setMapMode('worldmap')}
@@ -762,9 +756,6 @@ export function NetworkPortsView({
           })}
         </div>
       </section>
-
-      {/* Real-Time Bandwidth Utilization Graphs */}
-      <BandwidthChartsPanel lang={lang} tickOffset={bandwidthTick} />
 
       {/* Offline Port & Firewall Exposure Auditor */}
       <section

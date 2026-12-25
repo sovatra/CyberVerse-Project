@@ -8,9 +8,11 @@ import {
   Globe,
   HardDrive,
   KeyRound,
+  Layers,
   Lock,
   LogOut,
   Monitor,
+  Palette,
   Radio,
   RotateCcw,
   ShieldCheck,
@@ -20,8 +22,13 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import type { Language, UserSession } from '../lib/types';
+import { findBrandLogo } from '../lib/logoCatalog';
+import { getProviderDisplayName, isFirebaseAuthProvider, type Language, type UserSession } from '../lib/types';
+import { UI_DESIGN_CONCEPTS } from '../lib/uiThemeCatalog';
+import { CyberVerseBrandEmblem, useSelectedBrandLogoId } from './CyberVerseLogo';
+import { LogoStudioModal } from './LogoStudioModal';
 import type { ContrastPreset } from './SidebarLayout';
+import { UiStudioModal } from './UiStudioModal';
 
 interface ProfileSettingsViewProps {
   lang: Language;
@@ -48,11 +55,11 @@ const MODE_OPTIONS: Array<{
   labelKm: string;
   swatch: string;
 }> = [
-  { id: 'space', labelEn: 'Liquid Dark', labelKm: 'កញ្ចក់ងងឹត', swatch: '#0B1428' },
-  { id: 'light', labelEn: 'Liquid Light', labelKm: 'កញ្ចក់ភ្លឺ', swatch: '#EEF4FC' },
-  { id: 'contrast', labelEn: 'Obsidian', labelKm: 'ច្បាស់ខ្លាំង', swatch: '#020617' },
-  { id: 'slate', labelEn: 'Slate Mist', labelKm: 'ស្រាលភ្នែក', swatch: '#192640' },
-  { id: 'amber', labelEn: 'Night Shift', labelKm: 'យប់កក់ក្ដៅ', swatch: '#1E1610' },
+  { id: 'obsidian', labelEn: '01 · Obsidian Grid', labelKm: '០១ · Obsidian ងងឹត', swatch: '#090C12' },
+  { id: 'daylight', labelEn: '02 · Swiss Daylight', labelKm: '០២ · Swiss ពន្លឺថ្ងៃ', swatch: '#F8FAFC' },
+  { id: 'sovereign', labelEn: '03 · Sovereign Slate', labelKm: '០៣ · Sovereign Slate', swatch: '#111317' },
+  { id: 'space', labelEn: 'Liquid Sapphire', labelKm: 'កញ្ចក់ទឹកសមុទ្រ', swatch: '#0B1428' },
+  { id: 'amber', labelEn: 'Night Shift Warm', labelKm: 'យប់កក់ក្ដៅ', swatch: '#1E1610' },
 ];
 
 export function ProfileSettingsView({
@@ -75,7 +82,11 @@ export function ProfileSettingsView({
 }: ProfileSettingsViewProps) {
   const km = lang === 'km';
   const isGuest = session.mode === 'guest';
-  const isGoogle = session.authProvider === 'firebase-google';
+  const isCloudAccount = isFirebaseAuthProvider(session.authProvider);
+  const [uiStudioOpen, setUiStudioOpen] = useState(false);
+  const [logoStudioOpen, setLogoStudioOpen] = useState(false);
+  const activeLogoId = useSelectedBrandLogoId();
+  const activeLogoOption = findBrandLogo(activeLogoId);
 
   const [displayName, setDisplayName] = useState(session.name);
   const [email, setEmail] = useState(session.email);
@@ -193,6 +204,10 @@ export function ProfileSettingsView({
                     </>
                   )}
                 </span>
+                <span className="inline-flex items-center gap-1 rounded-md border border-slate-700/60 bg-slate-800/60 px-2 py-0.5 text-[10px] font-mono text-cyan-300">
+                  <span className="text-slate-400">Auth:</span>
+                  <span className="font-semibold text-slate-100">{getProviderDisplayName(session.authProvider)}</span>
+                </span>
               </div>
             </div>
           </div>
@@ -270,7 +285,7 @@ export function ProfileSettingsView({
                     <input
                       id="settings-email"
                       type="email"
-                      disabled={isGoogle}
+                      disabled={isCloudAccount}
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       className="lg-glass-input mt-1 w-full rounded-xl px-3.5 py-2 text-sm text-slate-100 disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-sky-400/45"
@@ -278,11 +293,11 @@ export function ProfileSettingsView({
                   </div>
                 </div>
 
-                {isGoogle && (
+                {isCloudAccount && (
                   <p className="text-[11px] text-slate-400">
                     {km
-                      ? 'អ៊ីមែលត្រូវបានគ្រប់គ្រងដោយ Google Account។ អ្នកអាចកែឈ្មោះបង្ហាញក្នុងកម្មវិធីនេះបាន។'
-                      : 'Your email is linked to Google Sign-In. Display name changes update your workspace profile.'}
+                      ? 'អ៊ីមែលត្រូវបានគ្រប់គ្រងដោយគណនី Cloud/OAuth។ អ្នកអាចកែឈ្មោះបង្ហាញក្នុងកម្មវិធីនេះបាន។'
+                      : 'Your email is managed by your federated Cloud/OAuth identity. Display name updates sync locally.'}
                   </p>
                 )}
 
@@ -319,7 +334,7 @@ export function ProfileSettingsView({
                   {km ? 'ពាក្យសម្ងាត់ & សុវត្ថិភាព' : 'Password & Recovery'}
                 </h3>
               </div>
-              {!isGuest && !isGoogle && (
+              {!isGuest && !isCloudAccount && (
                 <button
                   type="button"
                   onClick={() => setShowPasswords((prev) => !prev)}
@@ -336,7 +351,7 @@ export function ProfileSettingsView({
                 <p>
                   {km
                     ? 'ភ្លេចពាក្យសម្ងាត់គណនីរបស់អ្នកមែនទេ? អ្នកអាចកំណត់ឡើងវិញបានផ្ទាល់ពីផ្ទាំង Login។'
-                    : 'Forgot your local account password? Open the reset password flow anytime.'}
+                    : 'Forgot your account password? Open the reset password flow anytime.'}
                 </p>
                 <button
                   type="button"
@@ -347,15 +362,15 @@ export function ProfileSettingsView({
                   <span>{km ? 'ភ្លេចពាក្យសម្ងាត់ / Reset' : 'Forgot Password'}</span>
                 </button>
               </div>
-            ) : isGoogle ? (
+            ) : isCloudAccount ? (
               <div className="mt-4 lg-glass-subtle rounded-2xl p-4 text-xs leading-relaxed text-slate-300">
                 <p className="font-semibold text-slate-100">
-                  {km ? 'គ្រប់គ្រងដោយ Google Account' : 'Managed by your Google Account'}
+                  {km ? 'គ្រប់គ្រងដោយ Federated Identity Provider' : 'Managed by Federated Identity Provider'}
                 </p>
                 <p className="mt-1 text-slate-400">
                   {km
-                    ? 'CyberVerse មិនរក្សាទុកពាក្យសម្ងាត់ Google របស់អ្នកឡើយ។ សូមប្តូរពាក្យសម្ងាត់ ឬបើក 2-Step Verification នៅក្នុង Google Account Security Settings របស់អ្នក។'
-                    : 'CyberVerse never stores your Google password. Change your password or manage 2-Step Verification directly inside your Google Account security settings.'}
+                    ? 'CyberVerse មិនរក្សាទុកពាក្យសម្ងាត់ OAuth/Cloud របស់អ្នកឡើយ។ សូមគ្រប់គ្រង 2FA និងពាក្យសម្ងាត់ផ្ទាល់នៅក្នុងគណនី Google, GitHub, Microsoft ឬ Apple របស់អ្នក។'
+                    : 'CyberVerse never stores your federated credentials. Manage passwords and 2-Step Verification directly with Google, GitHub, Microsoft, or Apple.'}
                 </p>
               </div>
             ) : (
@@ -561,11 +576,31 @@ export function ProfileSettingsView({
               </div>
             </div>
 
-            {/* Display Modes */}
+            {/* Display Modes & 3 UI Concepts */}
             <div className="border-t border-white/10 pt-4">
-              <p className="mb-2.5 text-xs font-medium text-slate-200">
-                {km ? 'ទម្រង់ពន្លឺអេក្រង់ (Liquid Glass Theme)' : 'Display Mode (Liquid Glass)'}
-              </p>
+              <div className="mb-2.5 flex items-center justify-between gap-2">
+                <p className="text-xs font-medium text-slate-200">
+                  {km ? 'ប្លង់ UI & ទម្រង់ពន្លឺ' : 'UI Architecture & Theme'}
+                </p>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setUiStudioOpen(true)}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-400 hover:underline"
+                  >
+                    <Layers className="h-3 w-3" />
+                    <span>{km ? `មើលរូបភាព ${UI_DESIGN_CONCEPTS.length} ប្លង់` : `Inspect ${UI_DESIGN_CONCEPTS.length} Mockups`}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLogoStudioOpen(true)}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-400 hover:underline"
+                  >
+                    <Palette className="h-3 w-3" />
+                    <span>{km ? 'ឡូហ្គោ 12' : '12 Logos'}</span>
+                  </button>
+                </div>
+              </div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-2">
                 {MODE_OPTIONS.map((opt) => {
                   const active = contrastPreset === opt.id;
@@ -590,6 +625,26 @@ export function ProfileSettingsView({
                     </button>
                   );
                 })}
+              </div>
+              <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-[#090C12] px-3 py-2.5">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <CyberVerseBrandEmblem size={30} logoId={activeLogoId} />
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-semibold text-slate-100">
+                      #{activeLogoOption.number} {km ? activeLogoOption.nameKm : activeLogoOption.name}
+                    </p>
+                    <p className="truncate text-[10px] text-slate-400">
+                      {km ? 'ឡូហ្គោសកម្មបច្ចុប្បន្ន (#04 Orbital Core ជាលំនាំដើម)' : 'Active brand mark (#04 Orbital Core Sphere default)'}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setLogoStudioOpen(true)}
+                  className="shrink-0 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/20"
+                >
+                  {km ? 'ប្តូរឡូហ្គោ (12)' : 'Switch Logo (12)'}
+                </button>
               </div>
             </div>
 
@@ -629,21 +684,23 @@ export function ProfileSettingsView({
               >
                 <span className="flex items-center gap-2.5">
                   {streamActive ? (
-                    <Radio className="h-4 w-4 text-sky-400" />
+                    <Radio className="h-4 w-4 text-emerald-400" />
                   ) : (
                     <Bell className="h-4 w-4 text-slate-400" />
                   )}
                   <span>
                     <span className="block font-medium text-slate-100">
-                      {km ? 'លំហូរទិន្នន័យផ្ទាល់ (SOC Feed)' : 'Live Telemetry Stream'}
+                      {km ? 'ពិនិត្យស្ថានភាព Host ស្វ័យប្រវត្តិ' : 'Auto-Refresh Live Host Telemetry'}
                     </span>
                     <span className="block text-[11px] text-slate-400">
-                      {km ? 'ធ្វើបច្ចុប្បន្នភាពព្រឹត្តិការណ៍រៀងរាល់ 15 វិនាទី' : 'Update events automatically every 15s'}
+                      {km
+                        ? 'ទាញយកទិន្នន័យ CPU, RAM និងបណ្តាញពិតពី Host ដោយស្វ័យប្រវត្តិ'
+                        : 'Poll real host CPU, memory, and interface metrics automatically'}
                     </span>
                   </span>
                 </span>
-                <span className={`font-mono text-[11px] font-semibold ${streamActive ? 'text-sky-300' : 'text-slate-400'}`}>
-                  {streamActive ? 'LIVE' : 'PAUSED'}
+                <span className={`font-mono text-[11px] font-semibold ${streamActive ? 'text-emerald-300' : 'text-slate-400'}`}>
+                  {streamActive ? 'ACTIVE' : 'MANUAL'}
                 </span>
               </button>
             </div>
@@ -707,6 +764,14 @@ export function ProfileSettingsView({
           </section>
         </div>
       </div>
+      <UiStudioModal
+        open={uiStudioOpen}
+        onClose={() => setUiStudioOpen(false)}
+        lang={lang}
+        activeTheme={contrastPreset}
+        onSelectTheme={onChangeContrastPreset}
+      />
+      <LogoStudioModal open={logoStudioOpen} onClose={() => setLogoStudioOpen(false)} lang={lang} />
     </div>
   );
 }

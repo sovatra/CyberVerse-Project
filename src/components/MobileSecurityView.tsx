@@ -12,12 +12,14 @@ import {
   HardDrive,
   Lock,
   PhoneCall,
+  Plus,
   QrCode,
   Radio,
   ShieldCheck,
   Smartphone,
   Tablet,
   Terminal,
+  Trash2,
   Upload,
   Volume2,
   Wifi,
@@ -47,6 +49,7 @@ import {
   type MobilePermissionFinding,
 } from '../lib/mobileEngine';
 import { generateMobileRepairPdf } from '../lib/pdfExporter';
+import { detectCurrentRealDevice } from '../lib/realDeviceDetector';
 import type { Language } from '../lib/types';
 
 interface MobileSecurityViewProps {
@@ -57,6 +60,8 @@ interface MobileSecurityViewProps {
   isGuest: boolean;
   lang: Language;
   onAuthorizeDevice: (deviceId: string) => void;
+  onAddDevice?: (device: MobileDeviceProfile) => void;
+  onRemoveDevice?: (deviceId: string) => void;
   onUpdateFindingStatus: (findingId: string, status: MobilePermissionFinding['status']) => void;
   onToggleRepairStep: (stepId: string) => void;
   onToggleHardeningItem: (itemId: string) => void;
@@ -92,6 +97,8 @@ export function MobileSecurityView({
   isGuest,
   lang,
   onAuthorizeDevice,
+  onAddDevice,
+  onRemoveDevice,
   onUpdateFindingStatus,
   onToggleRepairStep,
   onToggleHardeningItem,
@@ -101,6 +108,12 @@ export function MobileSecurityView({
   const [activeTab, setActiveTab] = useState<MobileTab>('diagnostics');
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>(devices[0]?.id ?? '');
   const [consentChecked, setConsentChecked] = useState(false);
+  const [addMobileOpen, setAddMobileOpen] = useState(false);
+  const [newMobName, setNewMobName] = useState('');
+  const [newMobModel, setNewMobModel] = useState('');
+  const [newMobOs, setNewMobOs] = useState<MobileOsFamily>('ios');
+  const [newMobVersion, setNewMobVersion] = useState('');
+  const [detectingMob, setDetectingMob] = useState(false);
 
   // File inspector state
   const [fileBusy, setFileBusy] = useState(false);
@@ -199,11 +212,76 @@ export function MobileSecurityView({
     }
   };
 
-  const selectedDevice = devices.find((d) => d.id === selectedDeviceId) ?? devices[0];
+  const selectedDevice = devices.find((d) => d.id === selectedDeviceId) ?? devices[0] ?? null;
   const deviceFindings = useMemo(
-    () => findings.filter((f) => f.deviceId === selectedDevice?.id),
+    () => (selectedDevice ? findings.filter((f) => f.deviceId === selectedDevice.id) : []),
     [findings, selectedDevice]
   );
+
+  const handleDetectCurrentMobileDevice = async () => {
+    if (!onAddDevice) return;
+    setDetectingMob(true);
+    try {
+      const prof = await detectCurrentRealDevice();
+      const osFamily: MobileOsFamily =
+        prof.osFamily === 'ios' ? 'ios' : prof.osFamily === 'android' ? 'android' : 'other';
+      const totalGb = prof.storageQuotaMb ? Math.max(16, Math.round(prof.storageQuotaMb / 1024)) : 128;
+      const usedGb = prof.storageUsageMb ? Math.round((prof.storageUsageMb / 1024) * 10) / 10 : 0;
+      const created: MobileDeviceProfile = {
+        id: `MOB-LIVE-${Date.now().toString(36).toUpperCase()}`,
+        name: `${prof.osLabel} (${prof.kind})`,
+        model: `${prof.screenLabel} · ${prof.browserLabel}`,
+        osFamily,
+        osVersion: prof.osVersion ? `${prof.osLabel} ${prof.osVersion}` : prof.osLabel,
+        latestOsVersion: prof.osVersion ? `${prof.osLabel} ${prof.osVersion}` : 'Current Browser Session',
+        patchLagDays: 0,
+        authorized: true,
+        rootedOrJailbroken: false,
+        developerModeEnabled: false,
+        unknownProfilesCount: 0,
+        batteryHealthPct: prof.batteryPct ?? 100,
+        batteryCycles: 0,
+        storageUsedGb: usedGb,
+        storageTotalGb: totalGb,
+        backgroundDrainScore: 0,
+        lastCheckedAt: new Date().toISOString(),
+      };
+      onAddDevice(created);
+      setSelectedDeviceId(created.id);
+    } finally {
+      setDetectingMob(false);
+    }
+  };
+
+  const handleRegisterMobileForm = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onAddDevice || !newMobName.trim()) return;
+    const created: MobileDeviceProfile = {
+      id: `MOB-${Date.now().toString(36).toUpperCase()}`,
+      name: newMobName.trim().slice(0, 80),
+      model: (newMobModel.trim() || newMobOs.toUpperCase()).slice(0, 80),
+      osFamily: newMobOs,
+      osVersion: (newMobVersion.trim() || newMobOs.toUpperCase()).slice(0, 60),
+      latestOsVersion: (newMobVersion.trim() || 'Latest').slice(0, 60),
+      patchLagDays: 0,
+      authorized: true,
+      rootedOrJailbroken: false,
+      developerModeEnabled: false,
+      unknownProfilesCount: 0,
+      batteryHealthPct: 100,
+      batteryCycles: 0,
+      storageUsedGb: 0,
+      storageTotalGb: 128,
+      backgroundDrainScore: 0,
+      lastCheckedAt: new Date().toISOString(),
+    };
+    onAddDevice(created);
+    setSelectedDeviceId(created.id);
+    setNewMobName('');
+    setNewMobModel('');
+    setNewMobVersion('');
+    setAddMobileOpen(false);
+  };
 
   const tabs: Array<{ id: MobileTab; labelEn: string; labelKm: string; icon: React.ComponentType<{ className?: string }> }> = [
     { id: 'diagnostics', labelEn: 'Diagnostics & Audit', labelKm: 'ពិនិត្យ & សវនកម្ម', icon: Smartphone },
@@ -403,50 +481,145 @@ export function MobileSecurityView({
       {/* TAB: All Brands & iPad Universal Repair Hub */}
       {activeTab === 'universal' && <UniversalMobileRepairPanel lang={lang} />}
 
-      {/* TAB 1: Diagnostics & Spyware / Permission Audit */}
-      {activeTab === 'diagnostics' && selectedDevice && (
+      {/* TAB 1: Diagnostics & Real Mobile Device Audit */}
+      {activeTab === 'diagnostics' && (
         <div className="space-y-5">
-          {/* Device Profile Cards */}
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-            {devices.map((dev) => {
-              const selected = dev.id === selectedDevice.id;
-              const activeCount = findings.filter(
-                (f) => f.deviceId === dev.id && f.status === 'active'
-              ).length;
-              return (
+          {onAddDevice && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-800/90 bg-[#0E131B] px-4 py-3">
+              <div className="text-xs text-slate-300">
+                {devices.length === 0
+                  ? lang === 'km'
+                    ? 'មិនទាន់មានទូរស័ព្ទក្លែងក្លាយទេ — ចុចរកឧបករណ៍បច្ចុប្បន្ន ឬចុះឈ្មោះទូរស័ព្ទពិតរបស់អ្នក។'
+                    : 'No demo phones loaded — detect your current session device or register your real phone/tablet.'
+                  : lang === 'km'
+                    ? `ឧបករណ៍ពិតចំនួន ${devices.length} កំពុងត្រួតពិនិត្យ`
+                    : `${devices.length} registered mobile ${devices.length === 1 ? 'device' : 'devices'}`}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
                 <button
-                  key={dev.id}
                   type="button"
-                  onClick={() => {
-                    setSelectedDeviceId(dev.id);
-                    setConsentChecked(false);
-                  }}
-                  className={`rounded-lg border p-4 text-left transition-colors ${
-                    selected
-                      ? 'border-sky-500/60 bg-[#142036]'
-                      : 'border-slate-800/90 bg-[#111827] hover:border-slate-700'
-                  }`}
+                  disabled={detectingMob}
+                  onClick={() => void handleDetectCurrentMobileDevice()}
+                  className="inline-flex items-center gap-1.5 rounded-md bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[11px] font-medium text-sky-400">
-                      {osLabel(dev.osFamily)} · {dev.authorized ? 'Authorized' : 'Consent Required'}
-                    </span>
-                    {activeCount > 0 && (
-                      <span className="font-mono text-xs tabular-nums text-amber-400">
-                        {activeCount} {lang === 'km' ? 'បញ្ហា' : activeCount === 1 ? 'issue' : 'issues'}
-                      </span>
-                    )}
-                  </div>
-                  <p className="mt-1.5 font-display text-sm font-semibold text-slate-100">
-                    {dev.name}
-                  </p>
-                  <p className="mt-0.5 text-xs text-slate-400">
-                    {dev.osVersion} · {dev.model}
-                  </p>
+                  <Smartphone className="h-3.5 w-3.5" />
+                  <span>
+                    {detectingMob
+                      ? lang === 'km'
+                        ? 'កំពុងអាន...'
+                        : 'Detecting…'
+                      : lang === 'km'
+                        ? 'ចាប់ឧបករណ៍នេះ'
+                        : 'Detect This Device'}
+                  </span>
                 </button>
-              );
-            })}
-          </div>
+                <button
+                  type="button"
+                  onClick={() => setAddMobileOpen((p) => !p)}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#090C12] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>{lang === 'km' ? 'បន្ថែមទូរស័ព្ទពិត' : 'Register Phone / Tablet'}</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {addMobileOpen && onAddDevice && (
+            <form
+              onSubmit={handleRegisterMobileForm}
+              className="grid grid-cols-1 gap-3 rounded-lg border border-slate-800 bg-[#090C12] p-4 sm:grid-cols-4"
+            >
+              <input
+                type="text"
+                required
+                value={newMobName}
+                onChange={(e) => setNewMobName(e.target.value)}
+                placeholder={lang === 'km' ? 'ឈ្មោះឧបករណ៍ (ឧ. My iPhone 15)' : 'Device label (e.g. My Pixel 8)'}
+                className="rounded-md border border-slate-700 bg-[#0E131B] px-3 py-1.5 text-xs text-slate-100 focus:border-sky-400 focus:outline-none"
+              />
+              <select
+                value={newMobOs}
+                onChange={(e) => setNewMobOs(e.target.value as MobileOsFamily)}
+                className="rounded-md border border-slate-700 bg-[#0E131B] px-3 py-1.5 text-xs text-slate-100 focus:border-sky-400 focus:outline-none"
+              >
+                <option value="ios">iOS / iPadOS</option>
+                <option value="android">Android</option>
+                <option value="other">Other Mobile OS</option>
+              </select>
+              <input
+                type="text"
+                value={newMobVersion}
+                onChange={(e) => setNewMobVersion(e.target.value)}
+                placeholder={lang === 'km' ? 'ជំនាន់ OS (ឧ. iOS 18.2)' : 'OS version (e.g. Android 15)'}
+                className="rounded-md border border-slate-700 bg-[#0E131B] px-3 py-1.5 text-xs text-slate-100 focus:border-sky-400 focus:outline-none"
+              />
+              <button
+                type="submit"
+                className="rounded-md bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400"
+              >
+                {lang === 'km' ? 'រក្សាទុកឧបករណ៍' : 'Save Device'}
+              </button>
+            </form>
+          )}
+
+          {selectedDevice && (
+            <>
+              {/* Device Profile Cards */}
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                {devices.map((dev) => {
+                  const selected = dev.id === selectedDevice.id;
+                  const activeCount = findings.filter(
+                    (f) => f.deviceId === dev.id && f.status === 'active'
+                  ).length;
+                  return (
+                    <div
+                      key={dev.id}
+                      className={`relative rounded-lg border p-4 text-left transition-colors ${
+                        selected
+                          ? 'border-sky-500/60 bg-[#142036]'
+                          : 'border-slate-800/90 bg-[#111827] hover:border-slate-700'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedDeviceId(dev.id);
+                          setConsentChecked(false);
+                        }}
+                        className="w-full text-left"
+                      >
+                        <div className="flex items-center justify-between gap-2 pr-6">
+                          <span className="font-mono text-[11px] font-medium text-sky-400">
+                            {osLabel(dev.osFamily)} · {dev.authorized ? 'Authorized' : 'Consent Required'}
+                          </span>
+                          {activeCount > 0 && (
+                            <span className="font-mono text-xs tabular-nums text-amber-400">
+                              {activeCount} {lang === 'km' ? 'បញ្ហា' : activeCount === 1 ? 'issue' : 'issues'}
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-1.5 font-display text-sm font-semibold text-slate-100">
+                          {dev.name}
+                        </p>
+                        <p className="mt-0.5 text-xs text-slate-400">
+                          {dev.osVersion} · {dev.model}
+                        </p>
+                      </button>
+                      {onRemoveDevice && (
+                        <button
+                          type="button"
+                          onClick={() => onRemoveDevice(dev.id)}
+                          aria-label={lang === 'km' ? `លុប ${dev.name}` : `Remove ${dev.name}`}
+                          className="absolute right-2.5 top-2.5 rounded p-1 text-slate-500 hover:bg-slate-800 hover:text-red-400"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
 
           {/* Consent Gate */}
           {!selectedDevice.authorized ? (
@@ -644,6 +817,8 @@ export function MobileSecurityView({
                   )}
                 </div>
               </section>
+            </>
+          )}
             </>
           )}
         </div>

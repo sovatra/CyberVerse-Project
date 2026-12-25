@@ -1,14 +1,42 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import {
+  getAuth,
+  GithubAuthProvider,
+  GoogleAuthProvider,
+  OAuthProvider,
+  type User,
+} from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
+import type { AuthProviderKind } from './types';
 
 const app = initializeApp(firebaseConfig);
 
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
+
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+export const githubProvider = new GithubAuthProvider();
+githubProvider.addScope('read:user');
+githubProvider.addScope('user:email');
+
+export const microsoftProvider = new OAuthProvider('microsoft.com');
+microsoftProvider.setCustomParameters({ prompt: 'select_account' });
+
+export const appleProvider = new OAuthProvider('apple.com');
+appleProvider.addScope('email');
+appleProvider.addScope('name');
+
+export function resolveFirebaseAuthProviderKind(user: User | null): AuthProviderKind {
+  const providerId = user?.providerData?.[0]?.providerId || '';
+  if (providerId === 'github.com') return 'firebase-github';
+  if (providerId === 'microsoft.com') return 'firebase-microsoft';
+  if (providerId === 'apple.com') return 'firebase-apple';
+  if (providerId === 'password') return 'firebase-email';
+  return 'firebase-google';
+}
 
 export enum OperationType {
   CREATE = 'create',
