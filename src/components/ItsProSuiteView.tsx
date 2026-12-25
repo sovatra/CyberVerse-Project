@@ -96,7 +96,7 @@ export function ItsProSuiteView({
   const isKm = lang === 'km';
   const [activeTab, setActiveTab] = useState<ItsTab>('repairs');
 
-  // Persisted workspace state (localStorage for guests + Firestore merge/sync when signed in)
+  // Persisted workspace state (localStorage cache + Firestore merge/sync for signed-in users)
   const [workspace, setWorkspace] = useState<ItsWorkspaceState>(() => loadLocalItsWorkspace());
   const [syncStatus, setSyncStatus] = useState<'local' | 'syncing' | 'cloud'>(
     cloudUid ? 'syncing' : 'local'

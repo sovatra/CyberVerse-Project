@@ -6,19 +6,15 @@ import type { Language } from '../lib/types';
 interface WebhookAlertConfigCardProps {
   config: WebhookAlertConfig;
   isCloudSynced: boolean;
-  isGuest: boolean;
   lang: Language;
   onSaveConfig: (next: WebhookAlertConfig) => void;
-  onRequireLogin: (reason: string) => void;
 }
 
 export function WebhookAlertConfigCard({
   config,
   isCloudSynced,
-  isGuest,
   lang,
   onSaveConfig,
-  onRequireLogin,
 }: WebhookAlertConfigCardProps) {
   const isKm = lang === 'km';
   const [url, setUrl] = useState(config.url);
@@ -30,14 +26,6 @@ export function WebhookAlertConfigCard({
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    if (isGuest) {
-      onRequireLogin(
-        isKm
-          ? 'សូមចូលប្រើដើម្បីរក្សាទុកការកំណត់ Webhook'
-          : 'Sign in to save outbound HTTPS webhook alert settings.'
-      );
-      return;
-    }
     if (url.trim()) {
       const check = validateWebhookUrl(url);
       if (!check.ok) {

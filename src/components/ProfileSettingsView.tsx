@@ -81,7 +81,6 @@ export function ProfileSettingsView({
   onSignOut,
 }: ProfileSettingsViewProps) {
   const km = lang === 'km';
-  const isGuest = session.mode === 'guest';
   const isCloudAccount = isFirebaseAuthProvider(session.authProvider);
   const [uiStudioOpen, setUiStudioOpen] = useState(false);
   const [logoStudioOpen, setLogoStudioOpen] = useState(false);
@@ -182,7 +181,7 @@ export function ProfileSettingsView({
                 {session.name}
               </h2>
               <p className="mt-0.5 truncate text-xs text-slate-400 sm:text-sm">
-                {session.email || (km ? 'កំពុងប្រើជា Guest Mode' : 'Exploring in Guest Mode')}
+                {session.email || (km ? 'គ្មានអ៊ីមែលបានកំណត់' : 'No email provided')}
               </p>
               <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-medium">
                 <span className="inline-flex items-center gap-1 text-sky-300">
@@ -213,25 +212,14 @@ export function ProfileSettingsView({
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            {isGuest ? (
-              <button
-                type="button"
-                onClick={() => onOpenLogin('signin')}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400 whitespace-nowrap"
-              >
-                <UserCheck className="h-3.5 w-3.5" />
-                <span>{km ? 'ចូលប្រើ / បង្កើតគណនី' : 'Sign In / Create'}</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={onSignOut}
-                className="lg-glass-button inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-medium text-slate-200 hover:text-red-300 whitespace-nowrap"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                <span>{km ? 'ចាកចេញពីគណនី' : 'Sign Out'}</span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={onSignOut}
+              className="lg-glass-button inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-medium text-slate-200 hover:text-red-300 whitespace-nowrap"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span>{km ? 'ចាកចេញពីគណនី' : 'Sign Out'}</span>
+            </button>
           </div>
         </div>
       </section>
@@ -248,23 +236,7 @@ export function ProfileSettingsView({
               </h3>
             </div>
 
-            {isGuest ? (
-              <div className="mt-4 lg-glass-subtle rounded-2xl p-4 text-xs leading-relaxed text-slate-300">
-                <p>
-                  {km
-                    ? 'សូមចូលប្រើ ឬបង្កើតគណនី ដើម្បីកែប្រែឈ្មោះ អ៊ីមែល ពាក្យសម្ងាត់ និងរក្សាទុកការកំណត់ផ្ទាល់ខ្លួន។'
-                    : 'Sign in or create an account to edit your display name, email address, and password settings.'}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => onOpenLogin('register')}
-                  className="mt-3 rounded-xl bg-sky-500 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400"
-                >
-                  {km ? 'បង្កើតគណនីថ្មី' : 'Create Account'}
-                </button>
-              </div>
-            ) : (
-              <form onSubmit={handleSaveProfile} className="mt-4 space-y-4">
+            <form onSubmit={handleSaveProfile} className="mt-4 space-y-4">
                 <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                   <div>
                     <label htmlFor="settings-name" className="block text-xs font-medium text-slate-300">
@@ -322,7 +294,6 @@ export function ProfileSettingsView({
                   </button>
                 </div>
               </form>
-            )}
           </section>
 
           {/* Security: Change Password & Forgot Password */}
@@ -334,7 +305,7 @@ export function ProfileSettingsView({
                   {km ? 'ពាក្យសម្ងាត់ & សុវត្ថិភាព' : 'Password & Recovery'}
                 </h3>
               </div>
-              {!isGuest && !isCloudAccount && (
+              {!isCloudAccount && (
                 <button
                   type="button"
                   onClick={() => setShowPasswords((prev) => !prev)}
@@ -346,23 +317,7 @@ export function ProfileSettingsView({
               )}
             </div>
 
-            {isGuest ? (
-              <div className="mt-4 lg-glass-subtle rounded-2xl p-4 text-xs text-slate-300">
-                <p>
-                  {km
-                    ? 'ភ្លេចពាក្យសម្ងាត់គណនីរបស់អ្នកមែនទេ? អ្នកអាចកំណត់ឡើងវិញបានផ្ទាល់ពីផ្ទាំង Login។'
-                    : 'Forgot your account password? Open the reset password flow anytime.'}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => onOpenLogin('reset')}
-                  className="lg-glass-button mt-3 inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium text-sky-300"
-                >
-                  <KeyRound className="h-3.5 w-3.5" />
-                  <span>{km ? 'ភ្លេចពាក្យសម្ងាត់ / Reset' : 'Forgot Password'}</span>
-                </button>
-              </div>
-            ) : isCloudAccount ? (
+            {isCloudAccount ? (
               <div className="mt-4 lg-glass-subtle rounded-2xl p-4 text-xs leading-relaxed text-slate-300">
                 <p className="font-semibold text-slate-100">
                   {km ? 'គ្រប់គ្រងដោយ Federated Identity Provider' : 'Managed by Federated Identity Provider'}

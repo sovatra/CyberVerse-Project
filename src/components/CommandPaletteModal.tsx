@@ -6,6 +6,7 @@ import {
   Code2,
   CornerDownLeft,
   FileText,
+  GraduationCap,
   KeyRound,
   Laptop,
   LayoutDashboard,
@@ -220,6 +221,8 @@ export function CommandPaletteModal({
     if (item.icon === 'file') return <ShieldAlert className="h-4 w-4 text-amber-400" />;
     if (item.icon === 'node') return <Server className="h-4 w-4 text-sky-400" />;
     switch (item.navIcon) {
+      case 'cscareers':
+        return <GraduationCap className="h-4 w-4 text-emerald-300" />;
       case 'aegis':
         return <Sparkles className="h-4 w-4 text-emerald-300" />;
       case 'endpoint':

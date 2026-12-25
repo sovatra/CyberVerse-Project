@@ -679,7 +679,9 @@ export function AuthGateModal({
                     ? 'កំណត់ពាក្យសម្ងាត់ឡើងវិញ'
                     : 'Reset Account Password'
                   : reason
-                    ? copy.modalGuestTitle
+                    ? km
+                      ? 'ចូលប្រើដើម្បីបន្ត'
+                      : 'Sign In Required'
                     : tab === 'register'
                       ? km
                         ? 'បង្កើតគណនី CyberVerse ថ្មី'

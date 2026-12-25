@@ -33,7 +33,7 @@ export const DEFAULT_APP_CONFIG: AppFeatureConfig = {
   mobileRepairEnabled: true,
   liveDomainAuditEnabled: true,
   wifiRecoveryEnabled: true,
-  guestAccessEnabled: true,
+  guestAccessEnabled: false,
   maintenanceMode: false,
   maintenanceMessage: 'CyberVerse is undergoing scheduled security maintenance. Please check back shortly.',
 };
@@ -151,8 +151,7 @@ export async function fetchGlobalAppConfig(): Promise<AppFeatureConfig> {
         typeof data.liveDomainAuditEnabled === 'boolean' ? data.liveDomainAuditEnabled : true,
       wifiRecoveryEnabled:
         typeof data.wifiRecoveryEnabled === 'boolean' ? data.wifiRecoveryEnabled : true,
-      guestAccessEnabled:
-        typeof data.guestAccessEnabled === 'boolean' ? data.guestAccessEnabled : true,
+      guestAccessEnabled: false,
       maintenanceMode: typeof data.maintenanceMode === 'boolean' ? data.maintenanceMode : false,
       maintenanceMessage:
         typeof data.maintenanceMessage === 'string'
@@ -177,7 +176,7 @@ export async function saveGlobalAppConfig(
       mobileRepairEnabled: Boolean(config.mobileRepairEnabled),
       liveDomainAuditEnabled: Boolean(config.liveDomainAuditEnabled),
       wifiRecoveryEnabled: Boolean(config.wifiRecoveryEnabled),
-      guestAccessEnabled: Boolean(config.guestAccessEnabled),
+      guestAccessEnabled: false,
       maintenanceMode: Boolean(config.maintenanceMode),
       maintenanceMessage: sanitizeMaintenanceMessage(config.maintenanceMessage),
       updatedBy: actorUid,

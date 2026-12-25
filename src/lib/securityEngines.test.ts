@@ -19,7 +19,6 @@ import {
 import {
   authenticateLocalAccount,
   canPerformProtectedAction,
-  createGuestSession,
   DEFAULT_ACCOUNTS,
   migrateDemoAccounts,
   registerLocalAccount,
@@ -218,9 +217,7 @@ test('i18n returns complete English and Khmer translation dictionaries', () => {
   assert.ok(km.bandwidth.title.includes('Bandwidth'));
 });
 
-test('authSession enforces guest read-only gate and validates local sign-in and registration', () => {
-  const guest = createGuestSession();
-  assert.equal(canPerformProtectedAction(guest), false);
+test('authSession enforces authenticated gate and validates local sign-in and registration', () => {
   assert.equal(canPerformProtectedAction(null), false);
 
   const badLogin = authenticateLocalAccount(DEFAULT_ACCOUNTS, 'analyst@cyberverse.sec', 'wrongpass');

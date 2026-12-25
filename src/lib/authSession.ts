@@ -61,16 +61,7 @@ export function migrateDemoAccounts(stored: StoredAccount[]): StoredAccount[] {
   return cleaned;
 }
 
-export function createGuestSession(): UserSession {
-  return {
-    mode: 'guest',
-    id: 'GUEST-EXPLORER',
-    name: 'Guest Explorer',
-    email: '',
-    role: 'Guest (Read-Only Actions)',
-    signedInAt: new Date().toISOString(),
-  };
-}
+
 
 export function createUserSession(account: StoredAccount): UserSession {
   return {

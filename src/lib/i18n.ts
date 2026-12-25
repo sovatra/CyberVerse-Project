@@ -135,6 +135,7 @@ const EN_DICT: TranslationDictionary = {
     governance: 'Governance',
   },
   navItems: {
+    cscareers: 'CS Careers & Toolkit',
     aegis: 'AEGIS ZERO',
     endpoint: 'Endpoint Shield',
     mobile: 'Mobile Shield & Repair',
@@ -154,6 +155,7 @@ const EN_DICT: TranslationDictionary = {
     admin: 'Admin Console',
   },
   sectionTitles: {
+    cscareers: 'CS Careers & Engineering Toolkit',
     aegis: 'AEGIS ZERO — Anti-AI Attack Defense',
     endpoint: 'CyberVerse Endpoint Shield',
     mobile: 'Mobile Shield & Repair Hub',
@@ -306,6 +308,7 @@ const KM_DICT: TranslationDictionary = {
     governance: 'ការគ្រប់គ្រង និងរបាយការណ៍',
   },
   navItems: {
+    cscareers: 'អាជីព & ឧបករណ៍ CS',
     aegis: 'AEGIS ZERO',
     endpoint: 'ការពារប្រព័ន្ធ & មេរោគ',
     mobile: 'ការពារ & ជួសជុលទូរស័ព្ទ',
@@ -325,6 +328,7 @@ const KM_DICT: TranslationDictionary = {
     admin: 'ផ្ទាំងគ្រប់គ្រង Admin',
   },
   sectionTitles: {
+    cscareers: 'មគ្គុទ្ទេសក៍អាជីព & ឧបករណ៍ CS',
     aegis: 'AEGIS ZERO · ការពារពីអា AI ចង្រៃ',
     endpoint: 'ការពារប្រព័ន្ធ & មេរោគ',
     mobile: 'ការពារ & ជួសជុលទូរស័ព្ទ',

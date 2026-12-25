@@ -5,6 +5,7 @@ import {
   Bell,
   Code2,
   FileText,
+  GraduationCap,
   KeyRound,
   Laptop,
   LayoutDashboard,
@@ -26,7 +27,6 @@ import {
 
 interface SocToolsHubProps {
   lang: Language;
-  isGuest: boolean;
   openIncidentCount: number;
   openVulnCount: number;
   activeRuleCount: number;
@@ -38,6 +38,7 @@ interface SocToolsHubProps {
 }
 
 const TOOL_ICONS: Record<NavSection, React.ComponentType<{ className?: string }>> = {
+  cscareers: GraduationCap,
   aegis: Sparkles,
   overview: LayoutDashboard,
   threats: Activity,
@@ -59,7 +60,6 @@ const TOOL_ICONS: Record<NavSection, React.ComponentType<{ className?: string }>
 
 export function SocToolsHub({
   lang,
-  isGuest,
   openIncidentCount,
   openVulnCount,
   activeRuleCount,
@@ -208,12 +208,6 @@ export function SocToolsHub({
                               <Icon className="h-5 w-5" />
                             </div>
                             <div className="flex items-center gap-2">
-                              {isGuest && tool.guestLocked && (
-                                <Lock
-                                  className="h-3.5 w-3.5 text-amber-400"
-                                  aria-label={isKm ? 'ត្រូវការ Login' : 'Sign in required'}
-                                />
-                              )}
                               {badgeText && (
                                 <span className="font-mono text-[11px] font-semibold tabular-nums text-amber-400">
                                   {badgeText}

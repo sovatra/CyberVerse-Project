@@ -23,7 +23,6 @@ export interface WorkspaceToolEntry {
   descEn: string;
   descKm: string;
   keywords: string;
-  guestLocked?: boolean;
   adminOnly?: boolean;
   flagship?: boolean;
 }
@@ -73,6 +72,18 @@ export const WORKSPACE_PILLARS: WorkspacePillarMeta[] = [
 
 export const WORKSPACE_TOOLS: WorkspaceToolEntry[] = [
   // 01 Command & AI Defense
+  {
+    id: 'cscareers',
+    pillar: 'command',
+    titleEn: 'CS Careers & Toolkit',
+    titleKm: 'អាជីព & ឧបករណ៍ CS',
+    shortEn: '12 Jobs · 9 Tools · Quiz · PDF',
+    shortKm: '១២ ការងារ · ៩ ឧបករណ៍ · តេស្ត',
+    descEn: 'Computer Science course-to-career guide (12 jobs), interactive role readiness quiz (36 Qs), bilingual PDF handbook, and 9 live engineering tools.',
+    descKm: 'មគ្គុទ្ទេសក៍មុខវិជ្ជា CS ទៅអាជីពពិត ១២ វិថី តេស្តវាស់សមត្ថភាព ៣៦ សំណួរ សៀវភៅ PDF និងឧបករណ៍វិស្វកម្មផ្ទាល់ ៩ មុខ។',
+    keywords: 'computer science cs career jobs quiz test readiness pdf handbook big-o sorting sql regex jwt base64 chmod subnet courses student',
+    flagship: true,
+  },
   {
     id: 'overview',
     pillar: 'command',

@@ -10,8 +10,7 @@ export interface CyberVerseCopy {
     headline: string;
     subhead: string;
     signInBtn: string;
-    guestBtn: string;
-    guestNote: string;
+    createAccountBtn: string;
     globeCaption: string;
     mapCaption: string;
     viewGlobe3D: string;
@@ -38,8 +37,6 @@ export interface CyberVerseCopy {
   auth: {
     signInTab: string;
     createTab: string;
-    modalGuestTitle: string;
-    modalGuestDesc: string;
     nameLabel: string;
     emailLabel: string;
     passwordLabel: string;
@@ -49,7 +46,6 @@ export interface CyberVerseCopy {
     demoHintTitle: string;
     demoFillBtn: string;
     close: string;
-    guestBadge: string;
     loginRequired: string;
     signOut: string;
     globalHub: string;
@@ -120,9 +116,7 @@ const EN_COPY: CyberVerseCopy = {
     subhead:
       'Defend websites, APIs, and personal devices from autonomous AI attackers with AEGIS ZERO. Package standalone native apps for Windows (.exe), Fedora Linux (.rpm / .AppImage), and macOS (.dmg), test WiFi via Speedtest & MPTC APIs, run 43 safe repairs, and customize across 12 logos (#04 Orbital Core Sphere default).',
     signInBtn: 'Sign In to CyberVerse',
-    guestBtn: 'Explore as Guest',
-    guestNote:
-      'Guest mode opens diagnostics and calculators right away with local saving. Sign in to sync workspaces to the cloud, customize alert rules, delete flagged files, and export PDF reports.',
+    createAccountBtn: 'Create Account',
     globeCaption: 'Realistic 3D Earth · Drag to rotate · Scroll to zoom · Click a hub to focus',
     mapCaption: 'Real World Map (Natural Earth) · Drag to pan · Scroll to zoom · Hover any country',
     viewGlobe3D: '3D Earth',
@@ -178,9 +172,6 @@ const EN_COPY: CyberVerseCopy = {
   auth: {
     signInTab: 'Sign In',
     createTab: 'Create Account',
-    modalGuestTitle: 'Sign In Required for This Action',
-    modalGuestDesc:
-      'You are currently exploring in Guest Mode. Sign in or create a local CyberVerse account to unlock file deletion, quarantine actions, alert rule management, and PDF report exports.',
     nameLabel: 'Full Name',
     emailLabel: 'Email Address',
     passwordLabel: 'Password',
@@ -190,7 +181,6 @@ const EN_COPY: CyberVerseCopy = {
     demoHintTitle: 'Local offline operator credentials',
     demoFillBtn: 'Fill Local Operator',
     close: 'Close',
-    guestBadge: 'Guest Mode',
     loginRequired: 'Login required',
     signOut: 'Sign Out',
     globalHub: 'Global Hub',
@@ -293,9 +283,7 @@ const KM_COPY: CyberVerseCopy = {
     subhead:
       'ការពារ Website, API និងឧបករណ៍ផ្ទាល់ខ្លួនពីការវាយប្រហារដោយ AI ស្វ័យប្រវត្តិជាមួយ AEGIS ZERO។ បង្កើតកម្មវិធីដំឡើងពិតសម្រាប់ Windows (.exe), Fedora Linux (.rpm / .AppImage), និង macOS (.dmg), វាស់ល្បឿន WiFi (Speedtest & MPTC), ជួសជុលសុវត្ថិភាព 43 មុខ, និងប្តូរឡូហ្គោបាន 12 ម៉ូដ (លំនាំដើម #04 Orbital Core Sphere)។',
     signInBtn: 'ចូលប្រើ CyberVerse (Login)',
-    guestBtn: 'សាកប្រើជា Guest',
-    guestNote:
-      'មុខងារ Guest អនុញ្ញាតឱ្យប្រើឧបករណ៍ពិនិត្យ និងរក្សាទុកក្នុងម៉ាស៊ីនភ្លាមៗ។ ចូលប្រើគណនីដើម្បី Sync ទៅ Cloud កំណត់ច្បាប់ជូនដំណឹង លុបឯកសារសង្ស័យ និងទាញយករបាយការណ៍ PDF។',
+    createAccountBtn: 'បង្កើតគណនីថ្មី (Register)',
     globeCaption: 'ផែនដី 3D ពិតប្រាកដ · ទាញដើម្បីបង្វិល · រមូរដើម្បីពង្រីក · ចុចមជ្ឈមណ្ឌលដើម្បីមើល',
     mapCaption: 'ផែនទីពិភពលោកពិត (Natural Earth) · ទាញដើម្បីផ្លាស់ទី · ដាក់ Mouse លើប្រទេសណាមួយ',
     viewGlobe3D: 'ផែនដី 3D',
@@ -351,9 +339,6 @@ const KM_COPY: CyberVerseCopy = {
   auth: {
     signInTab: 'ចូលប្រើ (Sign In)',
     createTab: 'បង្កើតគណនីថ្មី',
-    modalGuestTitle: 'ត្រូវការ Login ជាមុនដើម្បីប្រើមុខងារនេះ',
-    modalGuestDesc:
-      'អ្នកកំពុងសាកប្រើជា Guest។ សូម Login ឬបង្កើតគណនី User ដើម្បីអាចលុបឯកសារមេរោគ បើកការកំណត់ច្បាប់ជូនដំណឹង និងទាញយករបាយការណ៍ PDF បាន។',
     nameLabel: 'ឈ្មោះពេញ',
     emailLabel: 'អាសយដ្ឋានអ៊ីមែល',
     passwordLabel: 'ពាក្យសម្ងាត់',
@@ -363,7 +348,6 @@ const KM_COPY: CyberVerseCopy = {
     demoHintTitle: 'គណនីប្រតិបត្តិការក្នុងម៉ាស៊ីន',
     demoFillBtn: 'បំពេញគណនីក្នុងម៉ាស៊ីន',
     close: 'បិទ',
-    guestBadge: 'Guest Mode',
     loginRequired: 'ត្រូវ Login',
     signOut: 'ចាកចេញ',
     globalHub: 'ទំព័រផែនដីសកល',

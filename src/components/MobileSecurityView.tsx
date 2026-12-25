@@ -57,7 +57,6 @@ interface MobileSecurityViewProps {
   findings: MobilePermissionFinding[];
   completedRepairSteps: string[];
   completedHardeningIds: string[];
-  isGuest: boolean;
   lang: Language;
   onAuthorizeDevice: (deviceId: string) => void;
   onAddDevice?: (device: MobileDeviceProfile) => void;
@@ -65,7 +64,6 @@ interface MobileSecurityViewProps {
   onUpdateFindingStatus: (findingId: string, status: MobilePermissionFinding['status']) => void;
   onToggleRepairStep: (stepId: string) => void;
   onToggleHardeningItem: (itemId: string) => void;
-  onRequireLogin: (reason: string) => void;
   onOpenSavedWifi?: () => void;
 }
 
@@ -94,7 +92,6 @@ export function MobileSecurityView({
   findings,
   completedRepairSteps,
   completedHardeningIds,
-  isGuest,
   lang,
   onAuthorizeDevice,
   onAddDevice,
@@ -102,7 +99,6 @@ export function MobileSecurityView({
   onUpdateFindingStatus,
   onToggleRepairStep,
   onToggleHardeningItem,
-  onRequireLogin,
   onOpenSavedWifi,
 }: MobileSecurityViewProps) {
   const [activeTab, setActiveTab] = useState<MobileTab>('diagnostics');
@@ -367,14 +363,6 @@ export function MobileSecurityView({
   };
 
   const handleExportPdf = () => {
-    if (isGuest) {
-      onRequireLogin(
-        lang === 'km'
-          ? 'សូមចូលគណនីដើម្បីទាញយករបាយការណ៍ PDF ជួសជុលទូរស័ព្ទ។'
-          : 'Sign in to export Mobile Shield & Repair PDF handoff reports.'
-      );
-      return;
-    }
     const scores: Record<string, number> = {
       ios: computeMobileHardeningScore('ios', completedHardeningIds).score,
       android: computeMobileHardeningScore('android', completedHardeningIds).score,
@@ -437,7 +425,7 @@ export function MobileSecurityView({
               onClick={handleExportPdf}
               className="inline-flex items-center gap-1.5 rounded-md bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400 whitespace-nowrap"
             >
-              {isGuest ? <Lock className="h-3.5 w-3.5" /> : <FileDown className="h-3.5 w-3.5" />}
+              <FileDown className="h-3.5 w-3.5" />
               <span>Export PDF</span>
             </button>
           </div>
@@ -788,20 +776,9 @@ export function MobileSecurityView({
                               </button>
                               <button
                                 type="button"
-                                onClick={() => {
-                                  if (isGuest) {
-                                    onRequireLogin(
-                                      lang === 'km'
-                                        ? 'សូមចូលគណនីដើម្បីលុបកម្មវិធី ឬ Profile ហានិភ័យ។'
-                                        : 'Sign in to approve removal of suspicious mobile apps or profiles.'
-                                    );
-                                    return;
-                                  }
-                                  onUpdateFindingStatus(f.id, 'removed');
-                                }}
+                                onClick={() => onUpdateFindingStatus(f.id, 'removed')}
                                 className="inline-flex items-center gap-1 rounded-md border border-red-700/50 bg-red-950/30 px-3 py-1.5 text-xs font-medium text-red-300 hover:bg-red-900/40 whitespace-nowrap"
                               >
-                                {isGuest && <Lock className="h-3 w-3" />}
                                 <span>{lang === 'km' ? 'លុបចោល' : 'Remove'}</span>
                               </button>
                             </>

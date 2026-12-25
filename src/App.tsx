@@ -14,6 +14,7 @@ import {
   CriticalAlertCenter,
   playCriticalAlertChime,
 } from './components/CriticalAlertCenter';
+import { CsCareerHubView } from './components/CsCareerHubView';
 import { CyberVerseLanding } from './components/CyberVerseLanding';
 import { DesktopPackagerView } from './components/DesktopPackagerView';
 import { EndpointSecurityView } from './components/EndpointSecurityView';
@@ -46,9 +47,7 @@ import {
 import { evaluateEventAgainstRules } from './lib/alertEngine';
 import type { LiveGeoIpResult } from './lib/liveSecurityApis';
 import {
-  canPerformProtectedAction,
   changeLocalPassword,
-  createGuestSession,
   DEFAULT_ACCOUNTS,
   migrateDemoAccounts,
   resetLocalPasswordByEmail,
@@ -69,7 +68,6 @@ import {
   toggleAlertRuleCloud,
   type SavedDomainScan,
 } from './lib/cloudSync';
-import { getCyberVerseCopy } from './lib/cyberverseCopy';
 import type { LiveDomainDiagnosticResult } from './lib/domainDiagnostics';
 import type { MobileDeviceProfile, MobilePermissionFinding } from './lib/mobileEngine';
 import { auth, resolveFirebaseAuthProviderKind, testConnection } from './lib/firebase';
@@ -178,9 +176,16 @@ export default function App() {
   const [accounts, setAccounts] = useState<StoredAccount[]>(() =>
     dedupeById(migrateDemoAccounts(loadStored(STORAGE_KEYS.accounts, DEFAULT_ACCOUNTS)))
   );
-  const [session, setSession] = useState<UserSession | null>(() =>
-    loadStored<UserSession | null>(STORAGE_KEYS.session, null)
-  );
+  const [session, setSession] = useState<UserSession | null>(() => {
+    const stored = loadStored<{ mode?: string } & Partial<UserSession> | null>(
+      STORAGE_KEYS.session,
+      null
+    );
+    if (!stored || stored.mode !== 'user' || !stored.id) {
+      return null;
+    }
+    return stored as UserSession;
+  });
   const sessionRef = useRef<UserSession | null>(session);
   sessionRef.current = session;
   const [authModalState, setAuthModalState] = useState<{
@@ -305,9 +310,6 @@ export default function App() {
   webhookRef.current = webhookConfig;
   const securityHydratedUidRef = useRef<string | null>(null);
 
-  const isGuest = !canPerformProtectedAction(session);
-  const authCopy = getCyberVerseCopy(lang).auth;
-
   void criticalAlertsRef;
   void rulesRef;
   void evaluateEventAgainstRules;
@@ -392,9 +394,9 @@ export default function App() {
     void testConnection();
     void fetchGlobalAppConfig().then((cfg) => setAppConfig(cfg));
     const unsub = onAuthStateChanged(auth, async (fbUser) => {
-      // Never let a background Firebase owner token overwrite an explicit local or guest session.
+      // Never let a background Firebase owner token overwrite an explicit local session.
       const currentSession = sessionRef.current;
-      if (currentSession && (currentSession.mode === 'guest' || currentSession.authProvider === 'local')) {
+      if (currentSession && currentSession.authProvider === 'local') {
         setCloudUid(null);
         setIsAppAdmin(false);
         setUserSuspendedReason(null);
@@ -408,9 +410,9 @@ export default function App() {
             ensureUserProfile(fbUser),
             isOwnerAdminUser(fbUser) ? Promise.resolve(true) : checkIsDelegatedAdmin(fbUser.uid),
           ]);
-          // Re-check after async calls in case user switched to guest/local mid-flight.
+          // Re-check after async calls in case user switched to local mid-flight.
           const latest = sessionRef.current;
-          if (latest && (latest.mode === 'guest' || latest.authProvider === 'local')) {
+          if (latest && latest.authProvider === 'local') {
             setCloudUid(null);
             setIsAppAdmin(false);
             setAuthReady(true);
@@ -812,10 +814,6 @@ export default function App() {
   };
 
   const handleCreateRule = (ruleData: Omit<AlertRule, 'id' | 'createdAt' | 'triggerCount'>) => {
-    if (isGuest) {
-      openLoginModal(authCopy.modalGuestDesc);
-      return;
-    }
     const nextNum = rules.length + 1;
     const newRule: AlertRule = {
       ...ruleData,
@@ -830,10 +828,6 @@ export default function App() {
   };
 
   const handleToggleRule = (id: string) => {
-    if (isGuest) {
-      openLoginModal(authCopy.modalGuestDesc);
-      return;
-    }
     const target = rules.find((r) => r.id === id);
     const nextEnabled = target ? !target.enabled : true;
     setRules((prev) => prev.map((r) => (r.id === id ? { ...r, enabled: !r.enabled } : r)));
@@ -843,10 +837,6 @@ export default function App() {
   };
 
   const handleDeleteRule = (id: string) => {
-    if (isGuest) {
-      openLoginModal(authCopy.modalGuestDesc);
-      return;
-    }
     setRules((prev) => prev.filter((r) => r.id !== id));
     if (cloudUid) {
       void deleteAlertRuleCloud(cloudUid, id).catch((err) => console.error(err));
@@ -854,10 +844,6 @@ export default function App() {
   };
 
   const handleAddNote = (relatedRef: string, content: string, author: string) => {
-    if (isGuest) {
-      openLoginModal(authCopy.modalGuestDesc);
-      return;
-    }
     const analyst = TEAM_ANALYSTS.find((a) => a.name === author);
     const newNote: CollaborationNote = {
       id: `NOTE-${Date.now().toString(36).toUpperCase()}`,
@@ -955,14 +941,10 @@ export default function App() {
   };
 
   const handleQuickExportPdf = () => {
-    if (isGuest) {
-      openLoginModal(authCopy.modalGuestDesc);
-      return;
-    }
     setActiveSection('reports');
   };
 
-  // Show the CyberVerse Modern Security Globe Landing Page before entering the app
+  // Strict login/register gate: no guest access to the dashboard or tools
   if (!session) {
     return (
       <>
@@ -971,28 +953,8 @@ export default function App() {
           activeTheme={contrastPreset}
           onSelectTheme={setContrastPreset}
           onChangeLanguage={setLang}
-          onOpenLogin={() => openLoginModal()}
-          onEnterGuest={() => {
-            void signOut(auth).catch(() => {});
-            const guest = createGuestSession();
-            sessionRef.current = guest;
-            setIsAppAdmin(false);
-            setCloudUid(null);
-            setUserSuspendedReason(null);
-            setSession(guest);
-            setActiveSection('overview');
-          }}
-          onEnterGuestSection={(section, utilityTab) => {
-            void signOut(auth).catch(() => {});
-            const guest = createGuestSession();
-            sessionRef.current = guest;
-            setIsAppAdmin(false);
-            setCloudUid(null);
-            setUserSuspendedReason(null);
-            if (utilityTab) setUtilityInitialTab(utilityTab);
-            setSession(guest);
-            setActiveSection(section);
-          }}
+          onOpenLogin={() => openLoginModal(undefined, 'signin')}
+          onOpenRegister={() => openLoginModal(undefined, 'register')}
         />
         <AuthGateModal
           open={authModalState.open}
@@ -1082,7 +1044,6 @@ export default function App() {
         onSelectSection={navigateSection}
         onQuickExportPdf={handleQuickExportPdf}
         onOpenLanding={() => setSession(null)}
-        onOpenLogin={() => openLoginModal()}
         onOpenSearch={() => setSearchOpen(true)}
         onOpenAlertsDrawer={() => setAlertsDrawerOpen(true)}
         onSignOut={handleSignOut}
@@ -1118,6 +1079,14 @@ export default function App() {
         }
       >
 
+        {activeSection === 'cscareers' && (
+          <CsCareerHubView
+            lang={lang}
+            studentName={session.name}
+            onNavigateSection={navigateSection}
+          />
+        )}
+
         {activeSection === 'aegis' && (
           <AegisZeroView lang={lang} onRecordScan={handleRecordUnifiedScan} />
         )}
@@ -1139,7 +1108,6 @@ export default function App() {
               findings={endpointFindings}
               persistence={persistence}
               processes={processes}
-              isGuest={isGuest}
               lang={lang}
               onAuthorizeDevice={handleAuthorizeDevice}
               onQuarantineFile={handleQuarantineFile}
@@ -1150,7 +1118,6 @@ export default function App() {
               onToggleDeviceSetting={handleToggleDeviceSetting}
               onAddDevice={handleAddDevice}
               onRemoveDevice={handleRemoveDevice}
-              onRequireLogin={(reason) => openLoginModal(reason)}
             />
           ))}
 
@@ -1167,7 +1134,6 @@ export default function App() {
               findings={mobileFindings}
               completedRepairSteps={completedRepairSteps}
               completedHardeningIds={completedHardeningIds}
-              isGuest={isGuest}
               lang={lang}
               onAuthorizeDevice={(deviceId) =>
                 setMobileDevices((prev) =>
@@ -1199,7 +1165,6 @@ export default function App() {
                   prev.includes(itemId) ? prev.filter((id) => id !== itemId) : [...prev, itemId]
                 )
               }
-              onRequireLogin={(reason) => openLoginModal(reason)}
               onOpenSavedWifi={() => {
                 setUtilityInitialTab('savedwifi');
                 setActiveSection('toolkit');
@@ -1214,7 +1179,6 @@ export default function App() {
         {activeSection === 'hub' && (
           <SocToolsHub
             lang={lang}
-            isGuest={isGuest}
             openIncidentCount={openIncidentCount}
             openVulnCount={openVulnCount}
             activeRuleCount={activeRuleCount}
@@ -1389,9 +1353,7 @@ export default function App() {
             lang={lang}
             webhookConfig={webhookConfig}
             isCloudSynced={Boolean(cloudUid)}
-            isGuest={isGuest}
             onSaveWebhookConfig={(next) => setWebhookConfig(next)}
-            onRequireLogin={(reason) => openLoginModal(reason)}
           />
         )}
 

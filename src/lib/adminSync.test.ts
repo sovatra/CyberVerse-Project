@@ -45,7 +45,7 @@ test('DEFAULT_APP_CONFIG enables all tools and disables maintenance mode', () =>
   assert.equal(DEFAULT_APP_CONFIG.mobileRepairEnabled, true);
   assert.equal(DEFAULT_APP_CONFIG.liveDomainAuditEnabled, true);
   assert.equal(DEFAULT_APP_CONFIG.wifiRecoveryEnabled, true);
-  assert.equal(DEFAULT_APP_CONFIG.guestAccessEnabled, true);
+  assert.equal(DEFAULT_APP_CONFIG.guestAccessEnabled, false);
 });
 
 test('sanitizeMaintenanceMessage trims and caps length at 400 chars', () => {

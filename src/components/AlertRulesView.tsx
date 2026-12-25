@@ -15,9 +15,7 @@ interface AlertRulesViewProps {
   lang?: Language;
   webhookConfig?: WebhookAlertConfig;
   isCloudSynced?: boolean;
-  isGuest?: boolean;
   onSaveWebhookConfig?: (next: WebhookAlertConfig) => void;
-  onRequireLogin?: (reason: string) => void;
 }
 
 const CATEGORIES: Array<AlertRule['category']> = [
@@ -47,9 +45,7 @@ export function AlertRulesView({
   lang = 'en',
   webhookConfig,
   isCloudSynced = false,
-  isGuest = false,
   onSaveWebhookConfig,
-  onRequireLogin,
 }: AlertRulesViewProps) {
   const isKm = lang === 'km';
   const [name, setName] = useState('');
@@ -82,14 +78,12 @@ export function AlertRulesView({
 
   return (
     <div className="space-y-6">
-      {webhookConfig && onSaveWebhookConfig && onRequireLogin && (
+      {webhookConfig && onSaveWebhookConfig && (
         <WebhookAlertConfigCard
           config={webhookConfig}
           isCloudSynced={isCloudSynced}
-          isGuest={isGuest}
           lang={lang}
           onSaveConfig={onSaveWebhookConfig}
-          onRequireLogin={onRequireLogin}
         />
       )}
 

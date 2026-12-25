@@ -5,6 +5,7 @@ import {
   Download,
   Gauge,
   Globe,
+  GraduationCap,
   Laptop,
   Monitor,
   Package,
@@ -14,14 +15,13 @@ import {
 } from 'lucide-react';
 import { getCyberVerseCopy } from '../lib/cyberverseCopy';
 import { findBrandLogo } from '../lib/logoCatalog';
-import type { Language, NavSection } from '../lib/types';
+import type { Language } from '../lib/types';
 import { DEFAULT_UI_THEME, type UiThemePreset } from '../lib/uiThemeCatalog';
 import { WORKSPACE_PILLARS, getToolsByPillar } from '../lib/workspaceCatalog';
 import { CrossPlatformInstallModal } from './CrossPlatformInstallModal';
 import { CyberVerseHeroGlobe } from './CyberVerseHeroGlobe';
 import { CyberVerseLogo, useSelectedBrandLogoId } from './CyberVerseLogo';
 import { LogoStudioModal } from './LogoStudioModal';
-import type { SecurityUtilityTab } from './SecurityUtilitiesView';
 
 interface CyberVerseLandingProps {
   lang: Language;
@@ -29,16 +29,14 @@ interface CyberVerseLandingProps {
   onSelectTheme?: (preset: UiThemePreset) => void;
   onChangeLanguage: (lang: Language) => void;
   onOpenLogin: () => void;
-  onEnterGuest: () => void;
-  onEnterGuestSection?: (section: NavSection, utilityTab?: SecurityUtilityTab) => void;
+  onOpenRegister: () => void;
 }
 
 export function CyberVerseLanding({
   lang,
   onChangeLanguage,
   onOpenLogin,
-  onEnterGuest,
-  onEnterGuestSection,
+  onOpenRegister,
 }: CyberVerseLandingProps) {
   const copy = getCyberVerseCopy(lang).landing;
   const activeLogoId = useSelectedBrandLogoId();
@@ -49,12 +47,8 @@ export function CyberVerseLanding({
   const isKm = lang === 'km';
   void DEFAULT_UI_THEME;
 
-  const openSection = (section: NavSection, utilityTab?: SecurityUtilityTab) => {
-    if (onEnterGuestSection) {
-      onEnterGuestSection(section, utilityTab);
-    } else {
-      onEnterGuest();
-    }
+  const requireAuth = () => {
+    onOpenLogin();
   };
 
   return (
@@ -73,6 +67,9 @@ export function CyberVerseLanding({
             aria-label="CyberVerse navigation"
             className="hidden items-center gap-6 text-xs font-medium text-slate-400 md:flex"
           >
+            <a href="#cs-careers" className="whitespace-nowrap font-semibold text-cyan-400 transition-colors hover:text-cyan-300">
+              {isKm ? 'អាជីព & ឧបករណ៍ CS' : 'CS Careers & PDF'}
+            </a>
             <a href="#aegis" className="whitespace-nowrap text-emerald-400 transition-colors hover:text-emerald-300">
               AEGIS ZERO
             </a>
@@ -161,10 +158,10 @@ export function CyberVerseLanding({
 
               <button
                 type="button"
-                onClick={() => openSection('overview')}
-                className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-slate-800 bg-[#0E131B] px-5 py-3 text-sm font-medium text-slate-100 transition-colors hover:border-slate-700 hover:bg-[#131B28]"
+                onClick={onOpenRegister}
+                className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-slate-800 bg-[#0E131B] px-5 py-3 text-sm font-medium text-slate-100 transition-colors hover:border-emerald-500/50 hover:bg-[#131B28]"
               >
-                <span>{copy.guestBtn}</span>
+                <span>{copy.createAccountBtn}</span>
               </button>
             </div>
 
@@ -238,10 +235,46 @@ export function CyberVerseLanding({
             </div>
             <button
               type="button"
-              onClick={() => openSection('overview')}
+              onClick={requireAuth}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-[#0E131B] px-3.5 py-2 text-xs font-semibold text-emerald-400 hover:border-emerald-500/40"
             >
-              <span>{isKm ? 'បើក Command Grid' : 'Open Command Grid'}</span>
+              <span>{isKm ? 'ចូលប្រើ Command Grid' : 'Sign In to Access'}</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <div
+            id="cs-careers"
+            className="mb-4 flex scroll-mt-20 flex-col gap-4 rounded-2xl border border-emerald-500/35 bg-[#0E131B] p-5 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div className="flex items-start gap-3.5">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-emerald-500/35 bg-emerald-950/35">
+                <GraduationCap className="h-5 w-5 text-emerald-400" aria-hidden="true" />
+              </div>
+              <div className="space-y-1">
+                <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
+                  {isKm
+                    ? 'មុខងារសំខាន់ថ្មី · ១២ អាជីព · ៩ ឧបករណ៍ · តេស្ត ៣៦ សំណួរ · PDF'
+                    : 'NEW FLAGSHIP HUB · 12 CAREERS · 9 LIVE TOOLS · 36-Q QUIZ · PDF'}
+                </p>
+                <h3 className="font-display text-lg font-bold text-slate-50">
+                  {isKm
+                    ? 'មគ្គុទ្ទេសក៍អាជីព Computer Science & កញ្ចប់ឧបករណ៍វិស្វកម្ម'
+                    : 'Computer Science Career Guide & Engineering Toolkit'}
+                </h3>
+                <p className="max-w-3xl text-xs leading-relaxed text-slate-400">
+                  {isKm
+                    ? 'សម្រាប់និស្សិត Computer Science៖ ស្វែងយល់ថាមុខវិជ្ជាដែលរៀនត្រូវនឹងការងារពិតអ្វីខ្លះ ធ្វើតេស្តវាស់សមត្ថភាព ៣៦ សំណួរតាមតួនាទី ទាញយកសៀវភៅ PDF ណែនាំ និងប្រើឧបករណ៍វិស្វកម្មពិត ៩ មុខ។'
+                    : 'Built for CS students: map university courses to 12 real-world careers, take a dynamic 36-question role readiness quiz, export a bilingual A4 PDF guide, and use 9 interactive engineering tools.'}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={requireAuth}
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-emerald-500 px-4 py-2.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-emerald-400"
+            >
+              <span>{isKm ? 'ចូលប្រើមគ្គុទ្ទេសក៍ CS' : 'Sign In for CS Hub'}</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </div>
@@ -264,10 +297,10 @@ export function CyberVerseLanding({
               </div>
               <button
                 type="button"
-                onClick={() => openSection('aegis')}
+                onClick={requireAuth}
                 className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400"
               >
-                <span>{isKm ? 'បើក AEGIS Monitor' : 'Open AEGIS Monitor'}</span>
+                <span>{isKm ? 'ចូលប្រើ AEGIS Monitor' : 'Sign In for AEGIS'}</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
             </div>
@@ -294,10 +327,10 @@ export function CyberVerseLanding({
               </div>
               <button
                 type="button"
-                onClick={() => openSection('packager')}
+                onClick={requireAuth}
                 className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-[#090C12] px-3.5 py-2 text-xs font-semibold text-cyan-300 hover:border-cyan-500/50"
               >
-                <span>{isKm ? 'បើក Packager' : 'Open Packager'}</span>
+                <span>{isKm ? 'ចូលប្រើ Packager' : 'Sign In for Packager'}</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
             </div>
@@ -321,10 +354,10 @@ export function CyberVerseLanding({
               </div>
               <button
                 type="button"
-                onClick={() => openSection('toolkit', 'wifi')}
+                onClick={requireAuth}
                 className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-[#090C12] px-3.5 py-2 text-xs font-semibold text-slate-100 hover:border-slate-600"
               >
-                <span>{isKm ? 'តេស្តល្បឿន WiFi' : 'Run Speed Test'}</span>
+                <span>{isKm ? 'ចូលប្រើតេស្តល្បឿន WiFi' : 'Sign In for Speed Test'}</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
             </div>
@@ -402,7 +435,7 @@ export function CyberVerseLanding({
                         <button
                           key={tool.id}
                           type="button"
-                          onClick={() => openSection(tool.id)}
+                          onClick={requireAuth}
                           className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-[#090C12] px-3 py-2 text-left text-xs transition hover:border-emerald-500/40"
                         >
                           <span className="min-w-0">
@@ -445,10 +478,10 @@ export function CyberVerseLanding({
             </button>
             <button
               type="button"
-              onClick={() => openSection('overview')}
+              onClick={onOpenRegister}
               className="transition-colors hover:text-slate-100"
             >
-              {copy.guestBtn}
+              {copy.createAccountBtn}
             </button>
           </div>
         </div>
@@ -458,7 +491,7 @@ export function CyberVerseLanding({
         open={installOpen}
         onClose={() => setInstallOpen(false)}
         lang={lang}
-        onOpenPackager={() => openSection('packager')}
+        onOpenPackager={requireAuth}
       />
       <LogoStudioModal
         open={logoStudioOpen}

@@ -6,6 +6,7 @@ import {
   FileDown,
   FileText,
   Globe,
+  GraduationCap,
   KeyRound,
   Laptop,
   LayoutDashboard,
@@ -23,7 +24,6 @@ import {
   ShieldCheck,
   Smartphone,
   Sparkles,
-  UserCheck,
   Wrench,
   X,
 } from 'lucide-react';
@@ -47,7 +47,6 @@ interface SidebarLayoutProps {
   onSelectSection: (section: NavSection) => void;
   onQuickExportPdf: () => void;
   onOpenLanding: () => void;
-  onOpenLogin: () => void;
   onOpenSearch?: () => void;
   onOpenAlertsDrawer?: () => void;
   onSignOut: () => void;
@@ -71,6 +70,7 @@ interface SidebarLayoutProps {
 const SIDEBAR_STORAGE_KEY = 'cyberverse_sidebar_collapsed_v1';
 
 const NAV_ICON_MAP: Record<NavSection, React.ComponentType<{ className?: string }>> = {
+  cscareers: GraduationCap,
   aegis: Sparkles,
   overview: LayoutDashboard,
   threats: Activity,
@@ -95,7 +95,6 @@ export function SidebarLayout({
   onSelectSection,
   onQuickExportPdf,
   onOpenLanding,
-  onOpenLogin,
   onOpenSearch,
   onOpenAlertsDrawer,
   onSignOut,
@@ -116,7 +115,6 @@ export function SidebarLayout({
   children,
 }: SidebarLayoutProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [guestBannerDismissed, setGuestBannerDismissed] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === 'true';
@@ -137,7 +135,6 @@ export function SidebarLayout({
   const t = getTranslations(lang);
   const km = lang === 'km';
   const authCopy = getCyberVerseCopy(lang).auth;
-  const isGuest = session.mode === 'guest';
   const activePillarId = getPillarForSection(activeSection);
   const activePillarMeta = WORKSPACE_PILLARS.find((p) => p.id === activePillarId);
   const activeToolMeta = getToolEntry(activeSection);
@@ -175,6 +172,7 @@ export function SidebarLayout({
     if (id === 'vulnerabilities' && openVulnCount > 0) return openVulnCount;
     if (id === 'endpoint' && activeEndpointThreats > 0) return activeEndpointThreats;
     if (id === 'mobile' && activeMobileFindings > 0) return activeMobileFindings;
+    if (id === 'cscareers') return 12;
     if (id === 'itspro') return 43;
     if (id === 'alerts' && activeRuleCount > 0) return activeRuleCount;
     return undefined;
@@ -333,9 +331,6 @@ export function SidebarLayout({
                       {!collapsed && badge === undefined && tool.flagship && (
                         <span className="ml-2 h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
                       )}
-                      {!collapsed && badge === undefined && !tool.flagship && isGuest && tool.guestLocked && (
-                        <Lock className="ml-2 h-3 w-3 shrink-0 text-slate-600" />
-                      )}
                       {collapsed && badge !== undefined && (
                         <span className="absolute right-1 top-1 font-mono text-[9px] font-semibold text-emerald-400">
                           {badge}
@@ -386,33 +381,21 @@ export function SidebarLayout({
           <button
             type="button"
             onClick={() => handleNavigate('settings')}
-            title={`${session.name} (${isGuest ? authCopy.guestBadge : session.role})`}
+            title={`${session.name} (${session.role})`}
             aria-label={session.name}
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-800 bg-[#090C12] font-display text-xs font-semibold text-slate-200 hover:border-cyan-500/50"
           >
             {initials}
           </button>
-          {isGuest ? (
-            <button
-              type="button"
-              onClick={onOpenLogin}
-              title={km ? 'ចូលប្រើ' : 'Sign In'}
-              aria-label={km ? 'ចូលប្រើ' : 'Sign In'}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400"
-            >
-              <UserCheck className="h-4 w-4" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onSignOut}
-              title={authCopy.signOut}
-              aria-label={authCopy.signOut}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-800 bg-[#090C12] text-slate-300 hover:text-red-300"
-            >
-              <LogOut className="h-4 w-4" />
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={onSignOut}
+            title={authCopy.signOut}
+            aria-label={authCopy.signOut}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-800 bg-[#090C12] text-slate-300 hover:text-red-300"
+          >
+            <LogOut className="h-4 w-4" />
+          </button>
         </div>
       ) : (
         <div className="space-y-2.5 border-t border-slate-800/80 px-3.5 py-3.5">
@@ -442,7 +425,7 @@ export function SidebarLayout({
             <div className="min-w-0 flex-1">
               <p className="truncate text-xs font-semibold text-slate-200">{session.name}</p>
               <p className="truncate text-[11px] text-slate-400">
-                {isGuest ? authCopy.guestBadge : session.role}
+                {session.role}
               </p>
             </div>
             <Settings className="h-3.5 w-3.5 shrink-0 text-slate-400" />
@@ -456,25 +439,14 @@ export function SidebarLayout({
             >
               {authCopy.globalHub}
             </button>
-            {isGuest ? (
-              <button
-                type="button"
-                onClick={onOpenLogin}
-                className="inline-flex flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-emerald-500 px-2.5 py-1.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-emerald-400"
-              >
-                <UserCheck className="h-3.5 w-3.5 shrink-0" />
-                <span>{km ? 'ចូលប្រើ' : 'Sign In'}</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={onSignOut}
-                className="inline-flex flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-lg border border-slate-800 bg-[#090C12] px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:text-red-300"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                <span>{authCopy.signOut}</span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={onSignOut}
+              className="inline-flex flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-lg border border-slate-800 bg-[#090C12] px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:text-red-300"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span>{authCopy.signOut}</span>
+            </button>
           </div>
         </div>
       )}
@@ -642,44 +614,13 @@ export function SidebarLayout({
               title={t.header.exportPdf}
               className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-emerald-500 px-3 text-xs font-semibold text-slate-950 transition-colors hover:bg-emerald-400"
             >
-              {isGuest ? (
-                <Lock className="h-3.5 w-3.5 shrink-0" />
-              ) : (
-                <FileDown className="h-4 w-4 shrink-0" />
-              )}
+              <FileDown className="h-4 w-4 shrink-0" />
               <span className="hidden sm:inline">{t.header.exportPdf}</span>
             </button>
           </div>
         </header>
 
         <main className="mx-auto w-full max-w-[1540px] flex-1 px-3.5 pb-[max(6rem,calc(4.75rem+env(safe-area-inset-bottom)))] pt-4 sm:px-6 sm:pt-5">
-          {isGuest && !guestBannerDismissed && (
-            <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-amber-700/40 bg-amber-950/20 px-3.5 py-2 text-xs text-amber-200/95">
-              <span className="min-w-0 truncate">
-                <strong className="font-semibold">{authCopy.guestBadge}:</strong>{' '}
-                {km
-                  ? 'មុខងារលុបឯកសារ និងនាំចេញ PDF ត្រូវការ Login'
-                  : 'Sign in to unlock file deletion, alert rules, PDF export & cloud sync.'}
-              </span>
-              <div className="flex shrink-0 items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={onOpenLogin}
-                  className="whitespace-nowrap rounded-md bg-amber-400 px-2.5 py-1 text-[11px] font-semibold text-slate-950 hover:bg-amber-300"
-                >
-                  {km ? 'ចូលប្រើ' : 'Sign In'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setGuestBannerDismissed(true)}
-                  aria-label={km ? 'លាក់សារនេះ' : 'Dismiss guest notice'}
-                  className="rounded p-1 text-amber-300/80 hover:bg-amber-900/40 hover:text-amber-100"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            </div>
-          )}
           {children}
         </main>
       </div>

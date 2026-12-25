@@ -30,6 +30,7 @@ import { downloadTextFile } from '../lib/incidentResponse';
 import { findBrandLogo } from '../lib/logoCatalog';
 import type { Language } from '../lib/types';
 import { CyberVerseBrandEmblem, useSelectedBrandLogoId } from './CyberVerseLogo';
+import { CrossPlatformInstallModal } from './CrossPlatformInstallModal';
 
 interface DesktopPackagerViewProps {
   lang: Language;
@@ -43,6 +44,8 @@ export function DesktopPackagerView({ lang }: DesktopPackagerViewProps) {
   const [config, setConfig] = useState<DesktopPackagerConfig>(DEFAULT_PACKAGER_CONFIG);
   const [selectedFileId, setSelectedFileId] = useState<string>('electron-builder');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  const [installModalOpen, setInstallModalOpen] = useState(false);
 
   const normalized = useMemo(() => normalizePackagerConfig(config), [config]);
   const files = useMemo(() => generateAllPackagerFiles(config), [config]);
@@ -116,14 +119,24 @@ export function DesktopPackagerView({ lang }: DesktopPackagerViewProps) {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={handleDownloadAll}
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-sky-500 px-4 py-2.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400"
-          >
-            <Download className="h-4 w-4" />
-            {isKm ? 'ទាញយក Config ទាំង 5 (JSON)' : 'Export All 5 Configs'}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setInstallModalOpen(true)}
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-sky-400/50 bg-sky-500/15 px-4 py-2.5 text-xs font-semibold text-sky-200 transition-colors hover:bg-sky-500/25"
+            >
+              <Package className="h-4 w-4" />
+              {isKm ? 'ការណែនាំដំឡើង DNF / PowerShell / macOS' : 'Interactive Install & Upgrade Guide'}
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadAll}
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-sky-500 px-4 py-2.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400"
+            >
+              <Download className="h-4 w-4" />
+              {isKm ? 'ទាញយក Config ទាំង 5 (JSON)' : 'Export All 5 Configs'}
+            </button>
+          </div>
         </div>
 
         {/* Honest Cloud Limitation Notice */}
@@ -136,6 +149,12 @@ export function DesktopPackagerView({ lang }: DesktopPackagerViewProps) {
           </span>
         </div>
       </section>
+
+      <CrossPlatformInstallModal
+        open={installModalOpen}
+        lang={lang}
+        onClose={() => setInstallModalOpen(false)}
+      />
 
       {/* Dedicated Fedora Workstation Card */}
       <section className="relative overflow-hidden rounded-[22px] border border-emerald-400/35 bg-[radial-gradient(ellipse_at_top_right,rgba(16,185,129,0.16),transparent_60%),rgba(9,18,29,0.9)] p-5">

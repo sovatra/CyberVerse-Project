@@ -3,6 +3,7 @@ export type Severity = 'critical' | 'high' | 'medium' | 'low' | 'info';
 export type IncidentStatus = 'open' | 'investigating' | 'contained' | 'resolved';
 
 export type NavSection =
+  | 'cscareers'
   | 'aegis'
   | 'endpoint'
   | 'mobile'
@@ -277,7 +278,7 @@ export function getProviderDisplayName(provider?: AuthProviderKind): string {
 }
 
 export interface UserSession {
-  mode: 'user' | 'guest';
+  mode: 'user';
   id: string;
   name: string;
   email: string;

@@ -53,7 +53,7 @@ test('normalizeUiThemePreset, isLightUiTheme, and resolveConceptIdForPreset beha
   assert.equal(resolveConceptIdForPreset('space'), 'obsidian');
 });
 
-test('workspaceCatalog organizes all 15 core CyberVerse tools cleanly across 4 technical pillars', () => {
+test('workspaceCatalog organizes all 16 core CyberVerse tools cleanly across 4 technical pillars', () => {
   assert.equal(WORKSPACE_PILLARS.length, 4);
   assert.deepEqual(
     WORKSPACE_PILLARS.map((p) => p.id),
@@ -61,6 +61,7 @@ test('workspaceCatalog organizes all 15 core CyberVerse tools cleanly across 4 t
   );
 
   const expectedSections = [
+    'cscareers',
     'aegis',
     'overview',
     'threats',
@@ -89,10 +90,11 @@ test('workspaceCatalog organizes all 15 core CyberVerse tools cleanly across 4 t
     assert.ok(seen.has(id), `Missing expected tool section: ${id}`);
   }
 
-  assert.equal(getToolsByPillar('command').length, 3);
+  assert.equal(getToolsByPillar('command').length, 4);
   assert.equal(getToolsByPillar('endpoints').length, 3);
   assert.equal(getToolsByPillar('defense').length, 5);
   assert.equal(getToolsByPillar('governance').length, 4);
+  assert.equal(getToolEntry('cscareers')?.pillar, 'command');
   assert.equal(getToolEntry('packager')?.pillar, 'governance');
   assert.equal(getPillarForSection('aegis'), 'command');
   assert.equal(getPillarLabel('defense', 'en'), 'Network & App Security');

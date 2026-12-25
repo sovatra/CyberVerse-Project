@@ -186,7 +186,6 @@ export function AdminDashboardView({
       | 'mobileRepairEnabled'
       | 'liveDomainAuditEnabled'
       | 'wifiRecoveryEnabled'
-      | 'guestAccessEnabled'
       | 'maintenanceMode'
     >;
     labelEn: string;
@@ -222,13 +221,6 @@ export function AdminDashboardView({
       labelKm: 'មគ្គុទ្ទេសក៍ស្វែងរក Wi-Fi ដែលបានរក្សាទុក',
       descEn: 'Show official OS commands for users to view their own saved Wi-Fi passwords.',
       descKm: 'បង្ហាញពាក្យបញ្ជា OS ផ្លូវការសម្រាប់មើល Wi-Fi របស់អ្នកប្រើខ្លួនឯង។',
-    },
-    {
-      key: 'guestAccessEnabled',
-      labelEn: 'Guest Preview Access',
-      labelKm: 'អនុញ្ញាតភ្ញៀវចូលមើល (Guest)',
-      descEn: 'Allow read-only guest exploration before requiring Google sign-in.',
-      descKm: 'អនុញ្ញាតឱ្យភ្ញៀវចូលមើលមុខងារមូលដ្ឋានមុនពេល Login។',
     },
     {
       key: 'maintenanceMode',

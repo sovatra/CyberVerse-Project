@@ -65,7 +65,6 @@ interface EndpointSecurityViewProps {
   findings: EndpointFileFinding[];
   persistence: PersistenceEntry[];
   processes: RunningProcessItem[];
-  isGuest: boolean;
   lang: Language;
   onAuthorizeDevice: (deviceId: string) => void;
   onQuarantineFile: (fileId: string) => void;
@@ -79,7 +78,6 @@ interface EndpointSecurityViewProps {
   ) => void;
   onAddDevice?: (device: EndpointDevice) => void;
   onRemoveDevice?: (deviceId: string) => void;
-  onRequireLogin: (reason: string) => void;
 }
 
 function osIcon(os: OsFamily) {
@@ -101,7 +99,6 @@ export function EndpointSecurityView({
   findings,
   persistence,
   processes,
-  isGuest,
   lang,
   onAuthorizeDevice,
   onQuarantineFile,
@@ -112,11 +109,9 @@ export function EndpointSecurityView({
   onToggleDeviceSetting,
   onAddDevice,
   onRemoveDevice,
-  onRequireLogin,
 }: EndpointSecurityViewProps) {
   const fullCopy = getCyberVerseCopy(lang);
   const copy = fullCopy.endpoint;
-  const authCopy = fullCopy.auth;
 
   const [selectedDeviceId, setSelectedDeviceId] = useState(devices[0]?.id ?? '');
   const [activeTab, setActiveTab] = useState<
@@ -375,11 +370,7 @@ export function EndpointSecurityView({
     }
   };
 
-  const requestProtectedAction = (reason: string, action: () => void) => {
-    if (isGuest) {
-      onRequireLogin(reason);
-      return;
-    }
+  const requestProtectedAction = (_reason: string, action: () => void) => {
     action();
   };
 
@@ -877,18 +868,10 @@ export function EndpointSecurityView({
                   {criticalActiveIds.length > 0 && (
                     <button
                       type="button"
-                      onClick={() =>
-                        requestProtectedAction(authCopy.modalGuestDesc, () =>
-                          setPendingDeleteIds(criticalActiveIds)
-                        )
-                      }
+                      onClick={() => setPendingDeleteIds(criticalActiveIds)}
                       className="inline-flex items-center gap-1.5 rounded-md border border-red-800/80 bg-red-950/40 px-3.5 py-2 text-xs font-semibold text-red-200 transition-colors hover:bg-red-950/70 whitespace-nowrap"
                     >
-                      {isGuest ? (
-                        <Lock className="h-3.5 w-3.5 text-red-400" />
-                      ) : (
-                        <Trash2 className="h-3.5 w-3.5 text-red-400" />
-                      )}
+                      <Trash2 className="h-3.5 w-3.5 text-red-400" />
                       <span>
                         {copy.deleteAllCriticalBtn} ({criticalActiveIds.length})
                       </span>
@@ -980,30 +963,17 @@ export function EndpointSecurityView({
                             <div className="inline-flex flex-wrap justify-end gap-2">
                               <button
                                 type="button"
-                                onClick={() =>
-                                  requestProtectedAction(authCopy.modalGuestDesc, () =>
-                                    onQuarantineFile(file.id)
-                                  )
-                                }
+                                onClick={() => onQuarantineFile(file.id)}
                                 className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-[#0B1120] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 whitespace-nowrap"
                               >
-                                {isGuest && <Lock className="h-3 w-3 text-slate-400" />}
                                 <span>{copy.quarantineBtn}</span>
                               </button>
                               <button
                                 type="button"
-                                onClick={() =>
-                                  requestProtectedAction(authCopy.modalGuestDesc, () =>
-                                    setPendingDeleteIds([file.id])
-                                  )
-                                }
+                                onClick={() => setPendingDeleteIds([file.id])}
                                 className="inline-flex items-center gap-1 rounded-md border border-red-800/80 bg-red-950/35 px-2.5 py-1.5 text-xs font-semibold text-red-200 hover:bg-red-950/70 whitespace-nowrap"
                               >
-                                {isGuest ? (
-                                  <Lock className="h-3 w-3 text-red-400" />
-                                ) : (
-                                  <Trash2 className="h-3 w-3 text-red-400" />
-                                )}
+                                <Trash2 className="h-3 w-3 text-red-400" />
                                 <span>{copy.deleteBtn}</span>
                               </button>
                             </div>
@@ -1118,7 +1088,7 @@ export function EndpointSecurityView({
                     <button
                       type="button"
                       onClick={() =>
-                        requestProtectedAction(authCopy.modalGuestDesc, () =>
+                        requestProtectedAction('', () =>
                           onToggleDeviceSetting(device.id, 'firewallEnabled')
                         )
                       }
@@ -1143,7 +1113,7 @@ export function EndpointSecurityView({
                     <button
                       type="button"
                       onClick={() =>
-                        requestProtectedAction(authCopy.modalGuestDesc, () =>
+                        requestProtectedAction('', () =>
                           onToggleDeviceSetting(device.id, 'realtimeProtection')
                         )
                       }
@@ -1218,7 +1188,7 @@ export function EndpointSecurityView({
                         <button
                           type="button"
                           onClick={() =>
-                            requestProtectedAction(authCopy.modalGuestDesc, () =>
+                            requestProtectedAction('', () =>
                               onTogglePersistence(entry.id)
                             )
                           }
@@ -1272,7 +1242,7 @@ export function EndpointSecurityView({
                           <button
                             type="button"
                             onClick={() =>
-                              requestProtectedAction(authCopy.modalGuestDesc, () =>
+                              requestProtectedAction('', () =>
                                 onTerminateProcess(proc.id)
                               )
                             }
@@ -1315,7 +1285,7 @@ export function EndpointSecurityView({
                           <button
                             type="button"
                             onClick={() =>
-                              requestProtectedAction(authCopy.modalGuestDesc, () =>
+                              requestProtectedAction('', () =>
                                 onRestoreFile(file.id)
                               )
                             }
@@ -1326,7 +1296,7 @@ export function EndpointSecurityView({
                           <button
                             type="button"
                             onClick={() =>
-                              requestProtectedAction(authCopy.modalGuestDesc, () =>
+                              requestProtectedAction('', () =>
                                 setPendingDeleteIds([file.id])
                               )
                             }
