@@ -21,6 +21,7 @@ import {
   Terminal,
   Trash2,
   Upload,
+  Usb,
   Volume2,
   Wifi,
   Wrench,
@@ -28,6 +29,7 @@ import {
 import { RealDeviceHubCard } from './RealDeviceHubCard';
 import { RealDevicePermissionsPanel } from './RealDevicePermissionsPanel';
 import { UniversalMobileRepairPanel } from './UniversalMobileRepairPanel';
+import { UsbDeviceDiagnosticsPanel } from './UsbDeviceDiagnosticsPanel';
 import {
   MOBILE_DIAGNOSTIC_CODES,
   readBrowserDeviceTelemetry,
@@ -68,6 +70,7 @@ interface MobileSecurityViewProps {
 }
 
 type MobileTab =
+  | 'usb'
   | 'diagnostics'
   | 'permissions'
   | 'universal'
@@ -101,7 +104,7 @@ export function MobileSecurityView({
   onToggleHardeningItem,
   onOpenSavedWifi,
 }: MobileSecurityViewProps) {
-  const [activeTab, setActiveTab] = useState<MobileTab>('diagnostics');
+  const [activeTab, setActiveTab] = useState<MobileTab>('usb');
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>(devices[0]?.id ?? '');
   const [consentChecked, setConsentChecked] = useState(false);
   const [addMobileOpen, setAddMobileOpen] = useState(false);
@@ -221,25 +224,25 @@ export function MobileSecurityView({
       const prof = await detectCurrentRealDevice();
       const osFamily: MobileOsFamily =
         prof.osFamily === 'ios' ? 'ios' : prof.osFamily === 'android' ? 'android' : 'other';
-      const totalGb = prof.storageQuotaMb ? Math.max(16, Math.round(prof.storageQuotaMb / 1024)) : 128;
-      const usedGb = prof.storageUsageMb ? Math.round((prof.storageUsageMb / 1024) * 10) / 10 : 0;
+      const totalGb = prof.storageQuotaMb ? Math.round((prof.storageQuotaMb / 1024) * 10) / 10 : null;
+      const usedGb = prof.storageUsageMb ? Math.round((prof.storageUsageMb / 1024) * 10) / 10 : null;
       const created: MobileDeviceProfile = {
         id: `MOB-LIVE-${Date.now().toString(36).toUpperCase()}`,
         name: `${prof.osLabel} (${prof.kind})`,
         model: `${prof.screenLabel} · ${prof.browserLabel}`,
         osFamily,
         osVersion: prof.osVersion ? `${prof.osLabel} ${prof.osVersion}` : prof.osLabel,
-        latestOsVersion: prof.osVersion ? `${prof.osLabel} ${prof.osVersion}` : 'Current Browser Session',
-        patchLagDays: 0,
+        latestOsVersion: prof.osVersion ? `${prof.osLabel} ${prof.osVersion}` : 'Browser Session',
+        patchLagDays: null,
         authorized: true,
         rootedOrJailbroken: false,
         developerModeEnabled: false,
         unknownProfilesCount: 0,
-        batteryHealthPct: prof.batteryPct ?? 100,
-        batteryCycles: 0,
+        batteryHealthPct: prof.batteryPct ?? null,
+        batteryCycles: null,
         storageUsedGb: usedGb,
         storageTotalGb: totalGb,
-        backgroundDrainScore: 0,
+        backgroundDrainScore: null,
         lastCheckedAt: new Date().toISOString(),
       };
       onAddDevice(created);
@@ -258,17 +261,17 @@ export function MobileSecurityView({
       model: (newMobModel.trim() || newMobOs.toUpperCase()).slice(0, 80),
       osFamily: newMobOs,
       osVersion: (newMobVersion.trim() || newMobOs.toUpperCase()).slice(0, 60),
-      latestOsVersion: (newMobVersion.trim() || 'Latest').slice(0, 60),
-      patchLagDays: 0,
+      latestOsVersion: (newMobVersion.trim() || 'Verify via USB/OEM').slice(0, 60),
+      patchLagDays: null,
       authorized: true,
       rootedOrJailbroken: false,
       developerModeEnabled: false,
       unknownProfilesCount: 0,
-      batteryHealthPct: 100,
-      batteryCycles: 0,
-      storageUsedGb: 0,
-      storageTotalGb: 128,
-      backgroundDrainScore: 0,
+      batteryHealthPct: null,
+      batteryCycles: null,
+      storageUsedGb: null,
+      storageTotalGb: null,
+      backgroundDrainScore: null,
       lastCheckedAt: new Date().toISOString(),
     };
     onAddDevice(created);
@@ -280,6 +283,7 @@ export function MobileSecurityView({
   };
 
   const tabs: Array<{ id: MobileTab; labelEn: string; labelKm: string; icon: React.ComponentType<{ className?: string }> }> = [
+    { id: 'usb', labelEn: 'Connect USB / Device', labelKm: 'ភ្ជាប់ទូរស័ព្ទ / USB', icon: Usb },
     { id: 'diagnostics', labelEn: 'Diagnostics & Audit', labelKm: 'ពិនិត្យ & សវនកម្ម', icon: Smartphone },
     { id: 'permissions', labelEn: 'Real Device Access', labelKm: 'សិទ្ធិឧបករណ៍ពិត', icon: Lock },
     { id: 'universal', labelEn: 'All Brands & iPad', labelKm: 'គ្រប់ម៉ូដែល & iPad', icon: Tablet },
@@ -460,6 +464,21 @@ export function MobileSecurityView({
           })}
         </div>
       </section>
+
+      {/* TAB: Real USB / iPhone / iPad / Android Hardware Connection */}
+      {activeTab === 'usb' && (
+        <UsbDeviceDiagnosticsPanel
+          lang={lang}
+          onAddConnectedDevice={
+            onAddDevice
+              ? (device) => {
+                  onAddDevice(device);
+                  setSelectedDeviceId(device.id);
+                }
+              : undefined
+          }
+        />
+      )}
 
       {/* TAB: Real Device Access Permissions & Firewall Readiness */}
       {activeTab === 'permissions' && (
@@ -661,28 +680,44 @@ export function MobileSecurityView({
                   </p>
                   <p
                     className={`mt-1.5 font-mono text-2xl font-semibold tabular-nums ${
-                      selectedDevice.patchLagDays > 45 ? 'text-amber-400' : 'text-emerald-400'
+                      selectedDevice.patchLagDays === null
+                        ? 'text-slate-400'
+                        : selectedDevice.patchLagDays > 45
+                          ? 'text-amber-400'
+                          : 'text-emerald-400'
                     }`}
                   >
-                    {selectedDevice.patchLagDays}d
+                    {selectedDevice.patchLagDays === null ? '—' : `${selectedDevice.patchLagDays}d`}
                   </p>
                   <p className="mt-1 text-xs text-slate-500">
-                    Latest: {selectedDevice.latestOsVersion}
+                    {selectedDevice.patchLagDays === null
+                      ? lang === 'km'
+                        ? 'ត្រូវភ្ជាប់ USB / ADB ដើម្បីអាន'
+                        : 'USB / ADB required to read patch date'
+                      : `Latest: ${selectedDevice.latestOsVersion}`}
                   </p>
                 </div>
 
                 <div className="rounded-lg border border-slate-800/90 bg-[#111827] p-4">
                   <div className="flex items-center justify-between">
                     <p className="text-xs text-slate-400">
-                      {lang === 'km' ? 'សុខភាពថ្ម' : 'Battery Health'}
+                      {lang === 'km' ? 'សុខភាពថ្ម' : 'Battery Level / Health'}
                     </p>
                     <BatteryCharging className="h-4 w-4 text-emerald-400" />
                   </div>
                   <p className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-slate-100">
-                    {selectedDevice.batteryHealthPct}%
+                    {selectedDevice.batteryHealthPct === null ? '—' : `${selectedDevice.batteryHealthPct}%`}
                   </p>
                   <p className="mt-1 text-xs text-slate-500">
-                    {selectedDevice.batteryCycles} cycles · Drain score {selectedDevice.backgroundDrainScore}
+                    {selectedDevice.batteryHealthPct === null
+                      ? lang === 'km'
+                        ? 'Browser មិនអាចអានថ្មបាន — ភ្ជាប់ USB'
+                        : 'Connect via USB/libimobiledevice to read'
+                      : selectedDevice.batteryCycles === null
+                        ? lang === 'km'
+                          ? 'ចំនួនជុំសាក៖ ត្រូវការ USB'
+                          : 'Cycles: USB required'
+                        : `${selectedDevice.batteryCycles} cycles`}
                   </p>
                 </div>
 
@@ -694,10 +729,18 @@ export function MobileSecurityView({
                     <HardDrive className="h-4 w-4 text-sky-400" />
                   </div>
                   <p className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-slate-100">
-                    {Math.round((selectedDevice.storageUsedGb / selectedDevice.storageTotalGb) * 100)}%
+                    {selectedDevice.storageTotalGb === null ||
+                    selectedDevice.storageUsedGb === null ||
+                    selectedDevice.storageTotalGb <= 0
+                      ? '—'
+                      : `${Math.round((selectedDevice.storageUsedGb / selectedDevice.storageTotalGb) * 100)}%`}
                   </p>
                   <p className="mt-1 text-xs text-slate-500">
-                    {selectedDevice.storageUsedGb} / {selectedDevice.storageTotalGb} GB used
+                    {selectedDevice.storageTotalGb === null || selectedDevice.storageUsedGb === null
+                      ? lang === 'km'
+                        ? 'Browser មិនអាចអាន Storage ពិតបានទេ'
+                        : 'Connect USB for actual OS disk capacity'
+                      : `${selectedDevice.storageUsedGb} / ${selectedDevice.storageTotalGb} GB`}
                   </p>
                 </div>
 

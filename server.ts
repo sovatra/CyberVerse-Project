@@ -40,6 +40,17 @@ import {
   parseOsRelease,
 } from './src/lib/linuxDistroTools.ts';
 import {
+  analyzeUsbDeviceIssues,
+  parseAdbBatteryOutput,
+  parseAdbDevicesOutput,
+  parseIdeviceInfoOutput,
+  parseLsusbOutput,
+  parseMacUsbProfilerJson,
+  parseWindowsPnpUsbJson,
+  type RealConnectedDevice,
+  type UsbHostProbeTools,
+} from './src/lib/usbDeviceBridge.ts';
+import {
   MPTC_OFFICIAL_INFO,
   calculateLatencyStats,
   calculateMbps,
@@ -458,11 +469,21 @@ async function startServer() {
     ).trim();
     const customSecret = (process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY || '').trim();
     const universalSiteKey = '1x00000000000000000000AA';
-    const siteKey = customSiteKey || universalSiteKey;
+    const forwardedHost = String(req.headers['x-forwarded-host'] || '')
+      .split(',')[0]
+      .trim()
+      .split(':')[0]
+      .toLowerCase();
+    const currentHostname = forwardedHost || (req.hostname || 'localhost').toLowerCase();
+    const isDevOrLocalHost =
+      currentHostname === 'localhost' ||
+      currentHostname === '127.0.0.1' ||
+      currentHostname.startsWith('ais-dev-');
+    const siteKey = isDevOrLocalHost ? universalSiteKey : customSiteKey || universalSiteKey;
     const diagnostic =
-      customSiteKey && !customSecret
+      !isDevOrLocalHost && customSiteKey && !customSecret
         ? 'missing-secret'
-        : !customSiteKey && customSecret
+        : !isDevOrLocalHost && !customSiteKey && customSecret
           ? 'missing-sitekey'
           : null;
 
@@ -475,7 +496,7 @@ async function startServer() {
       testSiteKeyHint: universalSiteKey,
       hasCustomSecret: Boolean(customSecret),
       appUrl: process.env.APP_URL || null,
-      currentHostname: req.hostname || 'localhost',
+      currentHostname,
       diagnostic,
     });
   });
@@ -1468,6 +1489,145 @@ async function startServer() {
       listeningPorts,
       availableChecks,
       checkedAt: new Date().toISOString(),
+    });
+  });
+
+  // Read-only, loopback-only real USB / iOS / iPadOS / Android device scanner
+  app.get('/api/mobile/usb-scan', async (req, res) => {
+    if (!enforceLocalOnly(req, res, 15)) return;
+
+    const platform = os.platform();
+    const notes: string[] = [];
+    const devices: RealConnectedDevice[] = [];
+    const toolsAvailable: UsbHostProbeTools = {
+      adb: false,
+      ideviceId: false,
+      ideviceInfo: false,
+      lsusb: false,
+      systemProfiler: false,
+      powershell: false,
+    };
+
+    const [adbVer, idevIdVer, idevInfoVer] = await Promise.all([
+      runReadOnly('adb', ['version'], 2500),
+      runReadOnly('idevice_id', ['--version'], 2500),
+      runReadOnly('ideviceinfo', ['--version'], 2500),
+    ]);
+    toolsAvailable.adb = adbVer.ok || Boolean(adbVer.out);
+    toolsAvailable.ideviceId = idevIdVer.ok || Boolean(idevIdVer.out);
+    toolsAvailable.ideviceInfo = idevInfoVer.ok || Boolean(idevInfoVer.out);
+
+    // 1. Probe Android devices via ADB (read-only)
+    if (toolsAvailable.adb) {
+      const adbRes = await runReadOnly('adb', ['devices', '-l'], 4000);
+      const adbList = parseAdbDevicesOutput(adbRes.out);
+      for (const dev of adbList) {
+        if (dev.mode === 'adb') {
+          const [osRel, patchRes, battRes] = await Promise.all([
+            runReadOnly('adb', ['shell', 'getprop', 'ro.build.version.release'], 3000),
+            runReadOnly('adb', ['shell', 'getprop', 'ro.build.version.security_patch'], 3000),
+            runReadOnly('adb', ['shell', 'dumpsys', 'battery'], 3000),
+          ]);
+          const batt = parseAdbBatteryOutput(battRes.out);
+          dev.osVersion = osRel.out ? `Android ${osRel.out.split(/\r?\n/)[0].trim()}` : undefined;
+          if (patchRes.out) {
+            dev.rawSummary = `${dev.rawSummary} · patch ${patchRes.out.split(/\r?\n/)[0].trim()}`;
+          }
+          dev.batteryPct = batt.batteryPct;
+          dev.temperatureC = batt.temperatureC;
+          dev.batteryCharging = batt.batteryCharging;
+        }
+        devices.push(dev);
+      }
+      if (adbList.length === 0) {
+        notes.push('ADB is installed, but no Android devices responded over USB debugging.');
+      }
+    }
+
+    // 2. Probe iPhone / iPad via libimobiledevice (read-only)
+    if (toolsAvailable.ideviceId) {
+      const idListRes = await runReadOnly('idevice_id', ['-l'], 3500);
+      const udids = idListRes.out
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => /^[0-9A-Za-z-]{8,64}$/.test(line))
+        .slice(0, 6);
+
+      for (const udid of udids) {
+        const entry: RealConnectedDevice = {
+          id: `ios-${udid.slice(0, 6)}`,
+          source: 'libimobiledevice',
+          vendorIdHex: '0x05AC',
+          vendorName: 'Apple Inc.',
+          productName: 'iPhone / iPad',
+          osFamily: 'ios',
+          mode: 'normal',
+          serialMasked: `${udid.slice(0, 3)}•••${udid.slice(-3)}`,
+          isPhoneOrTablet: true,
+          rawSummary: 'Detected via libimobiledevice',
+        };
+        if (toolsAvailable.ideviceInfo) {
+          const [infoRes, battInfoRes] = await Promise.all([
+            runReadOnly('ideviceinfo', ['-u', udid], 4000),
+            runReadOnly('ideviceinfo', ['-u', udid, '-q', 'com.apple.mobile.battery'], 3000),
+          ]);
+          const parsed = parseIdeviceInfoOutput(`${infoRes.out}\n${battInfoRes.out}`);
+          if (parsed.productName) entry.productName = parsed.productName;
+          if (parsed.modelCode) entry.modelCode = parsed.modelCode;
+          if (parsed.osVersion) entry.osVersion = parsed.osVersion;
+          if (parsed.serialMasked) entry.serialMasked = parsed.serialMasked;
+          entry.batteryPct = parsed.batteryPct ?? null;
+          entry.batteryCycles = parsed.batteryCycles ?? null;
+          entry.batteryCharging = parsed.batteryCharging ?? null;
+          entry.storageTotalGb = parsed.storageTotalGb ?? null;
+          entry.storageUsedGb = parsed.storageUsedGb ?? null;
+          if (parsed.osVersion) {
+            entry.rawSummary = `${entry.osVersion}${entry.modelCode ? ` · ${entry.modelCode}` : ''}`;
+          }
+        }
+        devices.push(entry);
+      }
+      if (udids.length === 0) {
+        notes.push('libimobiledevice is installed, but no trusted iPhone/iPad was detected.');
+      }
+    }
+
+    // 3. Raw OS USB bus enumeration (catches DFU / Recovery / Fastboot / locked phones / serial adapters)
+    if (platform === 'linux') {
+      const lsusbRes = await runReadOnly('lsusb', [], 3500);
+      toolsAvailable.lsusb = lsusbRes.ok || Boolean(lsusbRes.out);
+      if (lsusbRes.out) {
+        devices.push(...parseLsusbOutput(lsusbRes.out));
+      } else {
+        notes.push('lsusb not available (install usbutils on Linux to inspect raw USB buses).');
+      }
+    } else if (platform === 'darwin') {
+      const macRes = await runReadOnly('system_profiler', ['SPUSBDataType', '-json'], 5000);
+      toolsAvailable.systemProfiler = macRes.ok || Boolean(macRes.out);
+      if (macRes.out) {
+        devices.push(...parseMacUsbProfilerJson(macRes.out));
+      }
+    } else if (platform === 'win32') {
+      const psCmd =
+        'Get-PnpDevice -PresentOnly | Where-Object { $_.InstanceId -match "^USB\\\\VID_" } | Select-Object Status, FriendlyName, InstanceId | ConvertTo-Json -Compress';
+      const winRes = await runReadOnly('powershell', ['-NoProfile', '-NonInteractive', '-Command', psCmd], 6000);
+      toolsAvailable.powershell = winRes.ok || Boolean(winRes.out);
+      if (winRes.out) {
+        devices.push(...parseWindowsPnpUsbJson(winRes.out));
+      }
+    }
+
+    const issues = analyzeUsbDeviceIssues(devices, toolsAvailable);
+
+    res.json({
+      ok: true,
+      localOnly: false,
+      platform,
+      checkedAt: new Date().toISOString(),
+      toolsAvailable,
+      devices,
+      issues,
+      notes,
     });
   });
 

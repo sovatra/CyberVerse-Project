@@ -2,29 +2,33 @@
   "id": "/",
   "name": "CyberVerse — Security & Repair Suite",
   "short_name": "CyberVerse",
-  "description": "Cross-platform security monitoring, universal phone/iPad repair toolkit, computer repair lab, and local diagnostics.",
-  "start_url": "./",
-  "scope": "./",
+  "description": "Single installable app for Windows, macOS, Linux, iOS, and Android — security monitoring, CS Career Hub, device diagnostics, and repair lab.",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "launch_handler": {
+    "client_mode": "focus-existing"
+  },
   "orientation": "any",
   "theme_color": "#0B1120",
   "background_color": "#0B1120",
   "categories": ["utilities", "security", "productivity"],
   "icons": [
     {
-      "src": "./icons/icon-192.png",
+      "src": "/icons/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "./icons/icon-512.png",
+      "src": "/icons/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "./icons/icon-maskable-512.png",
+      "src": "/icons/icon-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

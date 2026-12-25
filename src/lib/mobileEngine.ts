@@ -10,16 +10,16 @@ export interface MobileDeviceProfile {
   osFamily: MobileOsFamily;
   osVersion: string;
   latestOsVersion: string;
-  patchLagDays: number;
+  patchLagDays: number | null;
   authorized: boolean;
   rootedOrJailbroken: boolean;
   developerModeEnabled: boolean;
   unknownProfilesCount: number;
-  batteryHealthPct: number;
-  batteryCycles: number;
-  storageUsedGb: number;
-  storageTotalGb: number;
-  backgroundDrainScore: number; // 0-100 higher = worse drain
+  batteryHealthPct: number | null;
+  batteryCycles: number | null;
+  storageUsedGb: number | null;
+  storageTotalGb: number | null;
+  backgroundDrainScore: number | null; // 0-100 higher = worse drain, null when unreadable via browser
   lastCheckedAt: string;
 }
 
@@ -609,14 +609,16 @@ export function buildMobileRepairCsv(
 
   const rows: string[][] = [header];
   for (const device of devices) {
+    const patchStr = device.patchLagDays === null ? 'USB required' : String(device.patchLagDays);
+    const battStr = device.batteryHealthPct === null ? 'USB required' : `${device.batteryHealthPct}%`;
     const related = findings.filter((f) => f.deviceId === device.id);
     if (related.length === 0) {
       rows.push([
         device.name,
         device.osFamily.toUpperCase(),
         device.osVersion,
-        String(device.patchLagDays),
-        `${device.batteryHealthPct}%`,
+        patchStr,
+        battStr,
         'info',
         'No active findings',
         device.authorized ? 'authorized' : 'pending-consent',
@@ -627,8 +629,8 @@ export function buildMobileRepairCsv(
           device.name,
           device.osFamily.toUpperCase(),
           device.osVersion,
-          String(device.patchLagDays),
-          `${device.batteryHealthPct}%`,
+          patchStr,
+          battStr,
           f.risk,
           `${f.appName} (${f.permission})`,
           f.status,

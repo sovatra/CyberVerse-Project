@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Download, WifiOff } from 'lucide-react';
+import { CheckCircle2, Download, MoreHorizontal, WifiOff } from 'lucide-react';
 import type { Language } from '../lib/types';
 import { CrossPlatformInstallModal } from './CrossPlatformInstallModal';
 
@@ -110,6 +110,17 @@ export function InstallAppButton({ lang, compact = false, onOpenPackager }: Inst
     return null;
   }
 
+  const handlePrimaryInstall = async () => {
+    if (canPrompt) {
+      const ok = await triggerPrompt();
+      if (ok) {
+        setJustInstalled(true);
+        return;
+      }
+    }
+    setOpen(true);
+  };
+
   const handleTriggerPrompt = async () => {
     const ok = await triggerPrompt();
     if (ok) setJustInstalled(true);
@@ -121,38 +132,57 @@ export function InstallAppButton({ lang, compact = false, onOpenPackager }: Inst
       {compact ? (
         <button
           type="button"
-          onClick={() => setOpen(true)}
+          onClick={() => void handlePrimaryInstall()}
           title={
             lang === 'km'
-              ? 'ដំឡើងអែប (Windows / Linux / macOS / Mobile)'
-              : 'Install App (Windows / Linux / macOS / Mobile)'
+              ? canPrompt
+                ? 'ដំឡើងអែប (ចុចមួយដង)'
+                : 'ដំឡើងអែប (Windows / Linux / macOS / Mobile)'
+              : canPrompt
+                ? 'Install CyberVerse (1 click)'
+                : 'Install App (Windows / Linux / macOS / Mobile)'
           }
           aria-label={lang === 'km' ? 'ដំឡើងអែប' : 'Install App'}
-          className="lg-glass-button inline-flex h-9 w-9 items-center justify-center rounded-xl text-sky-400 hover:text-sky-300"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-emerald-500/35 bg-emerald-500/12 text-emerald-400 transition-colors hover:bg-emerald-500/20"
         >
-          <Download className="h-4 w-4" />
+          {justInstalled ? <CheckCircle2 className="h-4 w-4" /> : <Download className="h-4 w-4" />}
         </button>
       ) : (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className="flex w-full items-center justify-center gap-2 rounded-xl border border-sky-400/30 bg-sky-500/12 px-3 py-2 text-xs font-semibold text-sky-300 transition-all hover:border-sky-400/55 hover:bg-sky-500/20 whitespace-nowrap"
-        >
-          {justInstalled ? (
-            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
-          ) : (
-            <Download className="h-3.5 w-3.5 shrink-0" />
-          )}
-          <span>
-            {justInstalled
-              ? lang === 'km'
-                ? 'បានដំឡើងរួច'
-                : 'Installed'
-              : lang === 'km'
-                ? 'ដំឡើងអែប / Scripts'
-                : 'Install App & Scripts'}
-          </span>
-        </button>
+        <div className="flex w-full items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => void handlePrimaryInstall()}
+            className="flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-emerald-500 px-3 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-emerald-400"
+          >
+            {justInstalled ? (
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+            ) : (
+              <Download className="h-3.5 w-3.5 shrink-0" />
+            )}
+            <span>
+              {justInstalled
+                ? lang === 'km'
+                  ? 'បានដំឡើងរួច'
+                  : 'Installed'
+                : lang === 'km'
+                  ? 'ដំឡើងអែប (1-Click)'
+                  : 'Install App'}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            title={
+              lang === 'km'
+                ? 'ជម្រើសដំឡើងផ្សេងទៀត (Offline / Enterprise)'
+                : 'More install options (Offline / Enterprise)'
+            }
+            aria-label={lang === 'km' ? 'ជម្រើសដំឡើងផ្សេងទៀត' : 'More install options'}
+            className="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-lg border border-slate-800 bg-[#090C12] text-slate-400 transition-colors hover:border-slate-700 hover:text-slate-100"
+          >
+            <MoreHorizontal className="h-4 w-4" />
+          </button>
+        </div>
       )}
 
       <CrossPlatformInstallModal

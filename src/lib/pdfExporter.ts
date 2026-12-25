@@ -446,11 +446,11 @@ export function generateMobileRepairPdf(
     name: string;
     osFamily: string;
     osVersion: string;
-    patchLagDays: number;
-    batteryHealthPct: number;
-    batteryCycles: number;
-    storageUsedGb: number;
-    storageTotalGb: number;
+    patchLagDays: number | null;
+    batteryHealthPct: number | null;
+    batteryCycles: number | null;
+    storageUsedGb: number | null;
+    storageTotalGb: number | null;
   }>,
   findings: Array<{
     deviceId: string;
@@ -490,9 +490,15 @@ export function generateMobileRepairPdf(
     body: devices.map((d) => [
       d.name,
       `${d.osFamily.toUpperCase()} · ${d.osVersion}`,
-      `${d.patchLagDays}d`,
-      `${d.batteryHealthPct}% (${d.batteryCycles}c)`,
-      `${d.storageUsedGb}/${d.storageTotalGb} GB`,
+      d.patchLagDays === null ? 'USB req.' : `${d.patchLagDays}d`,
+      d.batteryHealthPct === null
+        ? 'USB req.'
+        : d.batteryCycles === null
+          ? `${d.batteryHealthPct}%`
+          : `${d.batteryHealthPct}% (${d.batteryCycles}c)`,
+      d.storageTotalGb === null || d.storageUsedGb === null
+        ? 'USB req.'
+        : `${d.storageUsedGb}/${d.storageTotalGb} GB`,
       `${hardeningScores[d.osFamily] ?? 0}%`,
     ]),
     styles: { fontSize: 8.5, cellPadding: 5 },

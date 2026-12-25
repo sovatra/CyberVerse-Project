@@ -106,7 +106,10 @@ export function HumanVerificationWidget({
         const cfg = (await resp.json()) as TurnstileConfigResponse;
         if (cancelled) return;
         setConfig(cfg);
-        setActiveSiteKey(cfg.siteKey || cfg.universalSiteKey);
+        const host = typeof window !== 'undefined' ? window.location.hostname.toLowerCase() : '';
+        const isDevHost =
+          host === 'localhost' || host === '127.0.0.1' || host.startsWith('ais-dev-');
+        setActiveSiteKey(isDevHost ? cfg.universalSiteKey : cfg.siteKey || cfg.universalSiteKey);
         setProviderUsed(cfg.provider);
         if (!cfg.configured) {
           await loadFallbackChallenge();

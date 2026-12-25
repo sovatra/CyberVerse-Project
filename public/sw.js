@@ -1,13 +1,13 @@
 /* CyberVerse Service Worker — safe offline shell caching without breaking API or auth flows */
-const CACHE_NAME = 'cyberverse-shell-v1';
+const CACHE_NAME = 'cyberverse-shell-v2';
 const PRECACHE_URLS = [
-  './',
-  './index.html',
-  './manifest.webmanifest',
-  './favicon.svg',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/apple-touch-icon.png',
+  '/',
+  '/index.html',
+  '/manifest.webmanifest',
+  '/favicon.svg',
+  '/icons/icon-192.png',
+  '/icons/icon-512.png',
+  '/icons/apple-touch-icon.png',
 ];
 
 const BYPASS_HOSTS = [
@@ -72,7 +72,9 @@ self.addEventListener('fetch', (event) => {
           }
           return res;
         })
-        .catch(() => caches.match(req).then((m) => m || caches.match('./index.html')))
+        .catch(() =>
+          caches.match(req).then((m) => m || caches.match('/index.html') || caches.match('./index.html'))
+        )
     );
     return;
   }
