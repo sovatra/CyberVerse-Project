@@ -17,6 +17,7 @@ files:
 asar: true
 
 extraMetadata:
+  name: cyberverse
   main: electron/main.cjs
   version: "1.0.0"
 

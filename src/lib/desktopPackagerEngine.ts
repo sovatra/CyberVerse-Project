@@ -162,6 +162,7 @@ export function buildElectronBuilderYaml(rawConfig: DesktopPackagerConfig): stri
     `asar: ${cfg.asar ? 'true' : 'false'}`,
     '',
     'extraMetadata:',
+    `  name: ${cfg.executableName}`,
     '  main: electron/main.cjs',
     `  version: "${cfg.version}"`,
     '',

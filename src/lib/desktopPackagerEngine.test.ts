@@ -53,6 +53,7 @@ test('buildElectronBuilderYaml includes embedded server bundle and Fedora rpm ta
   assert.ok(yaml.includes('target: portable'));
   assert.ok(yaml.includes('target: dmg'));
   assert.ok(!yaml.includes('${target}'));
+  assert.ok(yaml.includes('name: cyberverse'));
   assert.ok(yaml.includes('artifactName: "${productName}-Setup-${version}-win-${arch}.${ext}"'));
 });
 
