@@ -51,6 +51,15 @@ import {
   type UsbHostProbeTools,
 } from './src/lib/usbDeviceBridge.ts';
 import {
+  classifyReleaseAsset,
+  formatBytesMb,
+  mapArtifactPlatform,
+  sortReleaseAssets,
+  type DesktopInstallerAsset,
+  type DesktopReleasesResponse,
+  type LatestBuildRunInfo,
+} from './src/lib/desktopReleases.ts';
+import {
   MPTC_OFFICIAL_INFO,
   calculateLatencyStats,
   calculateMbps,
@@ -1629,6 +1638,153 @@ async function startServer() {
       issues,
       notes,
     });
+  });
+
+  // Cached public GitHub Release lookup for 1-click physical desktop app downloads
+  const DESKTOP_REPO = 'sovatra/CyberVerse-Project';
+  let desktopReleaseCache: { expiresAt: number; payload: DesktopReleasesResponse } | null = null;
+
+  app.get('/api/desktop/releases', async (req, res) => {
+    const force = req.query.refresh === '1';
+    const now = Date.now();
+    if (!force && desktopReleaseCache && desktopReleaseCache.expiresAt > now) {
+      res.json(desktopReleaseCache.payload);
+      return;
+    }
+
+    const releasesUrl = `https://github.com/${DESKTOP_REPO}/releases`;
+    const actionsUrl = `https://github.com/${DESKTOP_REPO}/actions`;
+    const ghHeaders = {
+      Accept: 'application/vnd.github+json',
+      'User-Agent': 'CyberVerse-Desktop-Resolver',
+    };
+
+    try {
+      let tagName: string | null = null;
+      let releaseUrl: string | null = null;
+      let publishedAt: string | null = null;
+      let assets: DesktopInstallerAsset[] = [];
+
+      const relRes = await fetch(`https://api.github.com/repos/${DESKTOP_REPO}/releases?per_page=10`, {
+        headers: ghHeaders,
+        signal: AbortSignal.timeout(7000),
+      });
+
+      if (relRes.ok) {
+        const list = (await relRes.json()) as Array<{
+          draft?: boolean;
+          prerelease?: boolean;
+          tag_name?: string;
+          html_url?: string;
+          published_at?: string;
+          assets?: Array<{ name?: string; size?: number; browser_download_url?: string }>;
+        }>;
+        if (Array.isArray(list)) {
+          // Prefer the newest non-draft release that actually contains physical installer assets
+          const withAssets = list.find(
+            (r) => !r.draft && Array.isArray(r.assets) && r.assets.some((a) => classifyReleaseAsset(a) !== null)
+          );
+          const chosen = withAssets ?? list.find((r) => !r.draft) ?? null;
+          if (chosen) {
+            tagName = chosen.tag_name ?? null;
+            releaseUrl = chosen.html_url ?? null;
+            publishedAt = chosen.published_at ?? null;
+            assets = sortReleaseAssets(
+              (chosen.assets ?? [])
+                .map((a) => classifyReleaseAsset(a))
+                .filter((x): x is DesktopInstallerAsset => x !== null)
+            );
+          }
+        }
+      }
+
+      let latestBuildRun: LatestBuildRunInfo | null = null;
+      if (assets.length === 0) {
+        const runsRes = await fetch(
+          `https://api.github.com/repos/${DESKTOP_REPO}/actions/runs?per_page=6&status=completed`,
+          { headers: ghHeaders, signal: AbortSignal.timeout(7000) }
+        );
+        if (runsRes.ok) {
+          const runsData = (await runsRes.json()) as {
+            workflow_runs?: Array<{
+              id: number;
+              name?: string;
+              status?: string;
+              conclusion?: string | null;
+              html_url?: string;
+              created_at?: string;
+            }>;
+          };
+          const goodRun = (runsData.workflow_runs ?? []).find(
+            (r) => r.conclusion === 'success' && /desktop/i.test(r.name || '')
+          );
+          if (goodRun) {
+            let artifacts: LatestBuildRunInfo['artifacts'] = [];
+            try {
+              const artRes = await fetch(
+                `https://api.github.com/repos/${DESKTOP_REPO}/actions/runs/${goodRun.id}/artifacts`,
+                { headers: ghHeaders, signal: AbortSignal.timeout(7000) }
+              );
+              if (artRes.ok) {
+                const artJson = (await artRes.json()) as {
+                  artifacts?: Array<{ name?: string; size_in_bytes?: number; expired?: boolean }>;
+                };
+                artifacts = (artJson.artifacts ?? []).map((a) => ({
+                  name: String(a.name || 'installer'),
+                  platform: mapArtifactPlatform(String(a.name || '')),
+                  sizeBytes: typeof a.size_in_bytes === 'number' ? a.size_in_bytes : 0,
+                  sizeLabel: formatBytesMb(typeof a.size_in_bytes === 'number' ? a.size_in_bytes : 0),
+                  expired: Boolean(a.expired),
+                }));
+              }
+            } catch {
+              artifacts = [];
+            }
+
+            latestBuildRun = {
+              id: goodRun.id,
+              name: goodRun.name || 'Build Desktop Apps',
+              status: goodRun.status || 'completed',
+              conclusion: goodRun.conclusion ?? null,
+              url: goodRun.html_url || actionsUrl,
+              createdAt: goodRun.created_at || new Date().toISOString(),
+              artifacts,
+            };
+          }
+        }
+      }
+
+      const payload: DesktopReleasesResponse = {
+        ok: true,
+        repo: DESKTOP_REPO,
+        releasesUrl,
+        actionsUrl,
+        hasPublicAssets: assets.length > 0,
+        tagName,
+        releaseUrl,
+        publishedAt,
+        assets,
+        latestBuildRun,
+        checkedAt: new Date().toISOString(),
+      };
+      desktopReleaseCache = { expiresAt: now + 5 * 60 * 1000, payload };
+      res.json(payload);
+    } catch {
+      res.json({
+        ok: false,
+        repo: DESKTOP_REPO,
+        releasesUrl,
+        actionsUrl,
+        hasPublicAssets: false,
+        tagName: null,
+        releaseUrl: null,
+        publishedAt: null,
+        assets: [],
+        latestBuildRun: null,
+        checkedAt: new Date().toISOString(),
+        error: 'Unable to reach GitHub Releases right now.',
+      } satisfies DesktopReleasesResponse);
+    }
   });
 
   // Allowlisted loopback-only read-only OS check runner (zero arbitrary shell input)

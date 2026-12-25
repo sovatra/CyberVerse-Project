@@ -1,39 +1,28 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import {
-  AlertTriangle,
-  Building2,
   Check,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Download,
   ExternalLink,
-  FileJson,
   Laptop,
   Monitor,
   Package,
-  ShieldCheck,
-  Smartphone,
-  Sparkles,
+  RefreshCw,
   Terminal,
-  User,
   X,
 } from 'lucide-react';
 import { getCrossPlatformGuides, type GuidePlatformId } from '../lib/crossPlatformGuide';
 import {
-  getShellInstallSpec,
-  resolveInstallAppUrl,
-  type ShellPlatformId,
-} from '../lib/desktopInstallers';
-import { DEFAULT_PACKAGER_CONFIG } from '../lib/desktopPackagerEngine';
-import {
-  SIMPLE_INSTALL_GUIDES,
-  buildEnterpriseWebAppPolicyJson,
-  detectClientDeviceOs,
-  getEnterprisePolicies,
-  type ClientDeviceOs,
-  type EnterpriseOsId,
-} from '../lib/singleAppDeploy';
+  detectDesktopOsKey,
+  pickPrimaryAssetForOs,
+  type DesktopOsKey,
+} from '../lib/desktopReleases';
 import type { Language } from '../lib/types';
 import { CyberVerseBrandEmblem } from './CyberVerseLogo';
+import { triggerDirectFileDownload, useDesktopReleases } from './InstallAppButton';
 
 interface CrossPlatformInstallModalProps {
   open: boolean;
@@ -44,121 +33,97 @@ interface CrossPlatformInstallModalProps {
   onOpenPackager?: () => void;
 }
 
-type ModalSection = 'simple' | 'offline';
-type AudienceMode = 'individual' | 'enterprise';
-
-function downloadText(filename: string, content: string, mimeType: string) {
-  const blob = new Blob([content], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-function getDeviceIcon(os: ClientDeviceOs) {
-  if (os === 'windows') return Monitor;
-  if (os === 'macos') return Laptop;
-  if (os === 'linux') return Terminal;
-  return Smartphone;
-}
-
-function mapOsToShellPlatform(os: ClientDeviceOs): ShellPlatformId {
-  if (os === 'windows') return 'powershell';
-  if (os === 'macos') return 'zsh';
-  return 'bash';
-}
+const OS_META: Record<
+  DesktopOsKey,
+  { name: string; extEn: string; extKm: string; icon: typeof Monitor }
+> = {
+  windows: {
+    name: 'Windows 10 / 11',
+    extEn: 'Standalone .exe Installer',
+    extKm: 'ឯកសារដំឡើងផ្ទាល់ .exe',
+    icon: Monitor,
+  },
+  macos: {
+    name: 'macOS',
+    extEn: 'Native .dmg (Apple Silicon & Intel)',
+    extKm: 'ឯកសារដំឡើងផ្ទាល់ .dmg',
+    icon: Laptop,
+  },
+  linux: {
+    name: 'Linux',
+    extEn: 'Portable .AppImage · .rpm · .deb',
+    extKm: 'ឯកសារដំឡើងផ្ទាល់ .AppImage · .rpm · .deb',
+    icon: Terminal,
+  },
+};
 
 export function CrossPlatformInstallModal({
   open,
   lang,
   onClose,
-  canPrompt,
-  onTriggerPrompt,
   onOpenPackager,
 }: CrossPlatformInstallModalProps) {
   const isKm = lang === 'km';
-  const detectedOs = useMemo(() => detectClientDeviceOs(), []);
-  const appUrl = useMemo(() => resolveInstallAppUrl(), []);
-
-  const [section, setSection] = useState<ModalSection>('simple');
-  const [audience, setAudience] = useState<AudienceMode>('individual');
-  const [selectedDevice, setSelectedDevice] = useState<ClientDeviceOs>(detectedOs);
-  const [enterpriseOs, setEnterpriseOs] = useState<EnterpriseOsId>(
-    detectedOs === 'windows' || detectedOs === 'macos' ? detectedOs : 'linux'
-  );
-  const [offlineTab, setOfflineTab] = useState<GuidePlatformId>(
+  const detectedOs = detectDesktopOsKey();
+  const { releases, loading, refresh } = useDesktopReleases();
+  const [selectedOs, setSelectedOs] = useState<DesktopOsKey>(detectedOs);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [guideTab, setGuideTab] = useState<GuidePlatformId>(
     detectedOs === 'windows' || detectedOs === 'macos' ? detectedOs : 'fedora'
   );
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const [pwaInstalled, setPwaInstalled] = useState(false);
 
   if (!open) return null;
 
+  const hasPublicAssets = Boolean(releases?.hasPublicAssets && releases.assets.length > 0);
+  const primaryForSelected = hasPublicAssets
+    ? pickPrimaryAssetForOs(releases!.assets, selectedOs)
+    : null;
+  const assetsForSelected = hasPublicAssets
+    ? releases!.assets.filter((a) => a.platform === selectedOs)
+    : [];
+  const latestRun = releases?.latestBuildRun ?? null;
+  const releasesUrl = releases?.releasesUrl ?? 'https://github.com/sovatra/CyberVerse-Project/releases';
+  const actionsUrl = releases?.actionsUrl ?? 'https://github.com/sovatra/CyberVerse-Project/actions';
   const guides = getCrossPlatformGuides();
-  const currentOfflineGuide = guides[offlineTab];
-  const enterprisePolicies = getEnterprisePolicies(appUrl);
-  const currentEnterprise = enterprisePolicies[enterpriseOs];
-  const policyJson = buildEnterpriseWebAppPolicyJson(appUrl);
-  const currentSimpleGuide =
-    SIMPLE_INSTALL_GUIDES.find((g) => g.id === selectedDevice) ?? SIMPLE_INSTALL_GUIDES[0];
-  const shortcutSpec = getShellInstallSpec(mapOsToShellPlatform(selectedDevice), appUrl);
-  const releasesUrl = `https://github.com/${DEFAULT_PACKAGER_CONFIG.githubRepo}/releases`;
+  const currentGuide = guides[guideTab];
 
-  const copyText = async (key: string, text: string) => {
+  const handleCopy = async (key: string, text: string) => {
     try {
       await navigator.clipboard.writeText(text);
       setCopiedKey(key);
-      window.setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 1800);
+      window.setTimeout(() => setCopiedKey(null), 1600);
     } catch {
-      // ignore clipboard errors on restricted origins
+      setCopiedKey(null);
     }
   };
-
-  const handlePwaInstall = async () => {
-    if (!onTriggerPrompt) return;
-    const accepted = await onTriggerPrompt();
-    if (accepted) {
-      setPwaInstalled(true);
-    }
-  };
-
-  const handleOpenPackager = () => {
-    onClose();
-    onOpenPackager?.();
-  };
-
-  const isDesktopTarget =
-    selectedDevice === 'windows' || selectedDevice === 'macos' || selectedDevice === 'linux';
 
   return (
     <div
       className="fixed inset-0 z-[80] flex items-center justify-center bg-[#04060A]/85 p-3 backdrop-blur-md sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-labelledby="cross-platform-install-title"
+      aria-labelledby="physical-app-download-title"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="relative flex max-h-[92dvh] w-full max-w-[880px] flex-col overflow-hidden rounded-2xl border border-sky-500/30 bg-[#0A0E17] shadow-2xl">
-        {/* Modal Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-slate-800 bg-[#090D14] px-5 py-4 sm:px-6">
+      <div className="relative flex max-h-[92dvh] w-full max-w-[760px] flex-col overflow-hidden rounded-2xl border border-slate-800 bg-[#0A0E15] shadow-2xl">
+        {/* Clean Header */}
+        <div className="flex items-center justify-between gap-3 border-b border-slate-800/90 px-5 py-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
-            <CyberVerseBrandEmblem size={36} />
+            <CyberVerseBrandEmblem size={32} />
             <div className="min-w-0">
-              <h2 id="cross-platform-install-title" className="font-display text-base font-bold text-slate-50">
-                {isKm
-                  ? 'ដំឡើង CyberVerse ជា App តែមួយ'
-                  : 'Install CyberVerse as One Simple App'}
+              <h2
+                id="physical-app-download-title"
+                className="font-display text-base font-semibold text-slate-50"
+              >
+                {isKm ? 'ទាញយក CyberVerse Desktop App' : 'Download CyberVerse Desktop App'}
               </h2>
-              <p className="truncate font-mono text-[11px] text-sky-400">
+              <p className="truncate text-xs text-slate-400">
                 {isKm
-                  ? 'Windows · macOS · Linux · iOS · Android — សម្រាប់បុគ្គល និងស្ថាប័ន'
-                  : 'Windows · macOS · Linux · iOS · Android — Individual & Enterprise'}
+                  ? 'កម្មវិធីដាច់ដោយឡែកផ្ទាល់ (.exe / .dmg / .AppImage / .rpm / .deb) — មិនមែន Chrome Web App'
+                  : 'Native standalone desktop app (.exe / .dmg / .AppImage / .rpm / .deb) — zero browser needed'}
               </p>
             </div>
           </div>
@@ -166,500 +131,308 @@ export function CrossPlatformInstallModal({
             type="button"
             onClick={onClose}
             aria-label={isKm ? 'បិទ' : 'Close'}
-            className="shrink-0 rounded-lg border border-slate-800 bg-[#0E131C] p-1.5 text-slate-400 hover:text-white"
+            className="shrink-0 rounded-lg border border-slate-800 bg-[#0E131B] p-1.5 text-slate-400 transition-colors hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Primary Mode Tabs */}
-        <div className="flex overflow-x-auto border-b border-slate-800 bg-[#080B12] px-4 pt-3 sm:px-6">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={section === 'simple'}
-            onClick={() => setSection('simple')}
-            className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-4 pb-3 text-xs font-semibold whitespace-nowrap transition-colors ${
-              section === 'simple'
-                ? 'border-emerald-400 text-emerald-300'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <Sparkles className="h-4 w-4" />
-            <span>
-              {isKm ? 'ដំឡើងងាយស្រួល (1 App — ណែនាំ)' : '1-Click Simple App (Recommended)'}
-            </span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={section === 'offline'}
-            onClick={() => setSection('offline')}
-            className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-4 pb-3 text-xs font-semibold whitespace-nowrap transition-colors ${
-              section === 'offline'
-                ? 'border-sky-400 text-sky-300'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <Package className="h-4 w-4" />
-            <span>
-              {isKm
-                ? 'ឯកសារ Offline (.exe / .rpm / .dmg)'
-                : 'Offline Standalone (.exe / .rpm / .dmg)'}
-            </span>
-          </button>
-        </div>
-
-        {/* Modal Body */}
-        <div className="flex-1 space-y-4 overflow-y-auto p-5 sm:p-6">
-          {section === 'simple' ? (
-            <>
-              {/* Audience Switcher: Individual vs Enterprise */}
-              <div className="grid grid-cols-2 gap-2 rounded-xl border border-slate-800 bg-[#070A10] p-1">
+        {/* Body */}
+        <div className="flex-1 space-y-5 overflow-y-auto p-5 sm:p-6">
+          {/* OS Switcher */}
+          <div className="grid grid-cols-3 gap-2">
+            {(['windows', 'macos', 'linux'] as DesktopOsKey[]).map((os) => {
+              const meta = OS_META[os];
+              const Icon = meta.icon;
+              const active = selectedOs === os;
+              return (
                 <button
+                  key={os}
                   type="button"
-                  onClick={() => setAudience('individual')}
-                  className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
-                    audience === 'individual'
-                      ? 'bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-500/40'
-                      : 'text-slate-400 hover:text-slate-200'
+                  onClick={() => setSelectedOs(os)}
+                  className={`flex flex-col items-start gap-1 rounded-xl border px-3.5 py-3 text-left transition-colors sm:flex-row sm:items-center sm:gap-2.5 ${
+                    active
+                      ? 'border-emerald-500/60 bg-emerald-500/10 text-slate-50'
+                      : 'border-slate-800 bg-[#0E131B] text-slate-400 hover:border-slate-700 hover:text-slate-200'
                   }`}
                 >
-                  <User className="h-3.5 w-3.5" />
-                  <span>{isKm ? 'អ្នកប្រើផ្ទាល់ខ្លួន (Individual)' : 'Individual User'}</span>
+                  <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-emerald-400' : 'text-slate-500'}`} />
+                  <div className="min-w-0">
+                    <span className="block truncate text-xs font-semibold">
+                      {meta.name}
+                    </span>
+                    {os === detectedOs && (
+                      <span className="text-[10px] font-medium text-emerald-400">
+                        {isKm ? 'កុំព្យូទ័រនេះ' : 'Your PC'}
+                      </span>
+                    )}
+                  </div>
                 </button>
+              );
+            })}
+          </div>
+
+          {/* Primary Download Area */}
+          {loading ? (
+            <div className="flex items-center justify-center gap-2 rounded-xl border border-slate-800 bg-[#0E131B] py-10 text-xs text-slate-400">
+              <RefreshCw className="h-4 w-4 animate-spin text-emerald-400" />
+              <span>
+                {isKm ? 'កំពុងពិនិត្យឯកសារដំឡើងចុងក្រោយ...' : 'Checking latest desktop installers...'}
+              </span>
+            </div>
+          ) : hasPublicAssets && primaryForSelected ? (
+            <div className="space-y-4 rounded-xl border border-emerald-500/35 bg-[#0C1418] p-5">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2 text-xs text-emerald-400">
+                    <CheckCircle2 className="h-4 w-4" />
+                    <span className="font-medium">
+                      {releases?.tagName ? `Release ${releases.tagName}` : isKm ? 'រួចរាល់សម្រាប់ទាញយក' : 'Ready to download'}
+                    </span>
+                  </div>
+                  <h3 className="font-display text-base font-semibold text-slate-50">
+                    {isKm ? primaryForSelected.labelKm : primaryForSelected.labelEn}
+                  </h3>
+                  <p className="font-mono text-xs text-slate-400">
+                    {primaryForSelected.name} · {primaryForSelected.sizeLabel}
+                  </p>
+                </div>
+
                 <button
                   type="button"
-                  onClick={() => setAudience('enterprise')}
-                  className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
-                    audience === 'enterprise'
-                      ? 'bg-sky-500/20 text-sky-200 ring-1 ring-sky-500/40'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
+                  onClick={() => triggerDirectFileDownload(primaryForSelected.downloadUrl, primaryForSelected.name)}
+                  className="inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-emerald-500 px-5 py-3 text-sm font-semibold text-slate-950 transition-colors hover:bg-emerald-400"
                 >
-                  <Building2 className="h-3.5 w-3.5" />
-                  <span>{isKm ? 'ស្ថាប័ន / IT (Enterprise)' : 'Enterprise / IT Admin'}</span>
+                  <Download className="h-4 w-4" />
+                  <span>{isKm ? 'ទាញយកឥឡូវនេះ' : 'Download Now'}</span>
                 </button>
               </div>
 
-              {audience === 'individual' ? (
-                <div className="space-y-4">
-                  {/* Hero 1-Click Install Action */}
-                  <div className="flex flex-col gap-4 rounded-2xl border border-emerald-500/35 bg-[radial-gradient(ellipse_at_top_right,rgba(16,185,129,0.16),transparent_60%),#0C1419] p-5 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="space-y-1.5">
-                      <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-emerald-300">
-                        <ShieldCheck className="h-3.5 w-3.5" />
-                        <span>
-                          {isKm
-                            ? 'គ្មាន Terminal · គ្មាន sudo · អាប់ដេតស្វ័យប្រវត្តិ'
-                            : 'Zero Terminal · Zero sudo · Auto-Updating'}
-                        </span>
-                      </div>
-                      <h3 className="text-sm font-bold text-slate-50 sm:text-base">
-                        {isKm
-                          ? 'ដំឡើងកម្មវិធីតែមួយ ប្រើបានគ្រប់ប្រព័ន្ធ'
-                          : 'One Single App Across Windows, macOS & Linux'}
-                      </h3>
-                      <p className="text-xs leading-relaxed text-slate-300">
-                        {isKm
-                          ? 'ចុចដំឡើងម្តង កម្មវិធីនឹងមាន Icon ផ្ទាល់ខ្លួនលើ Desktop / Start Menu / Dock / GNOME Menu ហើយបើកជា Window ដាច់ដោយឡែក និងរក្សាទុក offline shell ស្វ័យប្រវត្តិ។'
-                          : 'Install once to get a standalone app window with its own icon in Start Menu, Dock, or GNOME Applications — with offline shell caching and instant updates.'}
-                      </p>
-                    </div>
-                    <div className="shrink-0">
-                      {pwaInstalled ? (
-                        <div className="inline-flex items-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-4 py-2.5 text-xs font-bold text-emerald-200">
-                          <Check className="h-4 w-4" />
-                          <span>{isKm ? 'បានដំឡើងរួច!' : 'Installed!'}</span>
-                        </div>
-                      ) : canPrompt ? (
-                        <button
-                          type="button"
-                          onClick={() => void handlePwaInstall()}
-                          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-2.5 text-xs font-bold text-slate-950 shadow-lg transition-colors hover:bg-emerald-400 sm:w-auto"
-                        >
-                          <Download className="h-4 w-4" />
-                          <span>{isKm ? 'ដំឡើងអែបឥឡូវនេះ' : 'Install App Now'}</span>
-                        </button>
-                      ) : (
-                        <span className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900/80 px-3.5 py-2 text-[11px] font-medium text-slate-300">
-                          {isKm ? 'ប្រើជំហានខាងក្រោម ↓' : 'Follow 2 steps below ↓'}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Device Selector */}
-                  <div className="flex flex-wrap gap-2">
-                    {SIMPLE_INSTALL_GUIDES.map((g) => {
-                      const Icon = getDeviceIcon(g.id);
-                      const active = selectedDevice === g.id;
-                      const isCurrent = g.id === detectedOs;
-                      return (
-                        <button
-                          key={g.id}
-                          type="button"
-                          onClick={() => setSelectedDevice(g.id)}
-                          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
-                            active
-                              ? 'border-emerald-400/60 bg-emerald-500/15 text-emerald-200'
-                              : 'border-slate-800 bg-[#0D121B] text-slate-400 hover:border-slate-700 hover:text-slate-200'
-                          }`}
-                        >
-                          <Icon className="h-3.5 w-3.5" />
-                          <span>{isKm ? g.labelKm : g.labelEn}</span>
-                          {isCurrent && (
-                            <span className="rounded bg-emerald-500/25 px-1 py-0.5 text-[9px] font-bold uppercase text-emerald-300">
-                              {isKm ? 'អ្នក' : 'You'}
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Selected Device 3-Step Visual Card */}
-                  <div className="space-y-3 rounded-xl border border-slate-800 bg-[#0D121B] p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <h4 className="text-xs font-bold text-slate-100 sm:text-sm">
-                          {isKm ? currentSimpleGuide.labelKm : currentSimpleGuide.labelEn}
-                        </h4>
-                        <p className="text-[11px] text-slate-400">
-                          {isKm ? 'Browser ដែលណែនាំ៖ ' : 'Recommended browser: '}
-                          <span className="text-sky-300">
-                            {isKm ? currentSimpleGuide.browserHintKm : currentSimpleGuide.browserHintEn}
-                          </span>
-                        </p>
-                      </div>
-                      {isDesktopTarget && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            downloadText(
-                              shortcutSpec.scriptFilename,
-                              shortcutSpec.scriptContent,
-                              shortcutSpec.mimeType
-                            )
-                          }
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-[11px] font-medium text-slate-200 hover:border-emerald-400/50"
-                        >
-                          <Download className="h-3.5 w-3.5 text-emerald-400" />
-                          <span>
-                            {isKm
-                              ? `ទាញយក Shortcut (${shortcutSpec.scriptFilename})`
-                              : `Download Launcher (${shortcutSpec.scriptFilename})`}
-                          </span>
-                        </button>
-                      )}
-                    </div>
-                    <ol className="space-y-2">
-                      {(isKm ? currentSimpleGuide.stepsKm : currentSimpleGuide.stepsEn).map((step, i) => (
-                        <li
-                          key={i}
-                          className="flex items-start gap-2.5 rounded-lg border border-slate-800/80 bg-black/35 px-3 py-2 text-xs leading-relaxed text-slate-200"
-                        >
-                          <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 font-mono text-[10px] font-bold text-emerald-300">
-                            {i + 1}
-                          </span>
-                          <span>{step}</span>
-                        </li>
-                      ))}
-                    </ol>
-                  </div>
-
-                  {/* Uninstall reminder (single line, clean!) */}
-                  <p className="text-[11px] text-slate-400">
-                    {isKm
-                      ? 'វិធីលុបចេញ៖ បើក CyberVerse App → ចុច Menu (⋮ ឬ ⋯) នៅជ្រុងខាងលើ → Uninstall CyberVerse (ចុចតែម្តងដូច App ធម្មតា)។'
-                      : 'To uninstall anytime: open CyberVerse App → Menu (⋮ or ⋯) at top right → Uninstall CyberVerse.'}
+              {assetsForSelected.length > 1 && (
+                <div className="border-t border-slate-800/80 pt-3.5">
+                  <p className="mb-2 text-[11px] font-medium text-slate-400">
+                    {isKm ? 'ជម្រើសឯកសារផ្សេងទៀតសម្រាប់ ' : 'Other formats for '}
+                    {OS_META[selectedOs].name}:
                   </p>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  {/* Enterprise Explanation */}
-                  <div className="rounded-2xl border border-sky-500/30 bg-sky-950/20 p-4 space-y-2">
-                    <h3 className="text-sm font-bold text-sky-100">
-                      {isKm
-                        ? 'ដាក់ពង្រាយ App តែមួយសម្រាប់ម៉ាស៊ីន 10 ដល់ 10,000 គ្រឿង'
-                        : 'Deploy One Single App Across 10 to 10,000 Managed Devices'}
-                    </h3>
-                    <p className="text-xs leading-relaxed text-sky-100/85">
-                      {isKm
-                        ? 'IT Admin មិនបាច់ខ្ចប់ ឬអាប់ដេតឯកសារ .exe / .rpm / .dmg តាមម៉ាស៊ីននីមួយៗទេ។ គ្រាន់តែរុញគោលការណ៍ផ្លូវការ WebAppInstallForceList តាម Intune, GPO, Jamf ឬ Linux Managed Policy — កុំព្យូទ័រទាំងអស់នឹងទទួលបាន CyberVerse ស្វ័យប្រវត្តិ។'
-                        : 'IT teams skip per-OS installer packaging and manual updates. Push one official WebAppInstallForceList policy via Intune, GPO, Jamf, or Linux managed policy so every employee gets the exact same standalone CyberVerse app automatically.'}
-                    </p>
-                  </div>
-
-                  {/* Shared Policy JSON Download */}
-                  <div className="space-y-2 rounded-xl border border-slate-800 bg-[#0D121B] p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <FileJson className="h-4 w-4 text-sky-400" />
-                        <h4 className="text-xs font-bold text-slate-100">
-                          {isKm
-                            ? 'គោលការណ៍ JSON រួម (Chrome / Edge MDM)'
-                            : 'Universal MDM Policy JSON (Chrome / Edge)'}
-                        </h4>
-                      </div>
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          onClick={() => void copyText('ent-json', policyJson)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:border-sky-400"
-                        >
-                          {copiedKey === 'ent-json' ? (
-                            <Check className="h-3 w-3 text-emerald-400" />
-                          ) : (
-                            <Copy className="h-3 w-3" />
-                          )}
-                          <span>{copiedKey === 'ent-json' ? (isKm ? 'បានចម្លង' : 'Copied') : isKm ? 'ចម្លង' : 'Copy'}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            downloadText('cyberverse-enterprise-policy.json', policyJson, 'application/json')
-                          }
-                          className="inline-flex items-center gap-1 rounded-lg bg-sky-500 px-2.5 py-1 text-[11px] font-semibold text-slate-950 hover:bg-sky-400"
-                        >
-                          <Download className="h-3 w-3" />
-                          <span>{isKm ? 'ទាញយក .json' : 'Download .json'}</span>
-                        </button>
-                      </div>
-                    </div>
-                    <pre className="overflow-x-auto rounded-lg border border-slate-800 bg-black/70 p-3 font-mono text-[11px] leading-relaxed text-sky-200">
-                      <code>{policyJson}</code>
-                    </pre>
-                  </div>
-
-                  {/* Per-OS Enterprise Commands */}
-                  <div className="space-y-3">
-                    <div className="flex flex-wrap gap-2">
-                      {(['windows', 'linux', 'macos'] as EnterpriseOsId[]).map((os) => (
-                        <button
-                          key={os}
-                          type="button"
-                          onClick={() => setEnterpriseOs(os)}
-                          className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
-                            enterpriseOs === os
-                              ? 'border-sky-400/60 bg-sky-500/15 text-sky-200'
-                              : 'border-slate-800 bg-[#0D121B] text-slate-400 hover:text-slate-200'
-                          }`}
-                        >
-                          {enterprisePolicies[os].label}
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="space-y-2 rounded-xl border border-slate-800 bg-[#0D121B] p-4">
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <h4 className="text-xs font-bold text-slate-100">
-                            {isKm ? currentEnterprise.titleKm : currentEnterprise.titleEn}
-                          </h4>
-                          <p className="mt-0.5 text-[11px] text-slate-400">
-                            {isKm ? currentEnterprise.descKm : currentEnterprise.descEn}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => void copyText(`ent-apply-${enterpriseOs}`, currentEnterprise.applyCmd)}
-                          className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:border-sky-400"
-                        >
-                          {copiedKey === `ent-apply-${enterpriseOs}` ? (
-                            <Check className="h-3 w-3 text-emerald-400" />
-                          ) : (
-                            <Copy className="h-3 w-3" />
-                          )}
-                          <span>
-                            {copiedKey === `ent-apply-${enterpriseOs}`
-                              ? isKm
-                                ? 'បានចម្លង'
-                                : 'Copied'
-                              : isKm
-                                ? 'ចម្លង'
-                                : 'Copy'}
-                          </span>
-                        </button>
-                      </div>
-                      <pre className="overflow-x-auto rounded-lg border border-slate-800 bg-black/70 p-3 font-mono text-[11px] leading-relaxed text-emerald-300">
-                        <code>{currentEnterprise.applyCmd}</code>
-                      </pre>
-                    </div>
-
-                    <div className="space-y-2 rounded-xl border border-slate-800 bg-[#0D121B] p-4">
-                      <div className="flex items-center justify-between gap-2">
-                        <h4 className="text-xs font-bold text-slate-300">
-                          {isKm ? 'លុបគោលការណ៍ចេញ (Rollback / Remove)' : 'Remove Enterprise Policy (Rollback)'}
-                        </h4>
-                        <button
-                          type="button"
-                          onClick={() => void copyText(`ent-rm-${enterpriseOs}`, currentEnterprise.removeCmd)}
-                          className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:border-sky-400"
-                        >
-                          {copiedKey === `ent-rm-${enterpriseOs}` ? (
-                            <Check className="h-3 w-3 text-emerald-400" />
-                          ) : (
-                            <Copy className="h-3 w-3" />
-                          )}
-                          <span>
-                            {copiedKey === `ent-rm-${enterpriseOs}`
-                              ? isKm
-                                ? 'បានចម្លង'
-                                : 'Copied'
-                              : isKm
-                                ? 'ចម្លង'
-                                : 'Copy'}
-                          </span>
-                        </button>
-                      </div>
-                      <pre className="overflow-x-auto rounded-lg border border-slate-800 bg-black/70 p-3 font-mono text-[11px] leading-relaxed text-amber-200">
-                        <code>{currentEnterprise.removeCmd}</code>
-                      </pre>
-                    </div>
+                  <div className="flex flex-wrap gap-2">
+                    {assetsForSelected.map((asset) => (
+                      <button
+                        key={asset.name}
+                        type="button"
+                        onClick={() => triggerDirectFileDownload(asset.downloadUrl, asset.name)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#090C12] px-3 py-1.5 text-xs text-slate-200 transition-colors hover:border-emerald-500/50 hover:text-emerald-300"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        <span>{isKm ? asset.labelKm : asset.labelEn}</span>
+                        <span className="font-mono text-[10px] text-slate-500">{asset.sizeLabel}</span>
+                      </button>
+                    ))}
                   </div>
                 </div>
               )}
-            </>
+            </div>
           ) : (
-            <div className="space-y-4">
-              {/* Simple Download Banner for Offline Standalone Binaries */}
-              <div className="flex flex-col gap-3 rounded-xl border border-sky-500/30 bg-sky-950/20 p-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="space-y-1">
-                  <h3 className="text-xs font-bold text-sky-100 sm:text-sm">
+            <div className="space-y-4 rounded-xl border border-slate-800 bg-[#0E131B] p-5">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="space-y-1.5">
+                  <p className="text-xs font-semibold text-amber-300">
                     {isKm
-                      ? 'ត្រូវការឯកសារ Offline តែមួយ (.exe / .AppImage / .rpm / .dmg)?'
-                      : 'Need a Single Offline Binary (.exe / .AppImage / .rpm / .dmg)?'}
-                  </h3>
-                  <p className="text-[11px] leading-relaxed text-sky-100/80">
+                      ? 'ឯកសារដំឡើងត្រូវបាន Build រួចហើយ — រង់ចាំដាក់ជា Public Release'
+                      : 'Installers are already built — waiting to be attached to the public Release'}
+                  </p>
+                  <p className="text-xs leading-relaxed text-slate-400">
                     {isKm
-                      ? 'ងាយស្រួលបំផុត៖ ទាញយកឯកសារដែលបាន Build រួចពី GitHub Releases ហើយចុច Double-Click ដំឡើងតែម្តង — ឬបើក Desktop Packager ដើម្បី Build ថ្មី។'
-                      : 'Easiest path: download a pre-built installer from GitHub Releases and double-click once — or open Desktop Packager to generate build scripts.'}
+                      ? 'Github Actions បាន Build កម្មវិធីពិតសម្រាប់ Windows, macOS និង Linux រួចរាល់ហើយ ប៉ុន្តែឯកសារមិនទាន់ត្រូវបានភ្ជាប់ចូល GitHub Release ទេ ទើប User ទាញយកផ្ទាល់មិនទាន់បាន។'
+                      : 'GitHub Actions has already compiled native apps for Windows, macOS, and Linux, but they are stored as private workflow artifacts instead of attached to a public Release.'}
                   </p>
                 </div>
-                <div className="flex shrink-0 flex-wrap gap-2">
-                  <a
-                    href={releasesUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400"
-                  >
-                    <ExternalLink className="h-3.5 w-3.5" />
-                    <span>{isKm ? 'GitHub Releases' : 'GitHub Releases'}</span>
-                  </a>
-                  {onOpenPackager && (
-                    <button
-                      type="button"
-                      onClick={handleOpenPackager}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-sky-400/40 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-200 hover:bg-sky-500/25"
-                    >
-                      <Package className="h-3.5 w-3.5" />
-                      <span>{isKm ? 'បើក Desktop Packager' : 'Open Desktop Packager'}</span>
-                    </button>
-                  )}
-                </div>
+                <button
+                  type="button"
+                  onClick={() => void refresh(true)}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-700 bg-[#090C12] px-3 py-1.5 text-xs text-slate-300 hover:border-slate-600 hover:text-white"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  <span>{isKm ? 'ពិនិត្យម្តងទៀត' : 'Recheck'}</span>
+                </button>
               </div>
 
-              {/* Manual OS Sub-Tabs */}
-              <div className="flex flex-wrap gap-2">
-                {(['fedora', 'windows', 'macos'] as GuidePlatformId[]).map((tabId) => {
-                  const Icon = tabId === 'fedora' ? Terminal : tabId === 'windows' ? Monitor : Laptop;
-                  const active = offlineTab === tabId;
-                  return (
-                    <button
-                      key={tabId}
-                      type="button"
-                      onClick={() => setOfflineTab(tabId)}
-                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                        active
-                          ? 'border-sky-400/60 bg-sky-500/15 text-sky-200'
-                          : 'border-slate-800 bg-[#0D121B] text-slate-400 hover:text-slate-200'
-                      }`}
-                    >
-                      <Icon className="h-3.5 w-3.5" />
-                      <span>{guides[tabId].tabLabel}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Prerequisite / Error Prevention Callout */}
-              <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/35 bg-amber-950/20 p-3.5 text-xs leading-relaxed text-amber-100">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
-                <div className="space-y-0.5">
-                  <p className="font-semibold text-amber-200">
-                    {isKm ? currentOfflineGuide.prereqTitleKm : currentOfflineGuide.prereqTitleEn}
-                  </p>
-                  <p className="text-[11px] text-amber-100/90">
-                    {isKm ? currentOfflineGuide.prereqNoteKm : currentOfflineGuide.prereqNoteEn}
-                  </p>
-                </div>
-              </div>
-
-              {/* Commands */}
-              <div className="space-y-3">
-                {currentOfflineGuide.commands.map((item) => {
-                  const badgeClass =
-                    item.tone === 'warning'
-                      ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
-                      : item.tone === 'success'
-                        ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                        : 'border-slate-700 bg-slate-800/80 text-slate-300';
-
-                  return (
-                    <div
-                      key={item.id}
-                      className="space-y-2 rounded-xl border border-slate-800 bg-[#0D121B] p-4"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex min-w-0 flex-wrap items-center gap-2">
-                          <span className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase ${badgeClass}`}>
-                            {item.stepTag}
-                          </span>
-                          <h4 className="text-xs font-bold text-slate-100">
-                            {isKm ? item.titleKm : item.titleEn}
-                          </h4>
+              {latestRun && latestRun.artifacts.length > 0 && (
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  {latestRun.artifacts.map((art) => {
+                    const meta = OS_META[art.platform];
+                    const Icon = meta.icon;
+                    const highlighted = art.platform === selectedOs;
+                    return (
+                      <a
+                        key={art.name}
+                        href={latestRun.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className={`flex flex-col justify-between gap-2 rounded-lg border p-3 transition-colors ${
+                          highlighted
+                            ? 'border-emerald-500/50 bg-emerald-500/10'
+                            : 'border-slate-800 bg-[#090C12] hover:border-slate-700'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <Icon className={`h-4 w-4 ${highlighted ? 'text-emerald-400' : 'text-slate-400'}`} />
+                          <span className="font-mono text-[11px] text-slate-400">{art.sizeLabel}</span>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => void copyText(item.id, item.code)}
-                          className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:border-sky-400"
-                        >
-                          {copiedKey === item.id ? (
-                            <Check className="h-3 w-3 text-emerald-400" />
-                          ) : (
-                            <Copy className="h-3 w-3" />
-                          )}
-                          <span>
-                            {copiedKey === item.id ? (isKm ? 'បានចម្លង' : 'Copied') : isKm ? 'ចម្លង' : 'Copy'}
-                          </span>
-                        </button>
-                      </div>
-                      <p className="text-[11px] leading-relaxed text-slate-400">
-                        {isKm ? item.descKm : item.descEn}
-                      </p>
-                      <pre className="overflow-x-auto rounded-lg border border-slate-800 bg-black/70 p-3 font-mono text-[11px] leading-relaxed text-emerald-300">
-                        <code>{item.code}</code>
-                      </pre>
-                    </div>
-                  );
-                })}
+                        <div>
+                          <p className="text-xs font-semibold text-slate-100">{meta.name}</p>
+                          <p className="text-[11px] text-slate-500">
+                            {isKm ? 'រួចរាល់ · បើកទាញយក' : 'Built · Open artifact'}
+                          </p>
+                        </div>
+                      </a>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center gap-2.5 border-t border-slate-800/80 pt-3.5">
+                <a
+                  href={latestRun?.url ?? actionsUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-emerald-400"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  <span>
+                    {isKm
+                      ? 'បើកទាញយក Build ដែលរួចរាល់ (GitHub)'
+                      : 'Open Built Installers (GitHub)'}
+                  </span>
+                </a>
+                <a
+                  href={releasesUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#090C12] px-3.5 py-2 text-xs font-medium text-slate-200 hover:border-slate-600"
+                >
+                  <Package className="h-3.5 w-3.5" />
+                  <span>{isKm ? 'ទំព័រ Releases' : 'Releases Page'}</span>
+                </a>
+              </div>
+
+              <div className="rounded-lg border border-slate-800 bg-[#090C12] p-3 text-[11px] leading-relaxed text-slate-400">
+                <strong className="text-slate-200">
+                  {isKm ? 'ដើម្បីឱ្យ User ទាំងអស់ចុច 1-Click ទាញយកបានភ្លាមៗ (ម្ចាស់គម្រោងធ្វើតែម្តង)៖ ' : 'One-time owner step to enable public 1-click downloads: '}
+                </strong>
+                {isKm
+                  ? 'Push workflow ថ្មីឡើង GitHub ហើយចុច Run "Build Desktop Apps" (វានឹងបង្ហោះ .exe / .dmg / .rpm / .deb / .AppImage ចូល Releases ស្វ័យប្រវត្តិ) ឬ Upload ឯកសារទាំង ៣ ពី Build ខាងលើចូល Release ផ្ទាល់។ បន្ទាប់មក ប៊ូតុងលើវេបសាយនេះនឹងក្លាយជា 1-Click ទាញយកផ្ទាល់ស្វ័យប្រវត្តិ!'
+                  : 'Re-run the updated "Build Desktop Apps" workflow on GitHub (now auto-publishes to Releases on any tag or manual dispatch) or upload the 3 built files to your Release. CyberVerse automatically switches to direct 1-click downloads the moment they are published.'}
               </div>
             </div>
           )}
+
+          {/* Quiet How-to-Run Strip (2 lines max, no technical noise) */}
+          <div className="grid grid-cols-1 gap-3 border-t border-slate-800/80 pt-4 text-xs text-slate-400 sm:grid-cols-3">
+            <div>
+              <p className="font-semibold text-slate-200">1. {isKm ? 'ទាញយក' : 'Download'}</p>
+              <p className="mt-0.5 text-[11px]">
+                {OS_META[selectedOs][isKm ? 'extKm' : 'extEn']}
+              </p>
+            </div>
+            <div>
+              <p className="font-semibold text-slate-200">2. {isKm ? 'ដំឡើង' : 'Double-click'}</p>
+              <p className="mt-0.5 text-[11px]">
+                {selectedOs === 'windows'
+                  ? isKm ? 'បើក .exe ហើយចុច Install' : 'Run the .exe setup file'
+                  : selectedOs === 'macos'
+                    ? isKm ? 'ទាញចូល Applications folder' : 'Drag CyberVerse into Applications'
+                    : isKm ? 'បើក .AppImage ឬ .rpm / .deb' : 'Launch .AppImage or install .rpm/.deb'}
+              </p>
+            </div>
+            <div>
+              <p className="font-semibold text-slate-200">3. {isKm ? 'ប្រើប្រាស់' : 'Open App'}</p>
+              <p className="mt-0.5 text-[11px]">
+                {isKm ? 'ដំណើរការជាកម្មវិធីដាច់ដោយឡែក មិនបាច់បើក Chrome' : 'Runs natively as a standalone desktop window'}
+              </p>
+            </div>
+          </div>
+
+          {/* Collapsed Developer / Manual Commands */}
+          <div className="border-t border-slate-800/80 pt-3">
+            <button
+              type="button"
+              onClick={() => setShowAdvanced((v) => !v)}
+              className="flex w-full items-center justify-between text-left text-xs font-medium text-slate-400 transition-colors hover:text-slate-200"
+            >
+              <span>{isKm ? 'សម្រាប់ Developer & IT Admin (ពាក្យបញ្ជា Build ដោយដៃ)' : 'For Developers & IT Admins (Manual install commands)'}</span>
+              {showAdvanced ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+            </button>
+
+            {showAdvanced && (
+              <div className="mt-3 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex gap-1.5">
+                    {(['fedora', 'windows', 'macos'] as GuidePlatformId[]).map((tabId) => (
+                      <button
+                        key={tabId}
+                        type="button"
+                        onClick={() => setGuideTab(tabId)}
+                        className={`rounded-md border px-2.5 py-1 text-[11px] font-medium ${
+                          guideTab === tabId
+                            ? 'border-sky-400/50 bg-sky-500/15 text-sky-200'
+                            : 'border-slate-800 bg-[#090C12] text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        {guides[tabId].tabLabel}
+                      </button>
+                    ))}
+                  </div>
+                  {onOpenPackager && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenPackager();
+                      }}
+                      className="inline-flex items-center gap-1 rounded-md border border-slate-700 px-2.5 py-1 text-[11px] text-slate-200 hover:border-emerald-500/50"
+                    >
+                      <Package className="h-3 w-3" />
+                      <span>{isKm ? 'បើក Desktop Packager' : 'Open Packager'}</span>
+                    </button>
+                  )}
+                </div>
+
+                {currentGuide.commands.slice(0, 2).map((item) => (
+                  <div key={item.id} className="rounded-lg border border-slate-800 bg-[#090C12] p-3">
+                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-medium text-slate-300">
+                        {isKm ? item.titleKm : item.titleEn}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopy(item.id, item.code)}
+                        className="inline-flex items-center gap-1 rounded border border-slate-700 px-2 py-0.5 text-[10px] text-slate-300 hover:bg-slate-800"
+                      >
+                        {copiedKey === item.id ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+                        <span>{copiedKey === item.id ? (isKm ? 'បានចម្លង' : 'Copied') : isKm ? 'ចម្លង' : 'Copy'}</span>
+                      </button>
+                    </div>
+                    <pre className="overflow-x-auto font-mono text-[11px] text-emerald-300">
+                      <code>{item.code}</code>
+                    </pre>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* Modal Footer */}
-        <div className="flex items-center justify-between border-t border-slate-800 bg-[#090D14] px-5 py-3.5 sm:px-6">
-          <span className="font-mono text-[11px] text-slate-400">
-            {isKm ? 'App តែមួយ · អាប់ដេតស្វ័យប្រវត្តិ · គ្មាន Spyware' : 'One App · Auto-Updated · Zero Spyware'}
+        {/* Footer */}
+        <div className="flex items-center justify-between border-t border-slate-800/90 px-5 py-3 sm:px-6">
+          <span className="text-[11px] text-slate-500">
+            {isKm ? 'កម្មវិធី Electron ពិតប្រាកដ · Windows · macOS · Linux' : 'Native Electron desktop build · Windows · macOS · Linux'}
           </span>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400"
+            className="rounded-lg bg-slate-800 px-4 py-1.5 text-xs font-medium text-slate-100 transition-colors hover:bg-slate-700"
           >
-            {isKm ? 'បិទ (Close)' : 'Close Guide'}
+            {isKm ? 'បិទ' : 'Close'}
           </button>
         </div>
       </div>

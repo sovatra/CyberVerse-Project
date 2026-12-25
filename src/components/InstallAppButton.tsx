@@ -1,11 +1,87 @@
-import { useEffect, useState } from 'react';
-import { CheckCircle2, Download, MoreHorizontal, WifiOff } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Download, MoreHorizontal, WifiOff } from 'lucide-react';
+import {
+  detectDesktopOsKey,
+  pickPrimaryAssetForOs,
+  type DesktopReleasesResponse,
+} from '../lib/desktopReleases';
 import type { Language } from '../lib/types';
 import { CrossPlatformInstallModal } from './CrossPlatformInstallModal';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+}
+
+let cachedReleases: DesktopReleasesResponse | null = null;
+let inflightPromise: Promise<DesktopReleasesResponse | null> | null = null;
+
+async function fetchDesktopReleases(force = false): Promise<DesktopReleasesResponse | null> {
+  if (!force && cachedReleases) return cachedReleases;
+  if (!force && inflightPromise) return inflightPromise;
+  inflightPromise = fetch(`/api/desktop/releases${force ? '?refresh=1' : ''}`, { cache: 'no-store' })
+    .then(async (res) => {
+      if (!res.ok) return null;
+      const data = (await res.json()) as DesktopReleasesResponse;
+      cachedReleases = data;
+      return data;
+    })
+    .catch(() => null)
+    .finally(() => {
+      inflightPromise = null;
+    });
+  return inflightPromise;
+}
+
+export function useDesktopReleases() {
+  const [releases, setReleases] = useState<DesktopReleasesResponse | null>(cachedReleases);
+  const [loading, setLoading] = useState(!cachedReleases);
+
+  const refresh = useCallback(async (force = false) => {
+    setLoading(true);
+    const data = await fetchDesktopReleases(force);
+    setReleases(data);
+    setLoading(false);
+    return data;
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    if (!cachedReleases) {
+      void fetchDesktopReleases(false).then((data) => {
+        if (!active) return;
+        setReleases(data);
+        setLoading(false);
+      });
+    }
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const osKey = detectDesktopOsKey();
+  const primaryAsset = releases?.hasPublicAssets
+    ? pickPrimaryAssetForOs(releases.assets, osKey)
+    : null;
+
+  return {
+    releases,
+    loading,
+    osKey,
+    primaryAsset,
+    refresh,
+  };
+}
+
+/** Triggers a direct browser file download of a real physical installer via anchor click. */
+export function triggerDirectFileDownload(url: string, filename?: string): void {
+  const a = document.createElement('a');
+  a.href = url;
+  if (filename) a.download = filename;
+  a.rel = 'noopener noreferrer';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
 }
 
 export function usePWAInstall() {
@@ -102,29 +178,20 @@ interface InstallAppButtonProps {
 }
 
 export function InstallAppButton({ lang, compact = false, onOpenPackager }: InstallAppButtonProps) {
-  const { canPrompt, isInstalled, isDesktopShell, triggerPrompt } = usePWAInstall();
+  const { isDesktopShell } = usePWAInstall();
+  const { primaryAsset } = useDesktopReleases();
   const [open, setOpen] = useState(false);
-  const [justInstalled, setJustInstalled] = useState(false);
 
-  if (isInstalled || isDesktopShell) {
+  if (isDesktopShell) {
     return null;
   }
 
-  const handlePrimaryInstall = async () => {
-    if (canPrompt) {
-      const ok = await triggerPrompt();
-      if (ok) {
-        setJustInstalled(true);
-        return;
-      }
+  const handlePrimaryDownload = () => {
+    if (primaryAsset) {
+      triggerDirectFileDownload(primaryAsset.downloadUrl, primaryAsset.name);
+      return;
     }
     setOpen(true);
-  };
-
-  const handleTriggerPrompt = async () => {
-    const ok = await triggerPrompt();
-    if (ok) setJustInstalled(true);
-    return ok;
   };
 
   return (
@@ -132,52 +199,34 @@ export function InstallAppButton({ lang, compact = false, onOpenPackager }: Inst
       {compact ? (
         <button
           type="button"
-          onClick={() => void handlePrimaryInstall()}
+          onClick={handlePrimaryDownload}
           title={
             lang === 'km'
-              ? canPrompt
-                ? 'ដំឡើងអែប (ចុចមួយដង)'
-                : 'ដំឡើងអែប (Windows / Linux / macOS / Mobile)'
-              : canPrompt
-                ? 'Install CyberVerse (1 click)'
-                : 'Install App (Windows / Linux / macOS / Mobile)'
+              ? 'ទាញយកកម្មវិធីកុំព្យូទ័រ (.exe / .dmg / .AppImage)'
+              : 'Download Desktop App (.exe / .dmg / .AppImage)'
           }
-          aria-label={lang === 'km' ? 'ដំឡើងអែប' : 'Install App'}
+          aria-label={lang === 'km' ? 'ទាញយកកម្មវិធី' : 'Download App'}
           className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-emerald-500/35 bg-emerald-500/12 text-emerald-400 transition-colors hover:bg-emerald-500/20"
         >
-          {justInstalled ? <CheckCircle2 className="h-4 w-4" /> : <Download className="h-4 w-4" />}
+          <Download className="h-4 w-4" />
         </button>
       ) : (
         <div className="flex w-full items-center gap-1.5">
           <button
             type="button"
-            onClick={() => void handlePrimaryInstall()}
+            onClick={handlePrimaryDownload}
             className="flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-emerald-500 px-3 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-emerald-400"
           >
-            {justInstalled ? (
-              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-            ) : (
-              <Download className="h-3.5 w-3.5 shrink-0" />
-            )}
+            <Download className="h-3.5 w-3.5 shrink-0" />
             <span>
-              {justInstalled
-                ? lang === 'km'
-                  ? 'បានដំឡើងរួច'
-                  : 'Installed'
-                : lang === 'km'
-                  ? 'ដំឡើងអែប (1-Click)'
-                  : 'Install App'}
+              {lang === 'km' ? 'ទាញយក App ផ្ទាល់' : 'Download App'}
             </span>
           </button>
           <button
             type="button"
             onClick={() => setOpen(true)}
-            title={
-              lang === 'km'
-                ? 'ជម្រើសដំឡើងផ្សេងទៀត (Offline / Enterprise)'
-                : 'More install options (Offline / Enterprise)'
-            }
-            aria-label={lang === 'km' ? 'ជម្រើសដំឡើងផ្សេងទៀត' : 'More install options'}
+            title={lang === 'km' ? 'ជ្រើសប្រព័ន្ធផ្សេងទៀត' : 'All platforms'}
+            aria-label={lang === 'km' ? 'ជ្រើសប្រព័ន្ធផ្សេងទៀត' : 'All platforms'}
             className="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-lg border border-slate-800 bg-[#090C12] text-slate-400 transition-colors hover:border-slate-700 hover:text-slate-100"
           >
             <MoreHorizontal className="h-4 w-4" />
@@ -189,8 +238,6 @@ export function InstallAppButton({ lang, compact = false, onOpenPackager }: Inst
         open={open}
         onClose={() => setOpen(false)}
         lang={lang}
-        canPrompt={canPrompt}
-        onTriggerPrompt={handleTriggerPrompt}
         onOpenPackager={onOpenPackager}
       />
     </>

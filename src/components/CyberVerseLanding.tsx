@@ -2,7 +2,6 @@ import { useState } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
-  CheckCircle2,
   Download,
   Laptop,
   Monitor,
@@ -10,14 +9,21 @@ import {
   Terminal,
 } from 'lucide-react';
 import { getCyberVerseCopy } from '../lib/cyberverseCopy';
-import { detectClientDeviceOs } from '../lib/singleAppDeploy';
+import {
+  pickPrimaryAssetForOs,
+  type DesktopOsKey,
+} from '../lib/desktopReleases';
 import type { Language } from '../lib/types';
 import type { UiThemePreset } from '../lib/uiThemeCatalog';
 import { WORKSPACE_PILLARS, getToolsByPillar } from '../lib/workspaceCatalog';
 import { CrossPlatformInstallModal } from './CrossPlatformInstallModal';
 import { CyberVerseHeroGlobe } from './CyberVerseHeroGlobe';
 import { CyberVerseLogo } from './CyberVerseLogo';
-import { usePWAInstall } from './InstallAppButton';
+import {
+  triggerDirectFileDownload,
+  useDesktopReleases,
+  usePWAInstall,
+} from './InstallAppButton';
 import { LogoStudioModal } from './LogoStudioModal';
 
 interface CyberVerseLandingProps {
@@ -39,58 +45,72 @@ export function CyberVerseLanding({
   const [selectedHubId, setSelectedHubId] = useState('hub-pnh');
   const [installOpen, setInstallOpen] = useState(false);
   const [logoStudioOpen, setLogoStudioOpen] = useState(false);
-  const [justInstalled, setJustInstalled] = useState(false);
-  const { canPrompt, isInstalled, isDesktopShell, triggerPrompt } = usePWAInstall();
+  const { isDesktopShell } = usePWAInstall();
+  const { releases, osKey, primaryAsset } = useDesktopReleases();
   const isKm = lang === 'km';
-  const detectedOs = typeof navigator !== 'undefined' ? detectClientDeviceOs(navigator.userAgent) : 'windows';
 
   const requireAuth = () => {
     onOpenLogin();
   };
 
-  const handleOneClickInstall = async () => {
-    if (canPrompt) {
-      const ok = await triggerPrompt();
-      if (ok) {
-        setJustInstalled(true);
+  const handleDownloadForOs = (targetOs: DesktopOsKey) => {
+    if (releases?.hasPublicAssets) {
+      const asset = pickPrimaryAssetForOs(releases.assets, targetOs);
+      if (asset) {
+        triggerDirectFileDownload(asset.downloadUrl, asset.name);
         return;
       }
     }
     setInstallOpen(true);
   };
 
-  const platformDownloads = [
+  const handleOneClickInstall = () => {
+    if (primaryAsset) {
+      triggerDirectFileDownload(primaryAsset.downloadUrl, primaryAsset.name);
+      return;
+    }
+    setInstallOpen(true);
+  };
+
+  const platformDownloads: Array<{
+    id: DesktopOsKey | 'mobile';
+    name: string;
+    meta: string;
+    icon: typeof Monitor;
+    noteKm: string;
+    noteEn: string;
+  }> = [
     {
-      id: 'windows' as const,
+      id: 'windows',
       name: 'Windows',
-      meta: 'Windows 10 / 11 · x64',
+      meta: 'Windows 10 / 11 · .exe',
       icon: Monitor,
-      noteKm: 'ដំឡើងជាកម្មវិធីលើ Desktop ដោយចុចមួយដង ឬទាញយក .exe សម្រាប់ Offline។',
-      noteEn: 'One-click desktop app install via Edge/Chrome, or offline .exe installer.',
+      noteKm: 'ឯកសារដំឡើងផ្ទាល់ (.exe) ចុចតែម្តងទាញយក ហើយ Double-Click ដំឡើងភ្លាម មិនបាច់បើក Chrome។',
+      noteEn: 'Standalone .exe installer. Download in one click and run natively without Chrome.',
     },
     {
-      id: 'macos' as const,
+      id: 'macos',
       name: 'macOS',
-      meta: 'Apple Silicon & Intel',
+      meta: 'Apple Silicon & Intel · .dmg',
       icon: Laptop,
-      noteKm: 'ដំឡើងចូល Applications & Dock ផ្ទាល់ ឬបង្កើតឯកសារ .dmg សម្រាប់ប្រើ Offline។',
-      noteEn: 'Install straight to Dock & Applications, or package a signed .dmg offline build.',
+      noteKm: 'ឯកសារដំឡើងផ្ទាល់ (.dmg) ទាញចូល Applications folder ប្រើជាកម្មវិធីដាច់ដោយឡែក។',
+      noteEn: 'Native .dmg package. Drag into Applications and launch directly from Dock or Spotlight.',
     },
     {
-      id: 'linux' as const,
+      id: 'linux',
       name: 'Linux',
-      meta: 'Fedora · Ubuntu · Arch',
+      meta: 'AppImage · .rpm · .deb',
       icon: Terminal,
-      noteKm: 'ដំណើរការរហ័សលើ Fedora Workstation ឬទាញយក .rpm / .AppImage / .deb។',
-      noteEn: 'Instant desktop launch on Fedora/Ubuntu, or native .rpm / .AppImage / .deb packages.',
+      noteKm: 'ឯកសារដំឡើងផ្ទាល់សម្រាប់ Fedora (.rpm), Ubuntu (.deb) ឬ Portable (.AppImage)។',
+      noteEn: 'Native installers for Fedora (.rpm), Ubuntu (.deb), and universal single-file .AppImage.',
     },
     {
-      id: 'android' as const,
+      id: 'mobile',
       name: 'iOS & Android',
-      meta: 'iPhone · iPad · Phones',
+      meta: 'Companion Repair Lab',
       icon: Smartphone,
-      noteKm: 'បន្ថែមចូលអេក្រង់ដើម ដូចអែបធម្មតា សម្រាប់តេស្តទូរស័ព្ទ និងការពារពេលចេញក្រៅ។',
-      noteEn: 'Add directly to your home screen for field diagnostics and mobile repair guides.',
+      noteKm: 'ប្រើជាឧបករណ៍ជំនួយតេស្តទូរស័ព្ទ និងស្កេន USB ភ្ជាប់មកកាន់កុំព្យូទ័រ។',
+      noteEn: 'Connect phones and iPads over USB to the desktop app for real hardware diagnostics.',
     },
   ];
 
@@ -181,25 +201,21 @@ export function CyberVerseLanding({
               </p>
 
               <div className="mt-8 flex flex-wrap items-center gap-3">
-                {!isInstalled && !isDesktopShell && (
+                {!isDesktopShell && (
                   <button
                     type="button"
-                    onClick={() => void handleOneClickInstall()}
+                    onClick={handleOneClickInstall}
                     className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-emerald-500 px-5 py-3 text-sm font-semibold text-slate-950 transition-colors hover:bg-emerald-400"
                   >
-                    {justInstalled ? (
-                      <CheckCircle2 className="h-4 w-4 shrink-0" />
-                    ) : (
-                      <Download className="h-4 w-4 shrink-0" />
-                    )}
+                    <Download className="h-4 w-4 shrink-0" />
                     <span>
-                      {justInstalled
+                      {primaryAsset
                         ? isKm
-                          ? 'បានដំឡើងរួចរាល់'
-                          : 'App Installed'
+                          ? `ទាញយក ${osKey === 'windows' ? 'Windows (.exe)' : osKey === 'macos' ? 'macOS (.dmg)' : 'Linux (.AppImage)'}`
+                          : `Download for ${osKey === 'windows' ? 'Windows' : osKey === 'macos' ? 'macOS' : 'Linux'}`
                         : isKm
-                          ? 'ដំឡើងអែបឥឡូវនេះ'
-                          : 'Install App'}
+                          ? 'ទាញយកកម្មវិធី Desktop'
+                          : 'Download Desktop App'}
                     </span>
                   </button>
                 )}
@@ -208,7 +224,7 @@ export function CyberVerseLanding({
                   type="button"
                   onClick={onOpenRegister}
                   className={`inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg px-5 py-3 text-sm font-semibold transition-colors ${
-                    isInstalled || isDesktopShell
+                    isDesktopShell
                       ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
                       : 'border border-slate-700 bg-transparent text-slate-100 hover:border-slate-500 hover:bg-slate-900'
                   }`}
@@ -219,22 +235,18 @@ export function CyberVerseLanding({
               </div>
 
               <div className="mt-7 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[12px] text-slate-500">
-                <span>Windows</span>
+                <span>Windows (.exe)</span>
                 <span aria-hidden="true">·</span>
-                <span>macOS</span>
+                <span>macOS (.dmg)</span>
                 <span aria-hidden="true">·</span>
-                <span>Linux</span>
-                <span aria-hidden="true">·</span>
-                <span>iOS</span>
-                <span aria-hidden="true">·</span>
-                <span>Android</span>
+                <span>Linux (.AppImage / .rpm / .deb)</span>
                 <span aria-hidden="true">·</span>
                 <button
                   type="button"
                   onClick={() => setInstallOpen(true)}
                   className="text-slate-300 underline decoration-slate-600 underline-offset-4 transition-colors hover:text-white"
                 >
-                  {isKm ? 'Offline / Enterprise' : 'Offline & Enterprise'}
+                  {isKm ? 'មើលគ្រប់ប្រព័ន្ធ' : 'All installers'}
                 </button>
               </div>
             </div>
@@ -313,9 +325,11 @@ export function CyberVerseLanding({
           <div className="grid grid-cols-1 divide-y divide-slate-800/80 border-b border-slate-800/80 sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
             {platformDownloads.map((item) => {
               const Icon = item.icon;
-              const isCurrent =
-                (item.id === 'android' && (detectedOs === 'ios' || detectedOs === 'android')) ||
-                detectedOs === item.id;
+              const isCurrent = item.id !== 'mobile' && osKey === item.id;
+              const matchedAsset =
+                item.id !== 'mobile' && releases?.hasPublicAssets
+                  ? pickPrimaryAssetForOs(releases.assets, item.id)
+                  : null;
               return (
                 <div key={item.id} className="flex flex-col justify-between gap-6 py-7 sm:px-6 lg:first:pl-0 lg:last:pr-0">
                   <div>
@@ -323,27 +337,35 @@ export function CyberVerseLanding({
                       <Icon className="h-5 w-5 text-slate-300" />
                       {isCurrent && (
                         <span className="text-[11px] font-medium text-emerald-400">
-                          {isKm ? 'ឧបករណ៍នេះ' : 'This device'}
+                          {isKm ? 'កុំព្យូទ័រនេះ' : 'This PC'}
                         </span>
                       )}
                     </div>
                     <h3 className="mt-4 font-display text-lg font-semibold text-slate-50">
                       {item.name}
                     </h3>
-                    <p className="mt-0.5 font-mono text-[11px] text-slate-500">{item.meta}</p>
+                    <p className="mt-0.5 font-mono text-[11px] text-slate-500">
+                      {matchedAsset ? `${matchedAsset.name.split('-').pop()} · ${matchedAsset.sizeLabel}` : item.meta}
+                    </p>
                     <p className="mt-3 text-[13px] leading-relaxed text-slate-400">
                       {isKm ? item.noteKm : item.noteEn}
                     </p>
                   </div>
                   <button
                     type="button"
-                    onClick={() => void handleOneClickInstall()}
+                    onClick={() =>
+                      item.id === 'mobile' ? setInstallOpen(true) : handleDownloadForOs(item.id)
+                    }
                     className={`inline-flex w-fit items-center gap-1.5 text-sm font-medium transition-colors ${
                       isCurrent ? 'text-emerald-400 hover:text-emerald-300' : 'text-slate-200 hover:text-white'
                     }`}
                   >
                     <Download className="h-4 w-4" />
-                    <span>{isKm ? 'ដំឡើង' : 'Install'}</span>
+                    <span>
+                      {item.id === 'mobile'
+                        ? isKm ? 'មើលព័ត៌មាន' : 'View details'
+                        : isKm ? 'ទាញយកផ្ទាល់' : 'Download'}
+                    </span>
                   </button>
                 </div>
               );
@@ -506,8 +528,6 @@ export function CyberVerseLanding({
         open={installOpen}
         onClose={() => setInstallOpen(false)}
         lang={lang}
-        canPrompt={canPrompt}
-        onTriggerPrompt={triggerPrompt}
         onOpenPackager={requireAuth}
       />
       <LogoStudioModal
