@@ -54,7 +54,7 @@ export function UiStudioModal({
       onClick={onClose}
     >
       <div
-        className="lg-glass relative flex max-h-[92dvh] w-full max-w-6xl flex-col overflow-hidden rounded-3xl shadow-2xl"
+        className="relative flex max-h-[92dvh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-slate-800 bg-[#0E131B] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -80,7 +80,7 @@ export function UiStudioModal({
             type="button"
             onClick={onClose}
             aria-label={km ? 'បិទ' : 'Close'}
-            className="lg-glass-button inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-300 hover:text-white"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-700 bg-[#090C12] text-slate-300 transition-colors hover:border-slate-500 hover:bg-slate-800 hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
@@ -174,7 +174,7 @@ export function UiStudioModal({
                     className={`flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold transition-all whitespace-nowrap ${
                       isSelected
                         ? 'bg-emerald-500 text-slate-950'
-                        : 'lg-glass-button text-slate-100 hover:border-sky-400/60'
+                        : 'border border-slate-700 bg-[#090C12] text-slate-100 hover:border-sky-400/60 hover:bg-slate-800'
                     }`}
                   >
                     {isSelected ? (

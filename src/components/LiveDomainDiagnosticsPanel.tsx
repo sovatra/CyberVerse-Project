@@ -85,12 +85,12 @@ export function LiveDomainDiagnosticsPanel({
   return (
     <section
       aria-label="Live public domain diagnostics"
-      className="rounded-lg border border-slate-800/90 bg-[#111827] p-5"
+      className="rounded-xl border border-slate-800 bg-[#0E131B] p-5"
     >
       <div className="flex flex-col gap-3 border-b border-slate-800/80 pb-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <Globe className="h-4 w-4 text-sky-400" />
+            <Globe className="h-4 w-4 text-cyan-400" />
             <h2 className="font-display text-base font-semibold text-slate-100">
               {lang === 'km'
                 ? 'វិភាគ Domain ផ្ទាល់ (SSL/TLS, Headers & DNS)'
@@ -113,7 +113,7 @@ export function LiveDomainDiagnosticsPanel({
                 setDomainInput(d);
                 void runLookup(d);
               }}
-              className="whitespace-nowrap rounded border border-slate-700 bg-[#0B1120] px-2 py-1 font-mono text-slate-300 transition-colors hover:border-sky-500/60 hover:text-sky-300"
+              className="whitespace-nowrap rounded-md border border-slate-700 bg-[#090C12] px-2.5 py-1 font-mono text-slate-300 transition-colors hover:bg-slate-800 hover:text-cyan-300"
             >
               {d}
             </button>
@@ -133,13 +133,13 @@ export function LiveDomainDiagnosticsPanel({
             value={domainInput}
             onChange={(e) => setDomainInput(e.target.value)}
             placeholder="example.com"
-            className="w-full rounded-md border border-slate-700 bg-[#0B1120] py-2 pl-9 pr-3 font-mono text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+            className="w-full rounded-lg border border-slate-700 bg-[#090C12] py-2 pl-9 pr-3 font-mono text-sm text-slate-100 placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
           />
         </div>
         <button
           type="submit"
           disabled={loading}
-          className="inline-flex items-center justify-center gap-2 rounded-md bg-sky-500 px-5 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-60 whitespace-nowrap"
+          className="inline-flex items-center justify-center gap-2 rounded-lg bg-sky-500 px-5 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-60 whitespace-nowrap"
         >
           {loading ? (
             <>
@@ -158,7 +158,7 @@ export function LiveDomainDiagnosticsPanel({
       {error && (
         <div
           role="alert"
-          className="mt-3 flex items-center gap-2 rounded-md border border-red-800/70 bg-red-950/30 px-3.5 py-2.5 text-xs text-red-200"
+          className="mt-3 flex items-center gap-2 rounded-lg border border-red-800/70 bg-red-950/30 px-3.5 py-2.5 text-xs text-red-200"
         >
           <AlertTriangle className="h-4 w-4 shrink-0 text-red-400" />
           <span>{error}</span>
@@ -169,21 +169,21 @@ export function LiveDomainDiagnosticsPanel({
         <div className="mt-5 space-y-5 border-t border-slate-800/80 pt-5">
           {/* Summary Strip */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="rounded-md border border-slate-800 bg-[#0B1120] p-3.5">
+            <div className="rounded-lg border border-slate-800 bg-[#090C12] p-3.5">
               <p className="text-[11px] text-slate-400">TLS Grade</p>
               <p className={`mt-1 font-mono text-2xl font-bold tabular-nums ${gradeClass(result.tls.grade)}`}>
                 {result.tls.grade}{' '}
                 <span className="text-xs font-normal text-slate-400">({result.tls.score})</span>
               </p>
             </div>
-            <div className="rounded-md border border-slate-800 bg-[#0B1120] p-3.5">
+            <div className="rounded-lg border border-slate-800 bg-[#090C12] p-3.5">
               <p className="text-[11px] text-slate-400">HTTP Header Score</p>
               <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-slate-100">
                 {result.http.headerScore}
                 <span className="text-xs font-normal text-slate-400">/100</span>
               </p>
             </div>
-            <div className="rounded-md border border-slate-800 bg-[#0B1120] p-3.5">
+            <div className="rounded-lg border border-slate-800 bg-[#090C12] p-3.5">
               <p className="text-[11px] text-slate-400">Certificate Expiry</p>
               <p
                 className={`mt-1 font-mono text-2xl font-bold tabular-nums ${
@@ -197,7 +197,7 @@ export function LiveDomainDiagnosticsPanel({
                 {result.tls.expiresInDays}d
               </p>
             </div>
-            <div className="rounded-md border border-slate-800 bg-[#0B1120] p-3.5">
+            <div className="rounded-lg border border-slate-800 bg-[#090C12] p-3.5">
               <p className="text-[11px] text-slate-400">Resolved IP / Latency</p>
               <p className="mt-1 truncate font-mono text-sm font-semibold text-slate-100">
                 {result.resolvedIp}
@@ -207,12 +207,11 @@ export function LiveDomainDiagnosticsPanel({
           </div>
 
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-            {/* Certificate & Headers */}
             <div className="space-y-4 lg:col-span-7">
-              <div className="rounded-md border border-slate-800 bg-[#0B1120] p-4 text-xs">
+              <div className="rounded-lg border border-slate-800 bg-[#090C12] p-4 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="font-semibold text-slate-200">TLS Certificate & Cipher</h3>
-                  <span className="font-mono text-[11px] text-sky-400">
+                  <span className="font-mono text-[11px] text-cyan-400">
                     {result.tls.protocol} · {result.tls.cipher}
                   </span>
                 </div>
@@ -245,7 +244,7 @@ export function LiveDomainDiagnosticsPanel({
                 </dl>
               </div>
 
-              <div className="rounded-md border border-slate-800 bg-[#0B1120] p-4">
+              <div className="rounded-lg border border-slate-800 bg-[#090C12] p-4">
                 <h3 className="text-xs font-semibold text-slate-200">HTTPS Security Headers</h3>
                 <ul className="mt-3 divide-y divide-slate-800/70 text-xs">
                   {result.http.headers.map((h) => (
@@ -280,9 +279,8 @@ export function LiveDomainDiagnosticsPanel({
               </div>
             </div>
 
-            {/* DNS Posture & Recommendations */}
             <div className="space-y-4 lg:col-span-5">
-              <div className="rounded-md border border-slate-800 bg-[#0B1120] p-4 text-xs">
+              <div className="rounded-lg border border-slate-800 bg-[#090C12] p-4 text-xs">
                 <h3 className="font-semibold text-slate-200">DNS & Email Security Records</h3>
                 <dl className="mt-3 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
@@ -319,17 +317,15 @@ export function LiveDomainDiagnosticsPanel({
               </div>
 
               {result.recommendations.length > 0 && (
-                <div className="rounded-md border border-slate-800 bg-[#0B1120] p-4 text-xs">
+                <div className="rounded-lg border border-slate-800 bg-[#090C12] p-4 text-xs">
                   <div className="flex items-center gap-1.5 font-semibold text-slate-200">
-                    <ShieldCheck className="h-3.5 w-3.5 text-sky-400" />
+                    <ShieldCheck className="h-3.5 w-3.5 text-cyan-400" />
                     <span>Hardening Recommendations</span>
                   </div>
                   <ul className="mt-2.5 space-y-2 text-slate-300">
                     {result.recommendations.map((rec) => (
                       <li key={rec} className="flex items-start gap-2">
-                        <span aria-hidden="true" className="text-sky-400">
-                          ·
-                        </span>
+                        <span aria-hidden="true" className="text-cyan-400">·</span>
                         <span>{rec}</span>
                       </li>
                     ))}
@@ -341,12 +337,11 @@ export function LiveDomainDiagnosticsPanel({
         </div>
       )}
 
-      {/* Synced Scan History */}
       {scanHistory.length > 0 && (
         <div className="mt-5 border-t border-slate-800/80 pt-4">
           <div className="flex items-center justify-between gap-2 text-xs">
             <span className="inline-flex items-center gap-1.5 font-semibold text-slate-200">
-              <Clock className="h-3.5 w-3.5 text-sky-400" />
+              <Clock className="h-3.5 w-3.5 text-cyan-400" />
               <span>
                 {lang === 'km' ? 'ប្រវត្តិស្កេន Domain ថ្មីៗ' : 'Recent Domain Diagnostics History'}
               </span>
@@ -383,7 +378,7 @@ export function LiveDomainDiagnosticsPanel({
                           setDomainInput(item.domain);
                           void runLookup(item.domain);
                         }}
-                        className="hover:text-sky-400"
+                        className="hover:text-cyan-400"
                       >
                         {item.domain}
                       </button>

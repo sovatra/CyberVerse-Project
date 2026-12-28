@@ -60,10 +60,10 @@ export function LiveSystemTelemetryCard({ lang = 'en', compact = false }: LiveSy
   return (
     <section
       aria-label={km ? 'ស្ថិតិម៉ាស៊ីន Server ផ្ទាល់' : 'Live Host System Telemetry'}
-      className="lg-glass rounded-2xl p-5"
+      className="rounded-xl border border-slate-800 bg-[#0E131B] p-5"
       data-testid="live-system-telemetry"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/10 pb-3.5">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800 pb-3.5">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <Activity className="h-4 w-4 text-emerald-400" />
@@ -85,8 +85,10 @@ export function LiveSystemTelemetryCard({ lang = 'en', compact = false }: LiveSy
           <button
             type="button"
             onClick={() => setAutoRefresh((prev) => !prev)}
-            className={`lg-glass-button rounded-xl px-3 py-1.5 text-[11px] font-medium transition-colors ${
-              autoRefresh ? 'border-emerald-400/40 text-emerald-300' : 'text-slate-300'
+            className={`rounded-lg border px-3 py-1.5 text-[11px] font-medium transition-colors ${
+              autoRefresh
+                ? 'border-emerald-400/50 bg-[#172130] text-emerald-300'
+                : 'border-slate-800 bg-[#090C12] text-slate-300 hover:border-slate-700'
             }`}
           >
             {autoRefresh ? (km ? 'Auto: បើក (5s)' : 'Auto: 5s') : km ? 'Auto: បិទ' : 'Auto: Off'}
@@ -95,7 +97,7 @@ export function LiveSystemTelemetryCard({ lang = 'en', compact = false }: LiveSy
             type="button"
             onClick={() => void loadTelemetry()}
             disabled={loading}
-            className="lg-glass-button inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] font-medium text-sky-300 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#090C12] px-3 py-1.5 text-[11px] font-medium text-cyan-300 hover:bg-slate-800 disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>{km ? 'ធ្វើបច្ចុប្បន្នភាព' : 'Refresh'}</span>
@@ -104,7 +106,7 @@ export function LiveSystemTelemetryCard({ lang = 'en', compact = false }: LiveSy
       </div>
 
       {error && (
-        <p role="alert" className="mt-3 rounded-xl border border-amber-500/30 bg-amber-950/20 px-3.5 py-2.5 text-xs text-amber-200">
+        <p role="alert" className="mt-3 rounded-lg border border-amber-500/30 bg-amber-950/20 px-3.5 py-2.5 text-xs text-amber-200">
           {error}
         </p>
       )}
@@ -112,7 +114,7 @@ export function LiveSystemTelemetryCard({ lang = 'en', compact = false }: LiveSy
       {data && (
         <div className="mt-4 space-y-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-xl border border-white/10 bg-slate-950/35 p-3">
+            <div className="rounded-lg border border-slate-800 bg-[#090C12] p-3">
               <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
                 <Cpu className="h-3.5 w-3.5 text-sky-400" />
                 <span>{km ? 'ម៉ាស៊ីន & CPU' : 'Host & CPU'}</span>
@@ -125,18 +127,18 @@ export function LiveSystemTelemetryCard({ lang = 'en', compact = false }: LiveSy
               </p>
             </div>
 
-            <div className="rounded-xl border border-white/10 bg-slate-950/35 p-3">
+            <div className="rounded-lg border border-slate-800 bg-[#090C12] p-3">
               <div className="flex items-center justify-between text-[11px] text-slate-400">
                 <span className="inline-flex items-center gap-1.5">
                   <HardDrive className="h-3.5 w-3.5 text-amber-400" />
                   <span>{km ? 'អង្គចងចាំ RAM' : 'Memory Usage'}</span>
                 </span>
-                <span className="font-mono font-semibold text-slate-200">{data.usedMemPct}%</span>
+                <span className="font-mono font-semibold tabular-nums text-slate-200">{data.usedMemPct}%</span>
               </div>
-              <p className="mt-1 font-mono text-xs font-semibold text-slate-100">
+              <p className="mt-1 font-mono text-xs font-semibold tabular-nums text-slate-100">
                 {formatBytesCompact(data.usedMemBytes)} / {formatBytesCompact(data.totalMemBytes)}
               </p>
-              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
                 <div
                   className={`h-full rounded-full transition-all ${
                     data.usedMemPct >= 85 ? 'bg-red-400' : data.usedMemPct >= 65 ? 'bg-amber-400' : 'bg-emerald-400'
@@ -146,9 +148,9 @@ export function LiveSystemTelemetryCard({ lang = 'en', compact = false }: LiveSy
               </div>
             </div>
 
-            <div className="rounded-xl border border-white/10 bg-slate-950/35 p-3">
+            <div className="rounded-lg border border-slate-800 bg-[#090C12] p-3">
               <p className="text-[11px] text-slate-400">{km ? 'Load Average (1m / 5m / 15m)' : 'Load Average (1m / 5m / 15m)'}</p>
-              <p className="mt-1 font-mono text-xs font-semibold text-slate-100">
+              <p className="mt-1 font-mono text-xs font-semibold tabular-nums text-slate-100">
                 {data.loadAvg1m} · {data.loadAvg5m} · {data.loadAvg15m}
               </p>
               <p className="mt-0.5 text-[11px] text-slate-400">
@@ -156,21 +158,21 @@ export function LiveSystemTelemetryCard({ lang = 'en', compact = false }: LiveSy
               </p>
             </div>
 
-            <div className="rounded-xl border border-white/10 bg-slate-950/35 p-3">
+            <div className="rounded-lg border border-slate-800 bg-[#090C12] p-3">
               <p className="text-[11px] text-slate-400">{km ? 'រយៈពេលដំណើរការ (Uptime)' : 'System Uptime'}</p>
-              <p className="mt-1 font-mono text-xs font-semibold text-emerald-300">
+              <p className="mt-1 font-mono text-xs font-semibold tabular-nums text-emerald-300">
                 {formatUptimeCompact(data.uptimeSeconds)}
               </p>
-              <p className="mt-0.5 font-mono text-[10px] text-slate-400">
+              <p className="mt-0.5 font-mono text-[10px] tabular-nums text-slate-400">
                 {km ? 'Interfaces សកម្ម:' : 'Active interfaces:'} {data.interfaces.length}
               </p>
             </div>
           </div>
 
           {!compact && externalIfaces.length > 0 && (
-            <div className="overflow-x-auto rounded-xl border border-white/10">
+            <div className="overflow-x-auto rounded-lg border border-slate-800">
               <table className="w-full text-left text-xs">
-                <thead className="border-b border-white/10 bg-slate-950/45 text-[11px] text-slate-400">
+                <thead className="border-b border-slate-800 bg-[#090C12] text-[11px] text-slate-400">
                   <tr>
                     <th className="px-3 py-2 font-medium">
                       <span className="inline-flex items-center gap-1.5">
@@ -183,7 +185,7 @@ export function LiveSystemTelemetryCard({ lang = 'en', compact = false }: LiveSy
                     <th className="px-3 py-2 font-medium">MAC</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/5 font-mono text-[11px]">
+                <tbody className="divide-y divide-slate-800/70 font-mono text-[11px]">
                   {externalIfaces.slice(0, 6).map((iface, idx) => (
                     <tr key={`${iface.name}-${iface.address}-${idx}`} className="text-slate-200">
                       <td className="px-3 py-2 font-semibold text-sky-300">{iface.name}</td>

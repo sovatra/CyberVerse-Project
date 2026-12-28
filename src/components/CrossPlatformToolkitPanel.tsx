@@ -154,7 +154,7 @@ export function CrossPlatformToolkitPanel({
   return (
     <div className="space-y-5">
       {/* Header & Distro Selector */}
-      <section className="lg-glass rounded-[22px] p-5 sm:p-6">
+      <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-5 sm:p-6">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
           <div>
             <h3 className="flex items-center gap-2 font-display text-base font-semibold text-slate-100">
@@ -254,7 +254,7 @@ export function CrossPlatformToolkitPanel({
                   ? 'ស្វែងរក fedora, dnf, ufw, selinux, pacman, ssh, adb, disk...'
                   : 'Search fedora, dnf, ufw, selinux, pacman, ssh, adb, disk...'
               }
-              className="lg-glass-input w-full rounded-xl py-2 pl-9 pr-3 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-400/40"
+              className="w-full rounded-xl border border-slate-800 bg-[#090C12] py-2 pl-9 pr-3 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-cyan-400/50"
             />
           </div>
           <div className="flex flex-wrap gap-1">
@@ -316,7 +316,7 @@ export function CrossPlatformToolkitPanel({
           const isLiveRunning = liveRunningId === tool.id;
           const profileLabel = DISTRO_PROFILES.find((p) => p.id === tool.family);
           return (
-            <article key={tool.id} className="lg-glass flex flex-col justify-between rounded-2xl p-4">
+            <article key={tool.id} className="flex flex-col justify-between rounded-xl border border-slate-800 bg-[#0E131B] p-4">
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-wider">
                   <span className={profileLabel?.accentClass || 'text-sky-400'}>
@@ -332,7 +332,7 @@ export function CrossPlatformToolkitPanel({
                 <p className="mt-1 text-xs leading-relaxed text-slate-400">
                   {isKm ? tool.summaryKm : tool.summaryEn}
                 </p>
-                <pre className="mt-3 overflow-x-auto whitespace-pre-wrap break-all rounded-xl border border-white/10 bg-slate-950/60 px-3 py-2 font-mono text-[11px] text-sky-300">
+                <pre className="mt-3 overflow-x-auto whitespace-pre-wrap break-all rounded-xl border border-slate-800 bg-[#090C12] px-3 py-2 font-mono text-[11px] text-sky-300">
                   <code>{tool.command}</code>
                 </pre>
               </div>
@@ -343,7 +343,7 @@ export function CrossPlatformToolkitPanel({
                     type="button"
                     disabled={Boolean(liveRunningId)}
                     onClick={() => void handleRunLive(tool)}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3 py-1.5 text-[11px] font-semibold text-slate-950 transition-colors hover:bg-emerald-400 disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-[11px] font-semibold text-slate-950 transition-colors hover:bg-emerald-400 disabled:opacity-50"
                   >
                     {isLiveRunning ? (
                       <Loader2 className="h-3 w-3 animate-spin" />
@@ -374,7 +374,7 @@ export function CrossPlatformToolkitPanel({
                             : 'Read-only / safe inspection — does not alter personal files.',
                     })
                   }
-                  className="lg-glass-button inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] font-medium text-slate-100"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#090C12] hover:bg-slate-800 px-3 py-1.5 text-[11px] font-medium text-slate-100 transition-colors"
                 >
                   <Play className="h-3 w-3 text-sky-400" />
                   <span>{isKm ? 'បើក/ដំណើរការ' : 'Run Tool'}</span>
@@ -382,7 +382,7 @@ export function CrossPlatformToolkitPanel({
                 <button
                   type="button"
                   onClick={() => void handleCopy(tool.id, tool.command)}
-                  className="lg-glass-button inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] font-medium text-slate-300"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#090C12] hover:bg-slate-800 px-3 py-1.5 text-[11px] font-medium text-slate-300 transition-colors"
                 >
                   {isCopied ? (
                     <Check className="h-3.5 w-3.5 text-emerald-400" />
@@ -398,7 +398,7 @@ export function CrossPlatformToolkitPanel({
       </div>
 
       {filteredTools.length === 0 && (
-        <div className="lg-glass rounded-2xl p-8 text-center text-xs text-slate-400">
+        <div className="rounded-xl border border-slate-800 bg-[#0E131B] p-8 text-center text-xs text-slate-400">
           {isKm ? 'មិនមាន Command ត្រូវគ្នាទេ។ សូមសាកល្បងពាក្យគន្លឹះផ្សេង។' : 'No matching commands found. Try a different filter or search keyword.'}
         </div>
       )}

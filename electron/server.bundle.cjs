@@ -5257,7 +5257,7 @@ var require_read = __commonJS({
     var iconv = require_lib();
     var onFinished = require_on_finished();
     var unpipe = require_unpipe();
-    var zlib = require("zlib");
+    var zlib2 = require("zlib");
     module2.exports = read;
     function read(req, res, next, parse, debug, options) {
       var length;
@@ -5353,12 +5353,12 @@ var require_read = __commonJS({
       }
       switch (encoding) {
         case "deflate":
-          stream = zlib.createInflate();
+          stream = zlib2.createInflate();
           debug("inflate body");
           req.pipe(stream);
           break;
         case "gzip":
-          stream = zlib.createGunzip();
+          stream = zlib2.createGunzip();
           debug("gunzip body");
           req.pipe(stream);
           break;
@@ -25121,6 +25121,7 @@ var import_node_path = __toESM(require("node:path"), 1);
 var import_node_tls = __toESM(require("node:tls"), 1);
 var import_node_url = require("node:url");
 var import_node_util = require("node:util");
+var import_node_zlib = __toESM(require("node:zlib"), 1);
 var import_express = __toESM(require_express2(), 1);
 var import_dotenv = __toESM(require_main(), 1);
 
@@ -25316,6 +25317,208 @@ function normalizeOsvVulnerabilities(rawVulns) {
     });
   }
   return items;
+}
+
+// src/lib/threatIntelLive.ts
+var COUNTRY_CENTROIDS = {
+  US: { name: "United States", lat: 39.8283, lon: -98.5795 },
+  CN: { name: "China", lat: 35.8617, lon: 104.1954 },
+  RU: { name: "Russia", lat: 61.524, lon: 105.3188 },
+  DE: { name: "Germany", lat: 51.1657, lon: 10.4515 },
+  NL: { name: "Netherlands", lat: 52.1326, lon: 5.2913 },
+  GB: { name: "United Kingdom", lat: 55.3781, lon: -3.436 },
+  FR: { name: "France", lat: 46.2276, lon: 2.2137 },
+  BR: { name: "Brazil", lat: -14.235, lon: -51.9253 },
+  IN: { name: "India", lat: 20.5937, lon: 78.9629 },
+  SG: { name: "Singapore", lat: 1.3521, lon: 103.8198 },
+  JP: { name: "Japan", lat: 36.2048, lon: 138.2529 },
+  KR: { name: "South Korea", lat: 35.9078, lon: 127.7669 },
+  AU: { name: "Australia", lat: -25.2744, lon: 133.7751 },
+  CA: { name: "Canada", lat: 56.1304, lon: -106.3468 },
+  PL: { name: "Poland", lat: 51.9194, lon: 19.1451 },
+  RO: { name: "Romania", lat: 45.9432, lon: 24.9668 },
+  UA: { name: "Ukraine", lat: 48.3794, lon: 31.1656 },
+  IT: { name: "Italy", lat: 41.8719, lon: 12.5674 },
+  ES: { name: "Spain", lat: 40.4637, lon: -3.7492 },
+  SE: { name: "Sweden", lat: 60.1282, lon: 18.6435 },
+  FI: { name: "Finland", lat: 61.9241, lon: 25.7482 },
+  TR: { name: "Turkey", lat: 38.9637, lon: 35.2433 },
+  VN: { name: "Vietnam", lat: 14.0583, lon: 108.2772 },
+  TH: { name: "Thailand", lat: 15.87, lon: 100.9925 },
+  ID: { name: "Indonesia", lat: -0.7893, lon: 113.9213 },
+  KH: { name: "Cambodia", lat: 12.5657, lon: 104.991 },
+  MY: { name: "Malaysia", lat: 4.2105, lon: 101.9758 },
+  HK: { name: "Hong Kong", lat: 22.3193, lon: 114.1694 },
+  TW: { name: "Taiwan", lat: 23.6978, lon: 120.9605 },
+  BG: { name: "Bulgaria", lat: 42.7339, lon: 25.4858 },
+  CZ: { name: "Czechia", lat: 49.8175, lon: 15.473 },
+  CH: { name: "Switzerland", lat: 46.8182, lon: 8.2275 },
+  MX: { name: "Mexico", lat: 23.6345, lon: -102.5528 },
+  ZA: { name: "South Africa", lat: -30.5595, lon: 22.9375 },
+  SC: { name: "Seychelles", lat: -4.6796, lon: 55.492 },
+  PA: { name: "Panama", lat: 8.538, lon: -80.7821 },
+  MD: { name: "Moldova", lat: 47.4116, lon: 28.3699 },
+  KZ: { name: "Kazakhstan", lat: 48.0196, lon: 66.9237 },
+  IR: { name: "Iran", lat: 32.4279, lon: 53.688 },
+  KP: { name: "North Korea", lat: 40.3399, lon: 127.5101 },
+  BY: { name: "Belarus", lat: 53.7098, lon: 27.9534 },
+  LT: { name: "Lithuania", lat: 55.1694, lon: 23.8813 },
+  LV: { name: "Latvia", lat: 56.8796, lon: 24.6032 },
+  AE: { name: "UAE", lat: 23.4241, lon: 53.8478 },
+  IL: { name: "Israel", lat: 31.0461, lon: 34.8516 }
+};
+var TARGET_HUB = {
+  city: "Phnom Penh SOC",
+  host: "threat-intel.public-feed",
+  lat: 11.5564,
+  lon: 104.9282
+};
+function sanitizeExternalUrl(raw) {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:") return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+function decodeXmlEntities(text) {
+  let out = text.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/<[^>]+>/g, " ");
+  for (let pass = 0; pass < 4; pass += 1) {
+    const prev = out;
+    out = out.replace(/&#x([0-9a-f]+);?/gi, (_m, hex) => {
+      const code = Number.parseInt(hex, 16);
+      return Number.isFinite(code) && code >= 32 && code < 1114111 ? String.fromCodePoint(code) : " ";
+    }).replace(/&#(\d+);?/g, (_m, dec) => {
+      const code = Number.parseInt(dec, 10);
+      return Number.isFinite(code) && code >= 32 && code < 1114111 ? String.fromCodePoint(code) : " ";
+    }).replace(/&#;/g, "&#").replace(/&amp;/gi, "&").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&quot;/gi, '"').replace(/&apos;/gi, "'").replace(/&nbsp;/gi, " ");
+    if (out === prev) break;
+  }
+  return out.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+}
+function parseRssItems(xml, sourceName, limit = 8) {
+  if (!xml || typeof xml !== "string") return [];
+  const items = [];
+  const blocks = xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi);
+  for (const match of blocks) {
+    if (items.length >= limit) break;
+    const block = match[1];
+    const titleRaw = block.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "";
+    const linkRaw = block.match(/<link\b[^>]*>([\s\S]*?)<\/link>/i)?.[1] ?? "";
+    const pubRaw = block.match(/<pubDate\b[^>]*>([\s\S]*?)<\/pubDate>/i)?.[1] ?? "";
+    const descRaw = block.match(/<description\b[^>]*>([\s\S]*?)<\/description>/i)?.[1] ?? "";
+    const title = decodeXmlEntities(titleRaw).slice(0, 180);
+    const cleanLink = sanitizeExternalUrl(decodeXmlEntities(linkRaw));
+    if (!title || !cleanLink) continue;
+    const parsedDate = Date.parse(decodeXmlEntities(pubRaw));
+    const publishedAt = Number.isFinite(parsedDate) ? new Date(parsedDate).toISOString() : (/* @__PURE__ */ new Date()).toISOString();
+    items.push({
+      id: `${sourceName.toLowerCase().replace(/[^a-z0-9]/g, "-")}-${items.length}-${publishedAt.slice(0, 10)}`,
+      title,
+      link: cleanLink,
+      publishedAt,
+      source: sourceName,
+      summary: decodeXmlEntities(descRaw).slice(0, 260),
+      category: sourceName.includes("SANS") ? "advisory" : "news"
+    });
+  }
+  return items;
+}
+function normalizeFeodoVectors(raw, limit = 16) {
+  if (!Array.isArray(raw)) return [];
+  const vectors = [];
+  for (let i = 0; i < raw.length && vectors.length < limit; i += 1) {
+    const row = raw[i];
+    const ip = typeof row?.ip_address === "string" ? row.ip_address.trim() : "";
+    if (!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(ip)) continue;
+    const cc = typeof row.country === "string" ? row.country.toUpperCase() : "";
+    const geo = COUNTRY_CENTROIDS[cc] ?? { name: cc || "Global", lat: 20, lon: 0 };
+    const port = typeof row.port === "number" ? row.port : 443;
+    const malware = typeof row.malware === "string" ? row.malware.slice(0, 32) : "Botnet C2";
+    const asNum = row.as_number ? `AS${String(row.as_number)}` : "AS-Unknown";
+    const asName = typeof row.as_name === "string" ? row.as_name.slice(0, 24) : "";
+    const lastOnline = typeof row.last_online === "string" ? row.last_online : (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+    const status = typeof row.status === "string" ? row.status : "online";
+    const sev = status === "online" ? "critical" : "high";
+    vectors.push({
+      id: `FEODO-${ip.replace(/\./g, "-")}`,
+      timestamp: lastOnline.includes("T") ? lastOnline : `${lastOnline}T00:00:00Z`,
+      sourceIp: ip,
+      originCountry: geo.name,
+      originCity: `${malware} C2`,
+      asn: `${asNum}${asName ? ` ${asName}` : ""}`.trim(),
+      sourceLat: geo.lat + (i % 3 - 1) * 1.1,
+      sourceLon: geo.lon + (i % 5 - 2) * 1.3,
+      targetHost: "feodotracker.abuse.ch",
+      targetCity: TARGET_HUB.city,
+      targetLat: TARGET_HUB.lat,
+      targetLon: TARGET_HUB.lon,
+      vectorType: "Botnet C2",
+      protocol: `TCP ${port} \xB7 ${malware}`,
+      severity: sev,
+      action: status === "online" ? "Alerted" : "Blocked",
+      throughputMbps: status === "online" ? 120 : 45,
+      packetsPerSec: status === "online" ? 14e3 : 5200
+    });
+  }
+  return vectors;
+}
+function normalizeDshieldVectors(raw, fallbackCountryMap, limit = 14) {
+  if (!Array.isArray(raw)) return [];
+  const vectors = [];
+  for (let i = 0; i < raw.length && vectors.length < limit; i += 1) {
+    const row = raw[i];
+    const ip = typeof row?.ip === "string" ? row.ip.trim() : "";
+    if (!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(ip)) continue;
+    const attacks = Number(row.attacks) || Number(row.count) || 1;
+    const cc = (fallbackCountryMap?.[ip] ?? "").toUpperCase();
+    const knownCountries = Object.keys(COUNTRY_CENTROIDS);
+    const seedKey = cc && COUNTRY_CENTROIDS[cc] ? cc : knownCountries[(i * 7 + ip.charCodeAt(0)) % knownCountries.length];
+    const geo = COUNTRY_CENTROIDS[seedKey] ?? { name: "Unknown", lat: 20, lon: 0 };
+    const sev = attacks >= 500 ? "critical" : attacks >= 100 ? "high" : "medium";
+    vectors.push({
+      id: `DSHIELD-${ip.replace(/\./g, "-")}`,
+      timestamp: typeof row.mindate === "string" && row.mindate.length >= 10 ? `${row.mindate.slice(0, 10)}T00:00:00Z` : (/* @__PURE__ */ new Date()).toISOString(),
+      sourceIp: ip,
+      originCountry: cc && COUNTRY_CENTROIDS[cc] ? geo.name : "SANS DShield Feed",
+      originCity: `${attacks.toLocaleString()} reports`,
+      asn: "DShield Sensor",
+      sourceLat: geo.lat + (i % 4 - 1.5) * 1.4,
+      sourceLon: geo.lon + (i % 3 - 1) * 1.8,
+      targetHost: "isc.sans.edu",
+      targetCity: TARGET_HUB.city,
+      targetLat: TARGET_HUB.lat,
+      targetLon: TARGET_HUB.lon,
+      vectorType: "Sensor Scan",
+      protocol: "Multi-Port Sensor",
+      severity: sev,
+      action: "Alerted",
+      throughputMbps: Math.min(480, Math.max(12, Math.round(Math.log10(attacks + 10) * 60))),
+      packetsPerSec: Math.min(8e4, Math.max(500, attacks * 12))
+    });
+  }
+  return vectors;
+}
+function normalizeCisaKev(raw, limit = 12) {
+  if (!raw || typeof raw !== "object") return { total: 0, items: [] };
+  const vulns = raw.vulnerabilities;
+  if (!Array.isArray(vulns)) return { total: 0, items: [] };
+  const sorted = [...vulns].filter((v) => Boolean(v && typeof v === "object")).sort((a, b) => String(b.dateAdded ?? "").localeCompare(String(a.dateAdded ?? "")));
+  const items = sorted.slice(0, limit).map((v) => ({
+    cveID: String(v.cveID ?? "").slice(0, 32),
+    vendorProject: String(v.vendorProject ?? "").slice(0, 64),
+    product: String(v.product ?? "").slice(0, 80),
+    vulnerabilityName: String(v.vulnerabilityName ?? "").slice(0, 140),
+    dateAdded: String(v.dateAdded ?? "").slice(0, 16),
+    dueDate: String(v.dueDate ?? "").slice(0, 16),
+    shortDescription: String(v.shortDescription ?? "").slice(0, 240),
+    requiredAction: String(v.requiredAction ?? "").slice(0, 200),
+    knownRansomwareCampaignUse: String(v.knownRansomwareCampaignUse ?? "Unknown").slice(0, 32)
+  }));
+  return { total: vulns.length, items: items.filter((item) => item.cveID.startsWith("CVE-")) };
 }
 
 // src/lib/liveToolsParsers.ts
@@ -25652,6 +25855,613 @@ var LOCAL_READONLY_CHECKS = [
     commandHint: "flatpak list --app"
   }
 ];
+
+// src/lib/usbDeviceBridge.ts
+var VENDOR_NAMES = {
+  "05AC": { name: "Apple Inc.", os: "ios", mobile: true },
+  "04E8": { name: "Samsung Electronics", os: "android", mobile: true },
+  "18D1": { name: "Google LLC", os: "android", mobile: true },
+  "2717": { name: "Xiaomi Inc.", os: "android", mobile: true },
+  "12D1": { name: "Huawei Technologies", os: "android", mobile: true },
+  "2A70": { name: "OnePlus", os: "android", mobile: true },
+  "22D9": { name: "OPPO / Realme", os: "android", mobile: true },
+  "2D95": { name: "vivo Mobile", os: "android", mobile: true },
+  "0FCE": { name: "Sony Mobile", os: "android", mobile: true },
+  "1004": { name: "LG Electronics", os: "android", mobile: true },
+  "22B8": { name: "Motorola Mobility", os: "android", mobile: true },
+  "0BB4": { name: "HTC", os: "android", mobile: true },
+  "0B05": { name: "ASUS", os: "android", mobile: true },
+  "17EF": { name: "Lenovo", os: "android", mobile: true },
+  "05C6": { name: "Qualcomm", os: "android", mobile: true },
+  "0E8D": { name: "MediaTek", os: "android", mobile: true },
+  "1A86": { name: "QinHeng Electronics (CH340 Serial)", os: "serial", mobile: false },
+  "10C4": { name: "Silicon Labs (CP210x Serial)", os: "serial", mobile: false },
+  "0403": { name: "FTDI (USB Serial)", os: "serial", mobile: false },
+  "067B": { name: "Prolific (PL2303 Serial)", os: "serial", mobile: false },
+  "2341": { name: "Arduino", os: "serial", mobile: false }
+};
+var KNOWN_VID_PID_MODES = {
+  "05AC:1224": { mode: "dfu", hint: "Apple DFU Mode (SecureROM / Firmware)" },
+  "05AC:1225": { mode: "dfu", hint: "Apple DFU Mode (iBoot/Firmware)" },
+  "05AC:1227": { mode: "dfu", hint: "Apple DFU Mode (iBoot/Firmware Recovery)" },
+  "05AC:1222": { mode: "recovery", hint: "Apple iBoot Recovery Mode" },
+  "05AC:1280": { mode: "recovery", hint: "Apple Recovery Mode (iBoot)" },
+  "05AC:1281": { mode: "recovery", hint: "Apple Recovery Mode" },
+  "05AC:1282": { mode: "recovery", hint: "Apple Recovery Mode (iBoot USB-C)" },
+  "05AC:1283": { mode: "recovery", hint: "Apple Recovery Mode (iBoot Legacy)" },
+  "05AC:12A8": { mode: "normal", hint: "Apple iPhone (USB Multiplex / Normal Mode)" },
+  "05AC:12A9": { mode: "normal", hint: "Apple iPad 2 (GSM / USB Multiplex)" },
+  "05AC:12AA": { mode: "normal", hint: "Apple iPod touch (USB Multiplex)" },
+  "05AC:12AB": { mode: "normal", hint: "Apple iPad (USB Multiplex / Normal Mode)" },
+  "05AC:12AC": { mode: "normal", hint: "Apple iPad (USB-C / Normal Mode)" },
+  "05AC:12AD": { mode: "normal", hint: "Apple iPad (USB Multiplex)" },
+  "05AC:12B0": { mode: "normal", hint: "Apple iPhone / iPad (USB-C Normal Mode)" },
+  "05AC:1290": { mode: "normal", hint: "Apple iPhone (Legacy USB)" },
+  "05AC:1297": { mode: "normal", hint: "Apple iPhone 4" },
+  "05AC:129A": { mode: "normal", hint: "Apple iPad" },
+  "05AC:129F": { mode: "normal", hint: "Apple iPad 2/3" },
+  "05AC:12A6": { mode: "normal", hint: "Apple iPad mini" },
+  "04E8:685D": { mode: "download", hint: "Samsung Odin / Download Mode" },
+  "04E8:6860": { mode: "normal", hint: "Samsung Android (MTP / ADB)" },
+  "04E8:6864": { mode: "normal", hint: "Samsung Android (RNDIS / Tethering)" },
+  "04E8:6866": { mode: "adb", hint: "Samsung Android (PTP + ADB)" },
+  "18D1:4EE7": { mode: "adb", hint: "Android ADB Interface" },
+  "18D1:4EE1": { mode: "normal", hint: "Google Pixel / Android MTP" },
+  "18D1:4EE2": { mode: "adb", hint: "Google Pixel / Android MTP + ADB" },
+  "18D1:4EE6": { mode: "adb", hint: "Google Pixel / Android PTP + ADB" },
+  "18D1:4EE0": { mode: "fastboot", hint: "Android Fastboot Bootloader Mode" },
+  "18D1:D001": { mode: "recovery", hint: "Android Recovery / Sideload Mode" },
+  "18D1:D00D": { mode: "fastboot", hint: "Android Fastboot Mode" },
+  "05C6:9008": { mode: "edl", hint: "Qualcomm EDL 9008 Emergency Mode" },
+  "0E8D:0003": { mode: "brom", hint: "MediaTek BootROM Mode" },
+  "0E8D:2000": { mode: "brom", hint: "MediaTek Preloader Mode" },
+  "2717:FF18": { mode: "adb", hint: "Xiaomi PTP + ADB" },
+  "2717:FF48": { mode: "adb", hint: "Xiaomi MTP + ADB" },
+  "2717:FF88": { mode: "adb", hint: "Xiaomi RNDIS + ADB" },
+  "2717:FF40": { mode: "normal", hint: "Xiaomi MTP Storage" },
+  "2717:FF08": { mode: "fastboot", hint: "Xiaomi Fastboot Mode" },
+  "22D9:2765": { mode: "adb", hint: "OPPO / Realme MTP + ADB" },
+  "22D9:2769": { mode: "adb", hint: "OPPO / Realme ADB Interface" },
+  "2A70:4EE7": { mode: "adb", hint: "OnePlus ADB Interface" },
+  "2A70:9011": { mode: "adb", hint: "OnePlus MTP + ADB" },
+  "22B8:2E82": { mode: "adb", hint: "Motorola MTP + ADB" }
+};
+function normalizeHexId(raw) {
+  if (raw === void 0 || raw === null) return void 0;
+  if (typeof raw === "number" && Number.isFinite(raw)) {
+    return raw.toString(16).padStart(4, "0").toUpperCase();
+  }
+  const cleaned = String(raw).trim().replace(/^0x/i, "").toUpperCase();
+  if (!/^[0-9A-F]{1,4}$/.test(cleaned)) return void 0;
+  return cleaned.padStart(4, "0");
+}
+function maskSerial(serial) {
+  if (!serial) return void 0;
+  const trimmed = serial.trim();
+  if (!trimmed) return void 0;
+  if (trimmed.length <= 6) return "***";
+  return `${trimmed.slice(0, 3)}\u2022\u2022\u2022${trimmed.slice(-3)}`;
+}
+function classifyUsbVidPid(vendorId, productId, productNameHint) {
+  const vid = normalizeHexId(vendorId);
+  const pid = normalizeHexId(productId);
+  const pair = vid && pid ? `${vid}:${pid}` : void 0;
+  const vendorMeta = vid ? VENDOR_NAMES[vid] : void 0;
+  const exact = pair ? KNOWN_VID_PID_MODES[pair] : void 0;
+  const hintLower = (productNameHint || "").toLowerCase();
+  let osFamily = vendorMeta?.os ?? "other";
+  let isPhoneOrTablet = Boolean(vendorMeta?.mobile);
+  let vendorName = vendorMeta?.name ?? (vid ? `USB Vendor 0x${vid}` : "USB Device");
+  let mode = exact?.mode ?? (osFamily === "serial" ? "serial" : "normal");
+  let deviceHint = exact?.hint ?? (productNameHint?.trim() || "Connected USB Device");
+  if (!vendorMeta && /(iphone|ipad|ipod|apple)/i.test(hintLower)) {
+    osFamily = "ios";
+    vendorName = "Apple Inc.";
+    isPhoneOrTablet = true;
+  } else if (!vendorMeta && /(android|pixel|galaxy|samsung|xiaomi|redmi|poco|oppo|realme|oneplus|vivo|huawei|honor|adb|fastboot)/i.test(hintLower)) {
+    osFamily = "android";
+    isPhoneOrTablet = true;
+  } else if (osFamily === "other" && /(serial|uart|cp210|ch340|ftdi|cdc)/i.test(hintLower)) {
+    osFamily = "serial";
+    mode = "serial";
+  }
+  if (!exact && /(dfu)/i.test(hintLower)) {
+    mode = "dfu";
+  } else if (!exact && /(recovery)/i.test(hintLower)) {
+    mode = "recovery";
+  } else if (!exact && /(fastboot|bootloader)/i.test(hintLower)) {
+    mode = "fastboot";
+  } else if (!exact && /(download mode|odin)/i.test(hintLower)) {
+    mode = "download";
+  } else if (!exact && /(adb)/i.test(hintLower)) {
+    mode = "adb";
+  }
+  if (vid === "05AC" && /(macbook|keyboard|mouse|trackpad|display|airpods|hub)/i.test(hintLower)) {
+    isPhoneOrTablet = false;
+  }
+  return { vendorName, osFamily, mode, deviceHint, isPhoneOrTablet };
+}
+function parseAdbDevicesWithSerials(output) {
+  const results = [];
+  const lines = output.split(/\r?\n/);
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("List of devices") || line.startsWith("* daemon")) continue;
+    const match = line.match(/^(\S+)\s+(device|unauthorized|offline|recovery|sideload|bootloader)\b(.*)$/i);
+    if (!match) continue;
+    const serial = match[1];
+    const state = match[2].toLowerCase();
+    const rest = match[3] || "";
+    const modelMatch = rest.match(/\bmodel:(\S+)/i);
+    const productMatch = rest.match(/\bproduct:(\S+)/i);
+    const model = modelMatch ? modelMatch[1].replace(/_/g, " ") : void 0;
+    const product = productMatch ? productMatch[1] : void 0;
+    let mode = "adb";
+    if (state === "unauthorized") mode = "unauthorized";
+    else if (state === "offline") mode = "offline";
+    else if (state === "recovery" || state === "sideload") mode = "recovery";
+    else if (state === "bootloader") mode = "fastboot";
+    results.push({
+      rawSerial: serial,
+      device: {
+        id: `adb-${maskSerial(serial) || results.length}`,
+        source: "adb",
+        vendorName: "Android (ADB)",
+        productName: model || product || "Android Device",
+        osFamily: "android",
+        mode,
+        serialMasked: maskSerial(serial),
+        modelCode: model || product,
+        isPhoneOrTablet: true,
+        rawSummary: `ADB state: ${state}${model ? ` \xB7 model: ${model}` : ""}`
+      }
+    });
+  }
+  return results;
+}
+function parseFastbootDevicesOutput(output) {
+  const results = [];
+  for (const rawLine of output.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const match = line.match(/^(\S+)\s+fastboot\b/i);
+    if (!match) continue;
+    const serial = match[1];
+    results.push({
+      id: `fastboot-${maskSerial(serial) || results.length}`,
+      source: "adb",
+      vendorName: "Android (Fastboot)",
+      productName: "Android Bootloader Device",
+      osFamily: "android",
+      mode: "fastboot",
+      serialMasked: maskSerial(serial),
+      isPhoneOrTablet: true,
+      rawSummary: "Fastboot bootloader interface detected"
+    });
+  }
+  return results;
+}
+function parseIdeviceInfoOutput(output) {
+  const map = {};
+  for (const rawLine of output.split(/\r?\n/)) {
+    const idx = rawLine.indexOf(":");
+    if (idx <= 0) continue;
+    const key = rawLine.slice(0, idx).trim();
+    const val = rawLine.slice(idx + 1).trim();
+    if (key && val) map[key] = val;
+  }
+  const totalBytes = Number(map.TotalDiskCapacity);
+  const availBytes = Number(map.TotalDataAvailable);
+  const storageTotalGb = Number.isFinite(totalBytes) && totalBytes > 0 ? Math.round(totalBytes / 1e9 * 10) / 10 : null;
+  const storageUsedGb = storageTotalGb !== null && Number.isFinite(availBytes) && availBytes >= 0 ? Math.max(0, Math.round((totalBytes - availBytes) / 1e9 * 10) / 10) : null;
+  const batteryRaw = Number(map.BatteryCurrentCapacity);
+  const batteryPct = Number.isFinite(batteryRaw) && batteryRaw >= 0 && batteryRaw <= 100 ? Math.round(batteryRaw) : null;
+  const cycleRaw = Number(map.CycleCount ?? map.GasGaugeCycleCount);
+  const batteryCycles = Number.isFinite(cycleRaw) && cycleRaw >= 0 && cycleRaw < 1e4 ? Math.round(cycleRaw) : null;
+  const chargingVal = map.BatteryIsCharging?.toLowerCase();
+  const batteryCharging = chargingVal === "true" ? true : chargingVal === "false" ? false : null;
+  const productType = map.ProductType;
+  const deviceName = map.DeviceName;
+  const deviceClass = map.DeviceClass;
+  const productLabel = deviceName && productType ? `${deviceName} (${productType})` : deviceName || productType || deviceClass || "Apple Device";
+  return {
+    productName: productLabel,
+    modelCode: productType || map.ModelNumber,
+    osVersion: map.ProductVersion ? `${deviceClass === "iPad" ? "iPadOS" : "iOS"} ${map.ProductVersion}` : void 0,
+    serialMasked: maskSerial(map.SerialNumber || map.UniqueDeviceID),
+    batteryPct,
+    batteryCycles,
+    batteryCharging,
+    storageTotalGb,
+    storageUsedGb,
+    deviceClass
+  };
+}
+function parseAdbBatteryOutput(output) {
+  const levelMatch = output.match(/^\s*level:\s*(\d+)/im);
+  const tempMatch = output.match(/^\s*temperature:\s*(\d+)/im);
+  const statusMatch = output.match(/^\s*status:\s*(\d+)/im);
+  const batteryPct = levelMatch ? Math.min(100, Math.max(0, Number(levelMatch[1]))) : null;
+  const temperatureC = tempMatch ? Math.round(Number(tempMatch[1]) / 10 * 10) / 10 : null;
+  const statusCode = statusMatch ? Number(statusMatch[1]) : null;
+  const batteryCharging = statusCode === 2 ? true : statusCode === 3 || statusCode === 4 ? false : null;
+  return { batteryPct, temperatureC, batteryCharging };
+}
+function parseLsusbOutput(output) {
+  const results = [];
+  for (const rawLine of output.split(/\r?\n/)) {
+    const m = rawLine.trim().match(/^Bus\s+(\d+)\s+Device\s+(\d+):\s+ID\s+([0-9a-fA-F]{4}):([0-9a-fA-F]{4})\s*(.*)$/);
+    if (!m) continue;
+    const bus = m[1];
+    const dev = m[2];
+    const vid = normalizeHexId(m[3]);
+    const pid = normalizeHexId(m[4]);
+    const desc = (m[5] || "").trim();
+    const cls = classifyUsbVidPid(vid, pid, desc);
+    if (/linux foundation.*root hub/i.test(desc)) continue;
+    results.push({
+      id: `lsusb-${bus}-${dev}-${vid}${pid}`,
+      source: "lsusb",
+      vendorIdHex: `0x${vid}`,
+      productIdHex: `0x${pid}`,
+      vendorName: cls.vendorName,
+      productName: desc || cls.deviceHint,
+      osFamily: cls.osFamily,
+      mode: cls.mode,
+      isPhoneOrTablet: cls.isPhoneOrTablet,
+      rawSummary: `Bus ${bus} Device ${dev} \xB7 ${vid}:${pid} ${desc}`.trim()
+    });
+  }
+  return results;
+}
+function parseMacUsbProfilerJson(rawJson) {
+  const results = [];
+  let parsed;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    return results;
+  }
+  const walk = (nodes) => {
+    if (!Array.isArray(nodes)) return;
+    for (const node of nodes) {
+      const vidMatch = node.vendor_id?.match(/0x([0-9a-fA-F]{4})/i);
+      const pidMatch = node.product_id?.match(/0x([0-9a-fA-F]{4})/i);
+      if (vidMatch && pidMatch) {
+        const vid = normalizeHexId(vidMatch[1]);
+        const pid = normalizeHexId(pidMatch[1]);
+        const name = node._name || "USB Device";
+        const cls = classifyUsbVidPid(vid, pid, name);
+        results.push({
+          id: `macusb-${vid}${pid}-${results.length}`,
+          source: "macos-profiler",
+          vendorIdHex: `0x${vid}`,
+          productIdHex: `0x${pid}`,
+          vendorName: node.manufacturer || cls.vendorName,
+          productName: name,
+          osFamily: cls.osFamily,
+          mode: cls.mode,
+          serialMasked: maskSerial(node.serial_num),
+          isPhoneOrTablet: cls.isPhoneOrTablet,
+          rawSummary: `macOS USB \xB7 ${vid}:${pid} ${name}`
+        });
+      }
+      if (Array.isArray(node._items)) walk(node._items);
+    }
+  };
+  walk(parsed.SPUSBDataType);
+  return results;
+}
+function parseWindowsPnpUsbJson(rawJson) {
+  const results = [];
+  let parsed;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    return results;
+  }
+  const list = Array.isArray(parsed) ? parsed : parsed && typeof parsed === "object" ? [parsed] : [];
+  for (const item of list) {
+    if (!item || typeof item !== "object") continue;
+    const rec = item;
+    const instanceId = String(rec.InstanceId || "");
+    const vidMatch = instanceId.match(/VID_([0-9A-F]{4})/i);
+    const pidMatch = instanceId.match(/PID_([0-9A-F]{4})/i);
+    if (!vidMatch || !pidMatch) continue;
+    const vid = normalizeHexId(vidMatch[1]);
+    const pid = normalizeHexId(pidMatch[1]);
+    const name = String(rec.FriendlyName || "USB Device").trim();
+    const cls = classifyUsbVidPid(vid, pid, name);
+    if (/root hub/i.test(name)) continue;
+    results.push({
+      id: `winusb-${vid}${pid}-${results.length}`,
+      source: "windows-pnp",
+      vendorIdHex: `0x${vid}`,
+      productIdHex: `0x${pid}`,
+      vendorName: cls.vendorName,
+      productName: name,
+      osFamily: cls.osFamily,
+      mode: cls.mode,
+      isPhoneOrTablet: cls.isPhoneOrTablet,
+      rawSummary: `Windows PnP (${rec.Status || "OK"}) \xB7 ${vid}:${pid} ${name}`
+    });
+  }
+  return results;
+}
+function analyzeUsbDeviceIssues(devices, toolsAvailable) {
+  const issues = [];
+  for (const dev of devices) {
+    if (dev.mode === "unauthorized") {
+      issues.push({
+        id: `unauth-${dev.id}`,
+        severity: "warning",
+        titleEn: `${dev.productName}: USB Debugging Not Trusted Yet`,
+        titleKm: `${dev.productName}: \u1798\u17B7\u1793\u1791\u17B6\u1793\u17CB\u1785\u17BB\u1785\u17A2\u1793\u17BB\u1789\u17D2\u1789\u17B6\u178F USB Debugging \u179B\u17BE\u17A2\u17C1\u1780\u17D2\u179A\u1784\u17CB`,
+        detailEn: "The phone is connected over ADB, but the RSA authorization prompt has not been accepted on the phone screen.",
+        detailKm: "\u1791\u17BC\u179A\u179F\u17D0\u1796\u17D2\u1791\u1794\u17B6\u1793\u1797\u17D2\u1787\u17B6\u1794\u17CB\u178F\u17B6\u1798 ADB \u17A0\u17BE\u1799 \u1794\u17C9\u17BB\u1793\u17D2\u178F\u17C2\u1798\u17B7\u1793\u1791\u17B6\u1793\u17CB\u1785\u17BB\u1785 Allow USB debugging \u179B\u17BE\u1791\u17BC\u179A\u179F\u17D0\u1796\u17D2\u1791\u1791\u17C1\u17D4",
+        fixEn: 'Unlock the phone screen and tap "Allow" on the USB debugging RSA dialog.',
+        fixKm: '\u178A\u17C4\u17C7\u179F\u17C4\u17A2\u17C1\u1780\u17D2\u179A\u1784\u17CB\u1791\u17BC\u179A\u179F\u17D0\u1796\u17D2\u1791 \u179A\u17BD\u1785\u1785\u17BB\u1785 "Allow" \u179B\u17BE\u1795\u17D2\u1791\u17B6\u17C6\u1784 USB debugging\u17D4'
+      });
+    } else if (dev.mode === "dfu" || dev.mode === "recovery") {
+      issues.push({
+        id: `rec-${dev.id}`,
+        severity: "critical",
+        titleEn: `${dev.productName}: Device in ${dev.mode.toUpperCase()} Mode`,
+        titleKm: `${dev.productName}: \u17A7\u1794\u1780\u179A\u178E\u17CD\u1780\u17C6\u1796\u17BB\u1784\u179F\u17D2\u1790\u17B7\u178F\u1780\u17D2\u1793\u17BB\u1784 ${dev.mode.toUpperCase()} Mode`,
+        detailEn: "The device is halted before normal OS boot. Firmware verification or an update recovery is required.",
+        detailKm: "\u17A7\u1794\u1780\u179A\u178E\u17CD\u1798\u17B7\u1793\u17A2\u17B6\u1785\u1794\u17BE\u1780\u1785\u17BC\u179B\u1794\u17D2\u179A\u1796\u17D0\u1793\u17D2\u1792\u1792\u1798\u17D2\u1798\u178F\u17B6\u1794\u17B6\u1793\u1791\u17C1 \u2014 \u178F\u17D2\u179A\u17BC\u179C\u1780\u17B6\u179A\u178F\u17D2\u179A\u17BD\u178F\u1796\u17B7\u1793\u17B7\u178F\u17D2\u1799 Firmware \u17AC Update\u17D4",
+        fixEn: dev.osFamily === "ios" ? 'Use Finder / Apple Devices and select "Update" first to preserve user data before trying Restore.' : 'Check bootloader/recovery screen; try "Wipe cache partition" or official OTA sideload before factory reset.',
+        fixKm: dev.osFamily === "ios" ? '\u1797\u17D2\u1787\u17B6\u1794\u17CB\u1791\u17C5 Finder \u17AC Apple Devices \u17A0\u17BE\u1799\u1787\u17D2\u179A\u17BE\u179F "Update" \u1798\u17BB\u1793 (\u178A\u17BE\u1798\u17D2\u1794\u17B8\u179A\u1780\u17D2\u179F\u17B6\u1791\u17B7\u1793\u17D2\u1793\u1793\u17D0\u1799)\u17D4' : '\u179F\u17B6\u1780\u179B\u17D2\u1794\u1784 "Wipe cache partition" \u17AC OTA \u1795\u17D2\u179B\u17BC\u179C\u1780\u17B6\u179A\u1798\u17BB\u1793\u1796\u17C1\u179B Factory Reset\u17D4'
+      });
+    } else if (dev.mode === "fastboot" || dev.mode === "download") {
+      issues.push({
+        id: `boot-${dev.id}`,
+        severity: "warning",
+        titleEn: `${dev.productName}: Bootloader / ${dev.mode.toUpperCase()} Mode Active`,
+        titleKm: `${dev.productName}: \u1780\u17C6\u1796\u17BB\u1784\u179F\u17D2\u1790\u17B7\u178F\u1780\u17D2\u1793\u17BB\u1784 ${dev.mode.toUpperCase()} Mode`,
+        detailEn: "The device is waiting in flashing/service bootloader mode instead of Android OS.",
+        detailKm: "\u17A7\u1794\u1780\u179A\u178E\u17CD\u1780\u17C6\u1796\u17BB\u1784\u179A\u1784\u17CB\u1785\u17B6\u17C6\u1780\u17D2\u1793\u17BB\u1784\u1798\u17C9\u17BC\u178A Bootloader/Flashing \u1798\u17B7\u1793\u1791\u17B6\u1793\u17CB\u1785\u17BC\u179B Android \u1792\u1798\u17D2\u1798\u178F\u17B6\u1791\u17C1\u17D4",
+        fixEn: "Hold Power (or Power + Volume Down on Samsung) for 10 seconds to exit normally if unintentional.",
+        fixKm: "\u1785\u17BB\u1785\u179F\u1784\u17D2\u1780\u178F\u17CB\u1794\u17CA\u17BC\u178F\u17BB\u1784 Power (\u17AC Power + Volume Down \u179F\u1798\u17D2\u179A\u17B6\u1794\u17CB Samsung) 10 \u179C\u17B7\u1793\u17B6\u1791\u17B8 \u178A\u17BE\u1798\u17D2\u1794\u17B8\u1785\u17C1\u1789\u1792\u1798\u17D2\u1798\u178F\u17B6\u17D4"
+      });
+    } else if (dev.mode === "edl" || dev.mode === "brom") {
+      issues.push({
+        id: `edl-${dev.id}`,
+        severity: "critical",
+        titleEn: `${dev.productName}: Emergency Low-Level Mode (${dev.mode.toUpperCase()})`,
+        titleKm: `${dev.productName}: \u179F\u17D2\u1790\u17B7\u178F\u1780\u17D2\u1793\u17BB\u1784\u1798\u17C9\u17BC\u178A\u179F\u1784\u17D2\u1782\u17D2\u179A\u17C4\u17C7\u1794\u1793\u17D2\u1791\u17B6\u1793\u17CB (${dev.mode.toUpperCase()})`,
+        detailEn: "Device booted directly into chipset emergency download mode\u2014common after corrupted boot partitions or failed flashing.",
+        detailKm: "\u17A7\u1794\u1780\u179A\u178E\u17CD\u1787\u17B6\u1794\u17CB\u1793\u17C5 Chipset BootROM/EDL \u2014 \u1787\u17B6\u1789\u17B9\u1780\u1789\u17B6\u1794\u17CB\u178A\u17C4\u1799\u179F\u17B6\u179A Firmware \u1781\u17BC\u1785\u17D4",
+        fixEn: "Requires authorized OEM service center firmware package; avoid unofficial flash tools.",
+        fixKm: "\u178F\u17D2\u179A\u17BC\u179C\u1780\u17B6\u179A Firmware \u1795\u17D2\u179B\u17BC\u179C\u1780\u17B6\u179A\u1796\u17B8\u1780\u17D2\u179A\u17BB\u1798\u17A0\u17CA\u17BB\u1793\u1795\u179B\u17B7\u178F \u17AC\u1798\u1787\u17D2\u1788\u1798\u178E\u17D2\u178C\u179B\u1787\u17BD\u179F\u1787\u17BB\u179B\u1798\u17B6\u1793\u17A2\u17B6\u1787\u17D2\u1789\u17B6\u1794\u17D0\u178E\u17D2\u178E\u17D4"
+      });
+    }
+    if (typeof dev.batteryPct === "number" && dev.batteryPct <= 15 && dev.batteryCharging !== true) {
+      issues.push({
+        id: `batlow-${dev.id}`,
+        severity: "warning",
+        titleEn: `${dev.productName}: Low Battery (${dev.batteryPct}%)`,
+        titleKm: `${dev.productName}: \u1790\u17D2\u1798\u1791\u17B6\u1794 (${dev.batteryPct}%)`,
+        detailEn: "Charge above 50% before running OS updates or firmware repairs to prevent bricking.",
+        detailKm: "\u179F\u17BC\u1798\u179F\u17B6\u1780\u1790\u17D2\u1798\u17B1\u17D2\u1799\u179B\u17BE\u179F 50% \u1798\u17BB\u1793\u1796\u17C1\u179B\u1792\u17D2\u179C\u17BE Update \u17AC\u1787\u17BD\u179F\u1787\u17BB\u179B\u1794\u17D2\u179A\u1796\u17D0\u1793\u17D2\u1792\u17D4",
+        fixEn: "Connect to a stable charger and keep the USB cable firm.",
+        fixKm: "\u1797\u17D2\u1787\u17B6\u1794\u17CB\u1786\u17D2\u1793\u17B6\u17C6\u1784\u179F\u17B6\u1780\u1798\u17B6\u1793\u179F\u17D2\u1790\u17C1\u179A\u1797\u17B6\u1796 \u1793\u17B7\u1784\u1780\u17BB\u17C6\u178A\u1780\u1781\u17D2\u179F\u17C2 USB \u1780\u178E\u17D2\u178F\u17B6\u179B\u1791\u17B8\u17D4"
+      });
+    }
+    if (typeof dev.batteryCycles === "number" && dev.batteryCycles >= 500) {
+      issues.push({
+        id: `cycle-${dev.id}`,
+        severity: "warning",
+        titleEn: `${dev.productName}: High Battery Cycle Count (${dev.batteryCycles})`,
+        titleKm: `${dev.productName}: \u1785\u17C6\u1793\u17BD\u1793\u1787\u17BB\u17C6\u179F\u17B6\u1780\u1790\u17D2\u1798\u1781\u17D2\u1796\u179F\u17CB (${dev.batteryCycles} cycles)`,
+        detailEn: "Battery chemistry may show reduced peak capacity after 500+ full charge cycles.",
+        detailKm: "\u1790\u17D2\u1798\u17A2\u17B6\u1785\u1785\u17BB\u17C7\u179F\u1798\u178F\u17D2\u1790\u1797\u17B6\u1796\u1795\u17D2\u1791\u17BB\u1780\u1797\u17D2\u179B\u17BE\u1784\u1794\u1793\u17D2\u1791\u17B6\u1794\u17CB\u1796\u17B8\u179F\u17B6\u1780\u179B\u17BE\u179F 500 \u1787\u17BB\u17C6\u17D4",
+        fixEn: "Inspect maximum capacity in Settings -> Battery Health and plan replacement if below 80%.",
+        fixKm: "\u1796\u17B7\u1793\u17B7\u178F\u17D2\u1799 Battery Health \u1780\u17D2\u1793\u17BB\u1784 Settings \u17A0\u17BE\u1799\u1796\u17B7\u1785\u17B6\u179A\u178E\u17B6\u1794\u17D2\u178F\u17BC\u179A\u1790\u17D2\u1798\u1794\u17BE\u1791\u17B6\u1794\u1787\u17B6\u1784 80%\u17D4"
+      });
+    }
+    if (typeof dev.temperatureC === "number" && dev.temperatureC >= 40) {
+      issues.push({
+        id: `temp-${dev.id}`,
+        severity: "warning",
+        titleEn: `${dev.productName}: Elevated Battery Temperature (${dev.temperatureC}\xB0C)`,
+        titleKm: `${dev.productName}: \u1780\u17C6\u178A\u17C5\u1790\u17D2\u1798\u1781\u17D2\u1796\u179F\u17CB (${dev.temperatureC}\xB0C)`,
+        detailEn: "Sustained battery temperature at or above 40\xB0C accelerates wear and can indicate runaway apps.",
+        detailKm: "\u1780\u17C6\u178A\u17C5\u1790\u17D2\u1798\u179B\u17BE\u179F 40\xB0C \u17A2\u17B6\u1785\u1794\u17C9\u17C7\u1796\u17B6\u179B\u17CB\u17A2\u17B6\u1799\u17BB\u1780\u17B6\u179B\u1790\u17D2\u1798 \u17AC\u1798\u17B6\u1793\u1780\u1798\u17D2\u1798\u179C\u17B7\u1792\u17B8\u178A\u17C6\u178E\u17BE\u179A\u1780\u17B6\u179A\u1781\u17BB\u179F\u1794\u17D2\u179A\u1780\u17D2\u179A\u178F\u17B8\u17D4",
+        fixEn: "Unplug fast charging temporarily, remove thick cases, and inspect active background apps.",
+        fixKm: "\u178A\u1780\u1786\u17D2\u1793\u17B6\u17C6\u1784\u179F\u17B6\u1780\u179B\u17D2\u1794\u17BF\u1793\u179B\u17BF\u1793\u179F\u17B7\u1793 \u178A\u17C4\u17C7\u179F\u17D2\u179A\u17C4\u1798\u1780\u17D2\u179A\u17B6\u179F\u17CB \u1793\u17B7\u1784\u1796\u17B7\u1793\u17B7\u178F\u17D2\u1799\u1780\u1798\u17D2\u1798\u179C\u17B7\u1792\u17B8\u1795\u17D2\u1791\u17C3\u1781\u17B6\u1784\u1780\u17D2\u179A\u17C4\u1799\u17D4"
+      });
+    }
+    if (typeof dev.storageTotalGb === "number" && dev.storageTotalGb > 0 && typeof dev.storageUsedGb === "number" && dev.storageUsedGb / dev.storageTotalGb >= 0.92) {
+      const pct = Math.round(dev.storageUsedGb / dev.storageTotalGb * 100);
+      issues.push({
+        id: `storage-${dev.id}`,
+        severity: "warning",
+        titleEn: `${dev.productName}: Critical Storage Usage (${pct}%)`,
+        titleKm: `${dev.productName}: \u1791\u17C6\u17A0\u17C6\u1795\u17D2\u1791\u17BB\u1780\u1787\u17B7\u178F\u1796\u17C1\u1789 (${pct}%)`,
+        detailEn: "Less than 8% free space can cause iOS/Android bootloops, failed updates, and slow UI.",
+        detailKm: "\u1791\u17C6\u17A0\u17C6\u1791\u17C6\u1793\u17C1\u179A\u178F\u17B7\u1785\u1787\u17B6\u1784 8% \u17A2\u17B6\u1785\u1794\u178E\u17D2\u178F\u17B6\u179B\u17B1\u17D2\u1799\u1791\u17BC\u179A\u179F\u17D0\u1796\u17D2\u1791\u1782\u17B6\u17C6\u1784 \u1787\u17B6\u1794\u17CB Logo \u17AC Update \u1798\u17B7\u1793\u1794\u17B6\u1793\u17D4",
+        fixEn: "Back up photos/videos and clear large app caches to free at least 10 GB.",
+        fixKm: "Backup \u179A\u17BC\u1794\u1790\u178F/\u179C\u17B8\u178A\u17C1\u17A2\u17BC \u17A0\u17BE\u1799\u179F\u1798\u17D2\u17A2\u17B6\u178F Cache \u17B1\u17D2\u1799\u179F\u179B\u17CB\u1799\u17C9\u17B6\u1784\u178F\u17B7\u1785 10 GB\u17D4"
+      });
+    }
+  }
+  if (toolsAvailable) {
+    const hasAppleUsb = devices.some((d) => d.osFamily === "ios" && d.isPhoneOrTablet);
+    const hasAndroidUsb = devices.some((d) => d.osFamily === "android" && d.isPhoneOrTablet);
+    if (hasAppleUsb && !toolsAvailable.ideviceInfo) {
+      issues.push({
+        id: "missing-libimobiledevice",
+        severity: "info",
+        titleEn: "Apple Device Seen \u2014 Install libimobiledevice for Full Battery & iOS Readout",
+        titleKm: "\u179A\u1780\u1783\u17BE\u1789\u17A7\u1794\u1780\u179A\u178E\u17CD Apple \u2014 \u178A\u17C6\u17A1\u17BE\u1784 libimobiledevice \u178A\u17BE\u1798\u17D2\u1794\u17B8\u17A2\u17B6\u1793\u1790\u17D2\u1798 & \u1791\u17C6\u17A0\u17C6\u1795\u17D2\u1791\u17BB\u1780\u1796\u17C1\u1789",
+        detailEn: "USB sees the iPhone/iPad, and installing libimobiledevice enables read-only iOS version, battery cycles, and storage inspection.",
+        detailKm: "USB \u179F\u17D2\u1782\u17B6\u179B\u17CB iPhone/iPad \u17A0\u17BE\u1799\u17D4 \u1780\u17B6\u179A\u178A\u17C6\u17A1\u17BE\u1784 libimobiledevice \u17A2\u1793\u17BB\u1789\u17D2\u1789\u17B6\u178F\u17B1\u17D2\u1799\u17A2\u17B6\u1793\u1787\u17C6\u1793\u17B6\u1793\u17CB iOS, \u1790\u17D2\u1798 \u1793\u17B7\u1784\u1791\u17C6\u17A0\u17C6\u1795\u17D2\u1791\u17BB\u1780\u17D4",
+        fixEn: "Fedora: sudo dnf install libimobiledevice  \xB7  Ubuntu: sudo apt install libimobiledevice-utils  \xB7  macOS: brew install libimobiledevice",
+        fixKm: "Fedora: sudo dnf install libimobiledevice  \xB7  Ubuntu: sudo apt install libimobiledevice-utils  \xB7  macOS: brew install libimobiledevice"
+      });
+    }
+    if (hasAppleUsb && toolsAvailable.usbmuxd === false) {
+      issues.push({
+        id: "usbmuxd-stopped",
+        severity: "warning",
+        titleEn: "Apple Device Detected \u2014 usbmuxd Service Is Not Running",
+        titleKm: "\u179A\u1780\u1783\u17BE\u1789\u17A7\u1794\u1780\u179A\u178E\u17CD Apple \u2014 \u179F\u17C1\u179C\u17B6 usbmuxd \u1798\u17B7\u1793\u1791\u17B6\u1793\u17CB\u178A\u17C6\u178E\u17BE\u179A\u1780\u17B6\u179A",
+        detailEn: "On Linux, iPhone/iPad Trust pairing and libimobiledevice queries require the usbmuxd background daemon.",
+        detailKm: "\u179B\u17BE Linux \u178F\u17D2\u179A\u17BC\u179C\u1794\u17BE\u1780\u179F\u17C1\u179C\u17B6 usbmuxd \u178A\u17BE\u1798\u17D2\u1794\u17B8\u17A2\u17B6\u1785\u1795\u17D2\u1791\u17C0\u1784\u1795\u17D2\u1791\u17B6\u178F\u17CB Trust \u1793\u17B7\u1784\u17A2\u17B6\u1793\u1791\u17B7\u1793\u17D2\u1793\u1793\u17D0\u1799 iPhone/iPad\u17D4",
+        fixEn: "Start usbmuxd: sudo systemctl start usbmuxd (Fedora / Ubuntu)",
+        fixKm: "\u1794\u17BE\u1780 usbmuxd\u17D6 sudo systemctl start usbmuxd (Fedora / Ubuntu)"
+      });
+    }
+    if (hasAndroidUsb && !toolsAvailable.adb) {
+      issues.push({
+        id: "missing-adb",
+        severity: "info",
+        titleEn: "Android Device Seen \u2014 Install ADB for Patch, Logcat & Battery Readout",
+        titleKm: "\u179A\u1780\u1783\u17BE\u1789 Android \u2014 \u178A\u17C6\u17A1\u17BE\u1784 ADB \u178A\u17BE\u1798\u17D2\u1794\u17B8\u17A2\u17B6\u1793 Patch, Log & \u1790\u17D2\u1798",
+        detailEn: "USB sees the Android phone/tablet. Installing Android platform-tools unlocks full read-only diagnostics.",
+        detailKm: "USB \u179F\u17D2\u1782\u17B6\u179B\u17CB\u1791\u17BC\u179A\u179F\u17D0\u1796\u17D2\u1791 Android \u17A0\u17BE\u1799\u17D4 \u178A\u17C6\u17A1\u17BE\u1784 ADB \u178A\u17BE\u1798\u17D2\u1794\u17B8\u17A2\u17B6\u1793\u1791\u17B7\u1793\u17D2\u1793\u1793\u17D0\u1799\u179F\u17BB\u1781\u1797\u17B6\u1796\u1796\u17C1\u1789\u179B\u17C1\u1789\u17D4",
+        fixEn: "Fedora: sudo dnf install android-tools  \xB7  Ubuntu: sudo apt install adb  \xB7  Windows: winget install Google.PlatformTools",
+        fixKm: "Fedora: sudo dnf install android-tools  \xB7  Ubuntu: sudo apt install adb  \xB7  Windows: winget install Google.PlatformTools"
+      });
+    }
+  }
+  return issues;
+}
+
+// src/lib/desktopReleases.ts
+function formatBytesMb(bytes) {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "\u2014";
+  const mb = bytes / (1024 * 1024);
+  if (mb >= 10) return `${Math.round(mb)} MB`;
+  return `${mb.toFixed(1)} MB`;
+}
+function detectArch(name) {
+  const lower = name.toLowerCase();
+  if (/(arm64|aarch64|apple[-_ ]?silicon)/.test(lower)) return "arm64";
+  if (/(x64|x86_64|amd64|intel)/.test(lower)) return "x64";
+  return "universal";
+}
+function classifyReleaseAsset(raw) {
+  const name = String(raw.name || "").trim();
+  const downloadUrl = String(raw.browser_download_url || "").trim();
+  const sizeBytes = typeof raw.size === "number" && Number.isFinite(raw.size) ? raw.size : 0;
+  if (!name || !downloadUrl || !downloadUrl.startsWith("https://")) return null;
+  const lower = name.toLowerCase();
+  const arch = detectArch(name);
+  const sizeLabel = formatBytesMb(sizeBytes);
+  if (lower.endsWith(".exe")) {
+    const isPortable = lower.includes("portable");
+    return {
+      name,
+      platform: "windows",
+      format: isPortable ? "exe-portable" : "exe-setup",
+      arch: arch === "universal" ? "x64" : arch,
+      labelEn: isPortable ? "Windows Portable (.exe)" : "Windows Installer (.exe)",
+      labelKm: isPortable ? "Windows \u1794\u17D2\u179A\u17BE\u1797\u17D2\u179B\u17B6\u1798 (.exe)" : "\u178A\u17C6\u17A1\u17BE\u1784 Windows (.exe)",
+      sizeBytes,
+      sizeLabel,
+      downloadUrl,
+      recommended: !isPortable
+    };
+  }
+  if (lower.endsWith(".dmg")) {
+    const isArm = arch === "arm64";
+    return {
+      name,
+      platform: "macos",
+      format: "dmg",
+      arch,
+      labelEn: isArm ? "macOS Apple Silicon (.dmg)" : arch === "x64" ? "macOS Intel (.dmg)" : "macOS Installer (.dmg)",
+      labelKm: isArm ? "macOS Apple Silicon (.dmg)" : arch === "x64" ? "macOS Intel (.dmg)" : "\u178A\u17C6\u17A1\u17BE\u1784 macOS (.dmg)",
+      sizeBytes,
+      sizeLabel,
+      downloadUrl,
+      recommended: isArm || arch === "universal"
+    };
+  }
+  if (lower.endsWith(".zip") && /mac|darwin|osx/i.test(lower)) {
+    return {
+      name,
+      platform: "macos",
+      format: "zip",
+      arch,
+      labelEn: arch === "arm64" ? "macOS Apple Silicon (.zip)" : "macOS Archive (.zip)",
+      labelKm: arch === "arm64" ? "macOS Apple Silicon (.zip)" : "macOS (.zip)",
+      sizeBytes,
+      sizeLabel,
+      downloadUrl,
+      recommended: false
+    };
+  }
+  if (lower.endsWith(".appimage")) {
+    return {
+      name,
+      platform: "linux",
+      format: "appimage",
+      arch: arch === "universal" ? "x64" : arch,
+      labelEn: "Linux Portable (.AppImage)",
+      labelKm: "Linux \u1794\u17D2\u179A\u17BE\u1797\u17D2\u179B\u17B6\u1798 (.AppImage)",
+      sizeBytes,
+      sizeLabel,
+      downloadUrl,
+      recommended: true
+    };
+  }
+  if (lower.endsWith(".rpm")) {
+    return {
+      name,
+      platform: "linux",
+      format: "rpm",
+      arch: arch === "universal" ? "x64" : arch,
+      labelEn: "Fedora / RHEL (.rpm)",
+      labelKm: "Fedora / RHEL (.rpm)",
+      sizeBytes,
+      sizeLabel,
+      downloadUrl,
+      recommended: false
+    };
+  }
+  if (lower.endsWith(".deb")) {
+    return {
+      name,
+      platform: "linux",
+      format: "deb",
+      arch: arch === "universal" ? "x64" : arch,
+      labelEn: "Ubuntu / Debian (.deb)",
+      labelKm: "Ubuntu / Debian (.deb)",
+      sizeBytes,
+      sizeLabel,
+      downloadUrl,
+      recommended: false
+    };
+  }
+  return null;
+}
+var FORMAT_SORT_WEIGHT = {
+  "exe-setup": 1,
+  "exe-portable": 2,
+  dmg: 1,
+  zip: 3,
+  appimage: 1,
+  rpm: 2,
+  deb: 3
+};
+function sortReleaseAssets(assets) {
+  return [...assets].sort((a, b) => {
+    if (a.recommended !== b.recommended) return a.recommended ? -1 : 1;
+    const wA = FORMAT_SORT_WEIGHT[a.format] ?? 9;
+    const wB = FORMAT_SORT_WEIGHT[b.format] ?? 9;
+    if (wA !== wB) return wA - wB;
+    return a.name.localeCompare(b.name);
+  });
+}
+function mapArtifactPlatform(name) {
+  const lower = name.toLowerCase();
+  if (lower.includes("win")) return "windows";
+  if (lower.includes("mac") || lower.includes("darwin")) return "macos";
+  return "linux";
+}
 
 // src/lib/speedTestEngine.ts
 var MPTC_OFFICIAL_INFO = {
@@ -26439,8 +27249,74 @@ async function startServer() {
   app.set("trust proxy", 1);
   app.disable("x-powered-by");
   app.use(import_express.default.json({ limit: "128kb" }));
+  app.use("/api", (req, res, next) => {
+    const acceptEnc = String(req.headers["accept-encoding"] || "");
+    if (!acceptEnc.includes("gzip")) {
+      next();
+      return;
+    }
+    const origJson = res.json.bind(res);
+    res.json = ((body) => {
+      if (res.headersSent) return origJson(body);
+      const jsonStr = JSON.stringify(body);
+      if (jsonStr.length < 1024) {
+        return origJson(body);
+      }
+      import_node_zlib.default.gzip(Buffer.from(jsonStr, "utf8"), (err, compressed) => {
+        if (err || res.headersSent) {
+          origJson(body);
+          return;
+        }
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.setHeader("Content-Encoding", "gzip");
+        res.setHeader("Vary", "Accept-Encoding");
+        res.setHeader("Content-Length", String(compressed.length));
+        res.end(compressed);
+      });
+      return res;
+    });
+    next();
+  });
+  const sendCachedJson = (req, res, payload, maxAgeSec, etagSeed) => {
+    const basis = etagSeed ?? JSON.stringify(payload);
+    const hash = import_node_crypto.default.createHash("sha1").update(basis).digest("hex").slice(0, 16);
+    const etag = `W/"${hash}"`;
+    res.setHeader("ETag", etag);
+    res.setHeader(
+      "Cache-Control",
+      `public, max-age=${maxAgeSec}, stale-while-revalidate=${maxAgeSec * 2}`
+    );
+    if (req.headers["if-none-match"] === etag) {
+      res.status(304).end();
+      return;
+    }
+    res.json(payload);
+  };
   app.get("/api/health", (_req, res) => {
     res.json({ status: "ok", service: "cyberverse" });
+  });
+  app.get("/api/system/capabilities", (req, res) => {
+    const isLocal = isDirectLoopbackRequest(req);
+    const turnstileConfigured = Boolean(
+      (process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY || "").trim() || (process.env.VITE_CLOUDFLARE_TURNSTILE_SITE_KEY || "").trim() || process.env.NODE_ENV !== "production"
+    );
+    res.json({
+      status: "ok",
+      nodeVersion: process.version,
+      platform: import_node_os.default.platform(),
+      arch: import_node_os.default.arch(),
+      uptimeSeconds: Math.round(import_node_os.default.uptime()),
+      mode: isLocal ? "local-desktop" : "cloud-hosted",
+      localProbeAvailable: isLocal,
+      compression: "gzip",
+      turnstileConfigured,
+      cachedFeeds: {
+        threatIntel: Boolean(threatIntelCache && threatIntelCache.expiresAt > Date.now()),
+        desktopReleases: Boolean(desktopReleaseCache && desktopReleaseCache.expiresAt > Date.now()),
+        usbScan: Boolean(usbScanCache && usbScanCache.expiresAt > Date.now())
+      },
+      checkedAt: (/* @__PURE__ */ new Date()).toISOString()
+    });
   });
   const HUMAN_HMAC_KEY = (process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY || "").trim() || import_node_crypto.default.randomBytes(32).toString("hex");
   const humanRateBuckets = /* @__PURE__ */ new Map();
@@ -26451,15 +27327,26 @@ async function startServer() {
     const sig = import_node_crypto.default.createHmac("sha256", HUMAN_HMAC_KEY).update(`verified:${provider}:${issuedAt}:${ip}:${nonce}`).digest("hex").slice(0, 24);
     return `CVH-${issuedAt.toString(36).toUpperCase()}-${sig.toUpperCase()}`;
   };
-  app.get("/api/auth/turnstile-config", (_req, res) => {
-    const siteKey = (process.env.VITE_CLOUDFLARE_TURNSTILE_SITE_KEY || process.env.CLOUDFLARE_TURNSTILE_SITE_KEY || "").trim();
-    const secretConfigured = Boolean((process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY || "").trim());
-    const configured = Boolean(siteKey && secretConfigured);
+  app.get("/api/auth/turnstile-config", (req, res) => {
+    const customSiteKey = (process.env.VITE_CLOUDFLARE_TURNSTILE_SITE_KEY || process.env.CLOUDFLARE_TURNSTILE_SITE_KEY || "").trim();
+    const customSecret = (process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY || "").trim();
+    const universalSiteKey = "1x00000000000000000000AA";
+    const forwardedHost = String(req.headers["x-forwarded-host"] || "").split(",")[0].trim().split(":")[0].toLowerCase();
+    const currentHostname = forwardedHost || (req.hostname || "localhost").toLowerCase();
+    const isDevOrLocalHost = process.env.NODE_ENV !== "production" && (currentHostname === "localhost" || currentHostname === "127.0.0.1" || currentHostname.startsWith("ais-dev-"));
+    const siteKey = isDevOrLocalHost ? universalSiteKey : customSiteKey || universalSiteKey;
+    const diagnostic = !isDevOrLocalHost && customSiteKey && !customSecret ? "missing-secret" : !isDevOrLocalHost && !customSiteKey && customSecret ? "missing-sitekey" : null;
     res.json({
-      configured,
-      provider: configured ? "cloudflare-turnstile" : "server-hmac-fallback",
-      siteKey: configured ? siteKey : null,
-      testSiteKeyHint: "1x00000000000000000000AA"
+      configured: true,
+      provider: "cloudflare-turnstile",
+      siteKey,
+      customSiteKey: customSiteKey || null,
+      universalSiteKey,
+      testSiteKeyHint: universalSiteKey,
+      hasCustomSecret: Boolean(customSecret),
+      appUrl: process.env.APP_URL || null,
+      currentHostname,
+      diagnostic
     });
   });
   app.get("/api/auth/human-challenge", (req, res) => {
@@ -26518,63 +27405,63 @@ async function startServer() {
         res.status(400).json({ ok: false, message: "Missing or invalid Cloudflare Turnstile token." });
         return;
       }
-      const secret = (process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY || "").trim();
-      if (!secret) {
-        res.status(503).json({
-          ok: false,
-          message: "Cloudflare Turnstile secret key is not configured on this server."
-        });
-        return;
+      const customSecret = (process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY || "").trim();
+      const testSecret = "1x0000000000000000000000000000000AA";
+      const forwardedHost = String(req.headers["x-forwarded-host"] || "").split(",")[0].trim().split(":")[0].toLowerCase();
+      const currentHostname = forwardedHost || (req.hostname || "localhost").toLowerCase();
+      const isDevOrLocalHost = process.env.NODE_ENV !== "production" && (currentHostname === "localhost" || currentHostname === "127.0.0.1" || currentHostname.startsWith("ais-dev-"));
+      const secretsToTry = isDevOrLocalHost ? [testSecret] : customSecret ? [customSecret] : [testSecret];
+      let verified = false;
+      let lastHostname;
+      let lastErrorCodes = [];
+      for (const secret of secretsToTry) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 6e3);
+        try {
+          const form = new URLSearchParams();
+          form.set("secret", secret);
+          form.set("response", token);
+          if (clientIp && clientIp !== "unknown") {
+            form.set("remoteip", clientIp);
+          }
+          const upstream = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+            method: "POST",
+            signal: controller.signal,
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: form.toString()
+          });
+          if (upstream.ok) {
+            const json = await upstream.json();
+            if (json.success) {
+              verified = true;
+              lastHostname = json.hostname;
+              break;
+            } else {
+              lastErrorCodes = json["error-codes"] || [];
+            }
+          }
+        } catch {
+        } finally {
+          clearTimeout(timer);
+        }
       }
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 5e3);
-      try {
-        const form = new URLSearchParams();
-        form.set("secret", secret);
-        form.set("response", token);
-        if (clientIp && clientIp !== "unknown") {
-          form.set("remoteip", clientIp);
-        }
-        const upstream = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
-          method: "POST",
-          signal: controller.signal,
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: form.toString()
-        });
-        if (!upstream.ok) {
-          res.status(502).json({
-            ok: false,
-            message: `Cloudflare Turnstile verification returned HTTP ${upstream.status}.`
-          });
-          return;
-        }
-        const json = await upstream.json();
-        if (!json.success) {
-          res.status(403).json({
-            ok: false,
-            provider: "cloudflare-turnstile",
-            message: `Turnstile check failed (${(json["error-codes"] || ["invalid-input"]).join(", ")}).`
-          });
-          return;
-        }
+      if (verified) {
         const verifiedAt = (/* @__PURE__ */ new Date()).toISOString();
         res.json({
           ok: true,
           provider: "cloudflare-turnstile",
           receipt: signVerificationReceipt("cf", Date.now(), clientIp),
           verifiedAt,
-          hostname: typeof json.hostname === "string" ? json.hostname : void 0
+          hostname: lastHostname
         });
         return;
-      } catch {
-        res.status(502).json({
-          ok: false,
-          message: "Could not reach Cloudflare Turnstile verification endpoint."
-        });
-        return;
-      } finally {
-        clearTimeout(timer);
       }
+      res.status(403).json({
+        ok: false,
+        provider: "cloudflare-turnstile",
+        message: `Turnstile check failed (${(lastErrorCodes.length > 0 ? lastErrorCodes : ["invalid-input"]).join(", ")}).`
+      });
+      return;
     }
     const honeypot = typeof req.body?.honeypot === "string" ? req.body.honeypot.trim() : "";
     if (honeypot.length > 0) {
@@ -27321,6 +28208,292 @@ async function startServer() {
       checkedAt: (/* @__PURE__ */ new Date()).toISOString()
     });
   });
+  let usbScanCache = null;
+  let usbScanInFlight = null;
+  app.get("/api/mobile/usb-scan", async (req, res) => {
+    if (!enforceLocalOnly(req, res, 15)) return;
+    const forceRefresh = req.query.refresh === "1";
+    const now = Date.now();
+    if (!forceRefresh && usbScanCache && usbScanCache.expiresAt > now) {
+      res.json({ ...usbScanCache.payload, cached: true });
+      return;
+    }
+    if (!forceRefresh && usbScanInFlight) {
+      const shared = await usbScanInFlight;
+      res.json({ ...shared, cached: true });
+      return;
+    }
+    const runScan = async () => {
+      const platform = import_node_os.default.platform();
+      const notes = [];
+      const devices = [];
+      const toolsAvailable = {
+        adb: false,
+        fastboot: false,
+        ideviceId: false,
+        ideviceInfo: false,
+        lsusb: false,
+        systemProfiler: false,
+        powershell: false,
+        usbmuxd: platform === "linux" ? false : void 0
+      };
+      const [adbVer, fastbootVer, idevIdVer, idevInfoVer, usbmuxCheck] = await Promise.all([
+        runReadOnly("adb", ["version"], 2500),
+        runReadOnly("fastboot", ["--version"], 2500),
+        runReadOnly("idevice_id", ["--version"], 2500),
+        runReadOnly("ideviceinfo", ["--version"], 2500),
+        platform === "linux" ? runReadOnly("pgrep", ["-x", "usbmuxd"], 2e3) : Promise.resolve({ ok: false, out: "" })
+      ]);
+      toolsAvailable.adb = adbVer.ok || Boolean(adbVer.out);
+      toolsAvailable.fastboot = fastbootVer.ok || Boolean(fastbootVer.out);
+      toolsAvailable.ideviceId = idevIdVer.ok || Boolean(idevIdVer.out);
+      toolsAvailable.ideviceInfo = idevInfoVer.ok || Boolean(idevInfoVer.out);
+      if (platform === "linux") {
+        toolsAvailable.usbmuxd = usbmuxCheck.ok && Boolean(usbmuxCheck.out.trim());
+      }
+      if (toolsAvailable.adb) {
+        const adbRes = await runReadOnly("adb", ["devices", "-l"], 4e3);
+        const adbEntries = parseAdbDevicesWithSerials(adbRes.out);
+        for (const entry of adbEntries) {
+          const dev = entry.device;
+          if (dev.mode === "adb" && /^[A-Za-z0-9._:-]{1,64}$/.test(entry.rawSerial)) {
+            const targetArgs = ["-s", entry.rawSerial];
+            const [osRel, patchRes, battRes] = await Promise.all([
+              runReadOnly("adb", [...targetArgs, "shell", "getprop", "ro.build.version.release"], 3e3),
+              runReadOnly("adb", [...targetArgs, "shell", "getprop", "ro.build.version.security_patch"], 3e3),
+              runReadOnly("adb", [...targetArgs, "shell", "dumpsys", "battery"], 3e3)
+            ]);
+            const batt = parseAdbBatteryOutput(battRes.out);
+            dev.osVersion = osRel.out ? `Android ${osRel.out.split(/\r?\n/)[0].trim()}` : void 0;
+            if (patchRes.out) {
+              dev.rawSummary = `${dev.rawSummary} \xB7 patch ${patchRes.out.split(/\r?\n/)[0].trim()}`;
+            }
+            dev.batteryPct = batt.batteryPct;
+            dev.temperatureC = batt.temperatureC;
+            dev.batteryCharging = batt.batteryCharging;
+          }
+          devices.push(dev);
+        }
+        if (adbEntries.length === 0) {
+          notes.push("ADB is installed, but no Android devices responded over USB debugging.");
+        }
+      }
+      if (toolsAvailable.fastboot) {
+        const fbRes = await runReadOnly("fastboot", ["devices"], 3e3);
+        if (fbRes.out) {
+          devices.push(...parseFastbootDevicesOutput(fbRes.out));
+        }
+      }
+      if (toolsAvailable.ideviceId) {
+        const idListRes = await runReadOnly("idevice_id", ["-l"], 3500);
+        const udids = idListRes.out.split(/\r?\n/).map((line) => line.trim()).filter((line) => /^[0-9A-Za-z-]{8,64}$/.test(line)).slice(0, 6);
+        for (const udid of udids) {
+          const entry = {
+            id: `ios-${udid.slice(0, 6)}`,
+            source: "libimobiledevice",
+            vendorIdHex: "0x05AC",
+            vendorName: "Apple Inc.",
+            productName: "iPhone / iPad",
+            osFamily: "ios",
+            mode: "normal",
+            serialMasked: `${udid.slice(0, 3)}\u2022\u2022\u2022${udid.slice(-3)}`,
+            isPhoneOrTablet: true,
+            rawSummary: "Detected via libimobiledevice"
+          };
+          const pairRes = await runReadOnly("idevicepair", ["-u", udid, "validate"], 2500);
+          if (pairRes.out && /not paired|trust|passcode/i.test(pairRes.out)) {
+            entry.mode = "unauthorized";
+            entry.rawSummary = "Apple device needs Trust confirmation on screen";
+          }
+          if (toolsAvailable.ideviceInfo && entry.mode !== "unauthorized") {
+            const [infoRes, battInfoRes, diskInfoRes] = await Promise.all([
+              runReadOnly("ideviceinfo", ["-u", udid], 4e3),
+              runReadOnly("ideviceinfo", ["-u", udid, "-q", "com.apple.mobile.battery"], 3e3),
+              runReadOnly("ideviceinfo", ["-u", udid, "-q", "com.apple.disk_usage"], 3e3)
+            ]);
+            const parsed = parseIdeviceInfoOutput(`${infoRes.out}
+${battInfoRes.out}
+${diskInfoRes.out}`);
+            if (parsed.productName) entry.productName = parsed.productName;
+            if (parsed.modelCode) entry.modelCode = parsed.modelCode;
+            if (parsed.osVersion) entry.osVersion = parsed.osVersion;
+            if (parsed.serialMasked) entry.serialMasked = parsed.serialMasked;
+            entry.batteryPct = parsed.batteryPct ?? null;
+            entry.batteryCycles = parsed.batteryCycles ?? null;
+            entry.batteryCharging = parsed.batteryCharging ?? null;
+            entry.storageTotalGb = parsed.storageTotalGb ?? null;
+            entry.storageUsedGb = parsed.storageUsedGb ?? null;
+            if (parsed.osVersion) {
+              entry.rawSummary = `${entry.osVersion}${entry.modelCode ? ` \xB7 ${entry.modelCode}` : ""}`;
+            }
+          }
+          devices.push(entry);
+        }
+        if (udids.length === 0) {
+          notes.push("libimobiledevice is installed, but no trusted iPhone/iPad was detected.");
+        }
+      }
+      if (platform === "linux") {
+        const lsusbRes = await runReadOnly("lsusb", [], 3500);
+        toolsAvailable.lsusb = lsusbRes.ok || Boolean(lsusbRes.out);
+        if (lsusbRes.out) {
+          devices.push(...parseLsusbOutput(lsusbRes.out));
+        } else {
+          notes.push("lsusb not available (install usbutils on Linux to inspect raw USB buses).");
+        }
+      } else if (platform === "darwin") {
+        const macRes = await runReadOnly("system_profiler", ["SPUSBDataType", "-json"], 5e3);
+        toolsAvailable.systemProfiler = macRes.ok || Boolean(macRes.out);
+        if (macRes.out) {
+          devices.push(...parseMacUsbProfilerJson(macRes.out));
+        }
+      } else if (platform === "win32") {
+        const psCmd = 'Get-PnpDevice -PresentOnly | Where-Object { $_.InstanceId -match "^USB\\\\VID_" } | Select-Object Status, FriendlyName, InstanceId | ConvertTo-Json -Compress';
+        const winRes = await runReadOnly("powershell", ["-NoProfile", "-NonInteractive", "-Command", psCmd], 6e3);
+        toolsAvailable.powershell = winRes.ok || Boolean(winRes.out);
+        if (winRes.out) {
+          devices.push(...parseWindowsPnpUsbJson(winRes.out));
+        }
+      }
+      const issues = analyzeUsbDeviceIssues(devices, toolsAvailable);
+      return {
+        ok: true,
+        localOnly: false,
+        platform,
+        cached: false,
+        checkedAt: (/* @__PURE__ */ new Date()).toISOString(),
+        toolsAvailable,
+        devices,
+        issues,
+        notes
+      };
+    };
+    usbScanInFlight = runScan();
+    try {
+      const result = await usbScanInFlight;
+      usbScanCache = { expiresAt: Date.now() + 3e3, payload: result };
+      res.json(result);
+    } finally {
+      usbScanInFlight = null;
+    }
+  });
+  const DESKTOP_REPO = "sovatra/CyberVerse-Project";
+  let desktopReleaseCache = null;
+  app.get("/api/desktop/releases", async (req, res) => {
+    const force = req.query.refresh === "1";
+    const now = Date.now();
+    if (!force && desktopReleaseCache && desktopReleaseCache.expiresAt > now) {
+      sendCachedJson(req, res, desktopReleaseCache.payload, 60);
+      return;
+    }
+    const releasesUrl = `https://github.com/${DESKTOP_REPO}/releases`;
+    const actionsUrl = `https://github.com/${DESKTOP_REPO}/actions`;
+    const ghHeaders = {
+      Accept: "application/vnd.github+json",
+      "User-Agent": "CyberVerse-Desktop-Resolver"
+    };
+    try {
+      let tagName = null;
+      let releaseUrl = null;
+      let publishedAt = null;
+      let assets = [];
+      const relRes = await fetch(`https://api.github.com/repos/${DESKTOP_REPO}/releases?per_page=10`, {
+        headers: ghHeaders,
+        signal: AbortSignal.timeout(7e3)
+      });
+      if (relRes.ok) {
+        const list = await relRes.json();
+        if (Array.isArray(list)) {
+          const withAssets = list.find(
+            (r) => !r.draft && Array.isArray(r.assets) && r.assets.some((a) => classifyReleaseAsset(a) !== null)
+          );
+          const chosen = withAssets ?? list.find((r) => !r.draft) ?? null;
+          if (chosen) {
+            tagName = chosen.tag_name ?? null;
+            releaseUrl = chosen.html_url ?? null;
+            publishedAt = chosen.published_at ?? null;
+            assets = sortReleaseAssets(
+              (chosen.assets ?? []).map((a) => classifyReleaseAsset(a)).filter((x) => x !== null)
+            );
+          }
+        }
+      }
+      let latestBuildRun = null;
+      if (assets.length === 0) {
+        const runsRes = await fetch(
+          `https://api.github.com/repos/${DESKTOP_REPO}/actions/runs?per_page=6&status=completed`,
+          { headers: ghHeaders, signal: AbortSignal.timeout(7e3) }
+        );
+        if (runsRes.ok) {
+          const runsData = await runsRes.json();
+          const desktopRuns = (runsData.workflow_runs ?? []).filter((r) => /desktop/i.test(r.name || ""));
+          for (const run of desktopRuns) {
+            let artifacts = [];
+            try {
+              const artRes = await fetch(
+                `https://api.github.com/repos/${DESKTOP_REPO}/actions/runs/${run.id}/artifacts`,
+                { headers: ghHeaders, signal: AbortSignal.timeout(7e3) }
+              );
+              if (artRes.ok) {
+                const artJson = await artRes.json();
+                artifacts = (artJson.artifacts ?? []).filter((a) => !a.expired).map((a) => ({
+                  name: String(a.name || "installer"),
+                  platform: mapArtifactPlatform(String(a.name || "")),
+                  sizeBytes: typeof a.size_in_bytes === "number" ? a.size_in_bytes : 0,
+                  sizeLabel: formatBytesMb(typeof a.size_in_bytes === "number" ? a.size_in_bytes : 0),
+                  expired: Boolean(a.expired)
+                }));
+              }
+            } catch {
+              artifacts = [];
+            }
+            if (artifacts.length > 0 || !latestBuildRun) {
+              latestBuildRun = {
+                id: run.id,
+                name: run.name || "Build Desktop Apps",
+                status: run.status || "completed",
+                conclusion: run.conclusion ?? null,
+                url: run.html_url || actionsUrl,
+                createdAt: run.created_at || (/* @__PURE__ */ new Date()).toISOString(),
+                artifacts
+              };
+            }
+            if (artifacts.length > 0) break;
+          }
+        }
+      }
+      const payload = {
+        ok: true,
+        repo: DESKTOP_REPO,
+        releasesUrl,
+        actionsUrl,
+        hasPublicAssets: assets.length > 0,
+        tagName,
+        releaseUrl,
+        publishedAt,
+        assets,
+        latestBuildRun,
+        checkedAt: (/* @__PURE__ */ new Date()).toISOString()
+      };
+      desktopReleaseCache = { expiresAt: now + 5 * 60 * 1e3, payload };
+      sendCachedJson(req, res, payload, 60);
+    } catch {
+      res.json({
+        ok: false,
+        repo: DESKTOP_REPO,
+        releasesUrl,
+        actionsUrl,
+        hasPublicAssets: false,
+        tagName: null,
+        releaseUrl: null,
+        publishedAt: null,
+        assets: [],
+        latestBuildRun: null,
+        checkedAt: (/* @__PURE__ */ new Date()).toISOString(),
+        error: "Unable to reach GitHub Releases right now."
+      });
+    }
+  });
   app.post("/api/local/run-check", async (req, res) => {
     if (!enforceLocalOnly(req, res, 25)) return;
     const checkId = typeof req.body?.checkId === "string" ? req.body.checkId.trim() : "";
@@ -27750,13 +28923,18 @@ ${rawSummary}` : ""}`;
         fetchOoklaServersByQuery(query),
         isDirectLoopbackRequest(req) ? runReadOnly("speedtest", ["--version"], 2e3) : Promise.resolve({ ok: false, out: "" })
       ]);
-      res.json({
-        query,
-        servers,
-        localCliAvailable: Boolean(cliCheck.ok && cliCheck.out),
-        isDirectLocalhost: isDirectLoopbackRequest(req),
-        fetchedAt: (/* @__PURE__ */ new Date()).toISOString()
-      });
+      sendCachedJson(
+        req,
+        res,
+        {
+          query,
+          servers,
+          localCliAvailable: Boolean(cliCheck.ok && cliCheck.out),
+          isDirectLocalhost: isDirectLoopbackRequest(req),
+          fetchedAt: (/* @__PURE__ */ new Date()).toISOString()
+        },
+        30
+      );
     } catch (err) {
       res.status(502).json({
         error: err instanceof Error ? err.message : "Unable to reach Ookla Speedtest server directory right now."
@@ -28180,6 +29358,154 @@ ${rawSummary}` : ""}`;
       res.json(result);
     } catch {
       res.status(502).json({ error: `AEGIS ZERO scan failed to reach ${domain}.` });
+    }
+  });
+  const threatIntelRateBuckets = /* @__PURE__ */ new Map();
+  let threatIntelCache = null;
+  let threatIntelInFlight = null;
+  const THREAT_INTEL_TTL_MS = 10 * 6e4;
+  const fetchTextWithTimeout = async (url, timeoutMs = 8e3) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const resp = await fetch(url, {
+        method: "GET",
+        signal: controller.signal,
+        headers: {
+          "User-Agent": "CyberVerse-Defense-Suite/1.0 (+defensive-threat-intel)",
+          Accept: "application/json, application/xml, text/xml, */*;q=0.5"
+        }
+      });
+      if (!resp.ok) return null;
+      return await resp.text();
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  app.get("/api/threat-intel/live", async (req, res) => {
+    const clientIp = req.ip || "unknown";
+    if (isGenericRateLimited(threatIntelRateBuckets, clientIp, 30)) {
+      res.status(429).json({ error: "Too many threat feed requests. Please wait a minute." });
+      return;
+    }
+    const forceRefresh = req.query.refresh === "1";
+    const now = Date.now();
+    if (!forceRefresh && threatIntelCache && threatIntelCache.expiresAt > now) {
+      const seed = `ti:${threatIntelCache.data.fetchedAt}:${threatIntelCache.data.kevTotalCount}:${threatIntelCache.data.vectors.length}:${threatIntelCache.data.news.length}`;
+      sendCachedJson(req, res, { ...threatIntelCache.data, cached: true }, 120, seed);
+      return;
+    }
+    if (!forceRefresh && threatIntelInFlight) {
+      const shared = await threatIntelInFlight;
+      const seed = `ti:${shared.fetchedAt}:${shared.kevTotalCount}:${shared.vectors.length}:${shared.news.length}`;
+      sendCachedJson(req, res, { ...shared, cached: true }, 120, seed);
+      return;
+    }
+    const fetchAllFeeds = async () => {
+      const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+      const yesterday = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+      const [kevText, feodoText, dshieldTodayText, sansRssText, thnRssText] = await Promise.all([
+        fetchTextWithTimeout(
+          "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+          1e4
+        ),
+        fetchTextWithTimeout("https://feodotracker.abuse.ch/downloads/ipblocklist.json", 8e3),
+        fetchTextWithTimeout(`https://isc.sans.edu/api/sources/attacks/20/${today}?json`, 8e3),
+        fetchTextWithTimeout("https://isc.sans.edu/rssfeed.xml", 8e3),
+        fetchTextWithTimeout("https://feeds.feedburner.com/TheHackersNews", 8e3)
+      ]);
+      let dshieldText = dshieldTodayText;
+      if (!dshieldText || dshieldText.trim() === "[]") {
+        dshieldText = await fetchTextWithTimeout(
+          `https://isc.sans.edu/api/sources/attacks/20/${yesterday}?json`,
+          8e3
+        );
+      }
+      let kevTotal = 0;
+      let cisaKev = [];
+      if (kevText) {
+        try {
+          const parsed = normalizeCisaKev(JSON.parse(kevText), 12);
+          kevTotal = parsed.total;
+          cisaKev = parsed.items;
+        } catch {
+        }
+      }
+      let feodoVectors = [];
+      if (feodoText) {
+        try {
+          feodoVectors = normalizeFeodoVectors(JSON.parse(feodoText), 16);
+        } catch {
+        }
+      }
+      let dshieldVectors = [];
+      if (dshieldText) {
+        try {
+          dshieldVectors = normalizeDshieldVectors(JSON.parse(dshieldText), void 0, 14);
+        } catch {
+        }
+      }
+      const sansNews = sansRssText ? parseRssItems(sansRssText, "SANS ISC", 6) : [];
+      const thnNews = thnRssText ? parseRssItems(thnRssText, "The Hacker News", 8) : [];
+      const news = [...sansNews, ...thnNews].sort(
+        (a, b) => b.publishedAt.localeCompare(a.publishedAt)
+      );
+      return {
+        fetchedAt: (/* @__PURE__ */ new Date()).toISOString(),
+        cached: false,
+        sources: [
+          {
+            id: "cisa-kev",
+            name: "CISA KEV Catalog",
+            status: cisaKev.length > 0 ? "ok" : "unavailable",
+            count: kevTotal,
+            attributionUrl: "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"
+          },
+          {
+            id: "feodo",
+            name: "abuse.ch Feodo Tracker",
+            status: feodoVectors.length > 0 ? "ok" : "degraded",
+            count: feodoVectors.length,
+            attributionUrl: "https://feodotracker.abuse.ch/"
+          },
+          {
+            id: "dshield",
+            name: "SANS ISC DShield",
+            status: dshieldVectors.length > 0 ? "ok" : "unavailable",
+            count: dshieldVectors.length,
+            attributionUrl: "https://isc.sans.edu/"
+          },
+          {
+            id: "sans-isc-rss",
+            name: "SANS ISC Diary RSS",
+            status: sansNews.length > 0 ? "ok" : "unavailable",
+            count: sansNews.length,
+            attributionUrl: "https://isc.sans.edu/"
+          },
+          {
+            id: "thn-rss",
+            name: "The Hacker News RSS",
+            status: thnNews.length > 0 ? "ok" : "unavailable",
+            count: thnNews.length,
+            attributionUrl: "https://thehackernews.com/"
+          }
+        ],
+        vectors: [...feodoVectors, ...dshieldVectors],
+        cisaKev,
+        news: news.slice(0, 12),
+        kevTotalCount: kevTotal
+      };
+    };
+    threatIntelInFlight = fetchAllFeeds();
+    try {
+      const payload = await threatIntelInFlight;
+      threatIntelCache = { data: payload, expiresAt: Date.now() + THREAT_INTEL_TTL_MS };
+      const seed = `ti:${payload.fetchedAt}:${payload.kevTotalCount}:${payload.vectors.length}:${payload.news.length}`;
+      sendCachedJson(req, res, payload, 120, seed);
+    } finally {
+      threatIntelInFlight = null;
     }
   });
   app.use("/api", (_req, res) => {

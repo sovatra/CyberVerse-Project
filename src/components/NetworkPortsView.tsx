@@ -1,5 +1,21 @@
-import React, { useMemo, useState } from 'react';
-import { ArrowRight, Check, Copy, Filter, Flame, Globe2, Map as MapIcon, Network, Play, RotateCcw, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ArrowRight,
+  Check,
+  Copy,
+  Filter,
+  Flame,
+  Globe2,
+  Map as MapIcon,
+  Maximize2,
+  Network,
+  Newspaper,
+  Play,
+  Radio,
+  RefreshCw,
+  RotateCcw,
+  X,
+} from 'lucide-react';
 import {
   buildHeatHotspots,
   classifyContinent,
@@ -10,17 +26,25 @@ import {
 import { SOC_DEFENSE_HUBS } from '../lib/geoTelemetry';
 import { getTranslations } from '../lib/i18n';
 import { auditPortManifest, type PortAuditSummary } from '../lib/portAuditor';
+import type { LiveThreatIntelPayload } from '../lib/threatIntelLive';
 import type { GeoAttackVector, Language, NetworkNode, ThreatEvent } from '../lib/types';
 import type { UnifiedScanEntry } from '../lib/realWorkspace';
 import { GeoAttackGlobeCanvas } from './GeoAttackGlobeCanvas';
+import { LiveGlobalThreatIntelPanel } from './LiveGlobalThreatIntelPanel';
 import { LivePortCheckCard } from './LivePortCheckCard';
+import { LiveThreatWallboard } from './LiveThreatWallboard';
 import { SeverityText } from './SeverityText';
 import { WifiSpeedTestCard } from './WifiSpeedTestCard';
+import { WorkspaceSectionHeader, type WorkspaceTabItem } from './WorkspaceSectionHeader';
 
 interface NetworkPortsViewProps {
   nodes: NetworkNode[];
   geoVectors: GeoAttackVector[];
   threats?: ThreatEvent[];
+  liveIntel?: LiveThreatIntelPayload | null;
+  liveIntelLoading?: boolean;
+  liveIntelError?: string;
+  onRefreshLiveIntel?: () => void;
   onInspectThreat?: (threatId: string) => void;
   lang: Language;
   onRecordScan?: (entry: UnifiedScanEntry) => void;
@@ -39,12 +63,18 @@ export function NetworkPortsView({
   nodes,
   geoVectors,
   threats = [],
+  liveIntel: propLiveIntel,
+  liveIntelLoading: propLiveIntelLoading,
+  liveIntelError: propLiveIntelError,
+  onRefreshLiveIntel,
   onInspectThreat,
   lang,
   onRecordScan,
 }: NetworkPortsViewProps) {
   const t = getTranslations(lang);
-  const [mapMode, setMapMode] = useState<'globe' | 'worldmap' | 'topology'>('globe');
+  const km = lang === 'km';
+  const [mapMode, setMapMode] = useState<'globe' | 'worldmap' | 'wallboard' | 'intel' | 'topology'>('globe');
+  const [wallboardFullscreen, setWallboardFullscreen] = useState(false);
   const [selectedVectorId, setSelectedVectorId] = useState<string | null>(
     geoVectors[0]?.id ?? null
   );
@@ -59,12 +89,70 @@ export function NetworkPortsView({
   const [inputError, setInputError] = useState('');
   const [copiedRules, setCopiedRules] = useState(false);
 
+  const [localLiveIntel, setLocalLiveIntel] = useState<LiveThreatIntelPayload | null>(null);
+  const [localIntelLoading, setLocalIntelLoading] = useState(false);
+  const [localIntelError, setLocalIntelError] = useState('');
+  const usesParentIntel = propLiveIntel !== undefined;
+
+  const fetchLiveIntel = useCallback(async (forceRefresh = false) => {
+    setLocalIntelLoading(true);
+    setLocalIntelError('');
+    try {
+      const resp = await fetch(`/api/threat-intel/live${forceRefresh ? '?refresh=1' : ''}`);
+      if (!resp.ok) {
+        setLocalIntelError(
+          km
+            ? `មិនអាចទាញយកព័ត៌មានគំរាមកំហែងផ្ទាល់បានទេ (HTTP ${resp.status})`
+            : `Unable to fetch live threat feeds (HTTP ${resp.status}).`
+        );
+        return;
+      }
+      const data = (await resp.json()) as LiveThreatIntelPayload;
+      setLocalLiveIntel(data);
+    } catch {
+      setLocalIntelError(
+        km
+          ? 'មិនអាចភ្ជាប់ទៅ /api/threat-intel/live បានទេ។'
+          : 'Unable to reach /api/threat-intel/live right now.'
+      );
+    } finally {
+      setLocalIntelLoading(false);
+    }
+  }, [km]);
+
+  useEffect(() => {
+    if (!usesParentIntel) {
+      void fetchLiveIntel(false);
+    }
+  }, [usesParentIntel, fetchLiveIntel]);
+
+  const liveIntel = usesParentIntel ? propLiveIntel : localLiveIntel;
+  const intelLoading = usesParentIntel ? Boolean(propLiveIntelLoading) : localIntelLoading;
+  const intelError = usesParentIntel ? propLiveIntelError ?? '' : localIntelError;
+  const handleRefreshIntel = useCallback(() => {
+    if (onRefreshLiveIntel) {
+      onRefreshLiveIntel();
+    } else {
+      void fetchLiveIntel(true);
+    }
+  }, [onRefreshLiveIntel, fetchLiveIntel]);
+
+  const combinedGeoVectors = useMemo(() => {
+    const merged = [...geoVectors, ...(liveIntel?.vectors ?? [])];
+    const seen = new Set<string>();
+    return merged.filter((v) => {
+      if (seen.has(v.id)) return false;
+      seen.add(v.id);
+      return true;
+    });
+  }, [geoVectors, liveIntel]);
+
   const selectedNode = nodes.find((n) => n.id === selectedNodeId) ?? nodes[0] ?? null;
-  const continentMetrics = useMemo(() => computeContinentHeatmap(geoVectors), [geoVectors]);
-  const heatHotspots = useMemo(() => buildHeatHotspots(geoVectors), [geoVectors]);
+  const continentMetrics = useMemo(() => computeContinentHeatmap(combinedGeoVectors), [combinedGeoVectors]);
+  const heatHotspots = useMemo(() => buildHeatHotspots(combinedGeoVectors), [combinedGeoVectors]);
 
   const filteredGeoVectors = useMemo(() => {
-    return geoVectors.filter((v) => {
+    return combinedGeoVectors.filter((v) => {
       if (continentFilter) {
         const vecContinent = classifyContinent(v.sourceLat, v.sourceLon, v.originCountry);
         if (vecContinent !== continentFilter) return false;
@@ -79,7 +167,7 @@ export function NetworkPortsView({
       }
       return true;
     });
-  }, [geoVectors, regionFilter, continentFilter]);
+  }, [combinedGeoVectors, regionFilter, continentFilter]);
 
   const activeContinentMeta = continentFilter
     ? continentMetrics.find((c) => c.id === continentFilter) ?? null
@@ -108,9 +196,9 @@ export function NetworkPortsView({
   }, [filteredGeoVectors, regionFilter, threats]);
 
   const uniqueOrigins = useMemo(() => {
-    const countries = Array.from(new Set(geoVectors.map((v) => v.originCountry)));
+    const countries = Array.from(new Set(combinedGeoVectors.map((v) => v.originCountry)));
     return countries.slice(0, 6);
-  }, [geoVectors]);
+  }, [combinedGeoVectors]);
 
   const activeVectorId =
     filteredGeoVectors.some((v) => v.id === selectedVectorId)
@@ -149,92 +237,109 @@ export function NetworkPortsView({
     return { stroke: '#34D399', fill: '#0F2420', text: '#6EE7B7' };
   };
 
+  const navTabs: WorkspaceTabItem<'globe' | 'worldmap' | 'wallboard' | 'intel' | 'topology'>[] = [
+    { id: 'globe', label: t.network.viewGlobe, count: combinedGeoVectors.length, icon: Globe2 },
+    { id: 'worldmap', label: t.network.viewWorldMap, icon: MapIcon },
+    { id: 'wallboard', label: km ? 'ផែនទីផ្ទាល់' : 'Live Threat Map', icon: Radio },
+    {
+      id: 'intel',
+      label: km ? 'ព័ត៌មាន & CISA KEV' : 'Global Intel & KEV',
+      count: (liveIntel?.news.length ?? 0) + (liveIntel?.cisaKev.length ?? 0),
+      icon: Newspaper,
+    },
+    { id: 'topology', label: km ? 'Topology & Ports' : 'Topology & Port Tools', count: nodes.length, icon: Network },
+  ];
+
+  const headerTitle =
+    mapMode === 'globe'
+      ? t.network.globeTitle
+      : mapMode === 'worldmap'
+        ? t.network.worldMapTitle
+        : mapMode === 'wallboard'
+          ? km
+            ? 'ផែនទីគំរាមកំហែងសកលផ្ទាល់ (Wallboard)'
+            : 'Live Threat Map Wallboard'
+          : mapMode === 'intel'
+            ? km
+              ? 'ព័ត៌មានសន្តិសុខសកល & CISA KEV'
+              : 'Global Threat News & CISA KEV'
+            : t.network.topologyTitle;
+
+  const headerSubtitle =
+    mapMode === 'globe'
+      ? t.network.globeSubtitle
+      : mapMode === 'worldmap'
+        ? t.network.worldMapSubtitle
+        : mapMode === 'wallboard'
+          ? km
+            ? 'ទិន្នន័យការពារផ្ទាល់ពី CISA KEV, abuse.ch Feodo Tracker និង SANS DShield។'
+            : 'Real-time threat wallboard driven by CISA KEV, abuse.ch Feodo Tracker, and SANS DShield.'
+          : mapMode === 'intel'
+            ? km
+              ? 'ប្រមូលផ្តុំព័ត៌មានសន្តិសុខសកល និងបញ្ជី CISA KEV សកម្មពីប្រភពសាធារណៈស្របច្បាប់។'
+              : 'Aggregated legal public cybersecurity advisories, news stories, and exploited CVE bulletins.'
+            : t.network.topologySub;
+
   return (
     <div className="space-y-6">
-      {/* Live WiFi & Broadband Speed Test (Cloudflare Browser WiFi, Ookla Speedtest Cambodia & MPTC QoS) */}
-      <WifiSpeedTestCard lang={lang} onRecordScan={onRecordScan} />
+      <WorkspaceSectionHeader
+        kicker={km ? 'បណ្តាញ និង ផែនទីសកល' : 'NETWORK & GLOBAL TELEMETRY'}
+        title={headerTitle}
+        subtitle={headerSubtitle}
+        icon={Globe2}
+        stats={[
+          { label: km ? 'វ៉ិចទ័រផ្ទាល់' : 'live vectors', value: combinedGeoVectors.length, tone: 'cyan' },
+          { label: km ? 'ម៉ាស៊ីនស្កេន' : 'mapped hosts', value: nodes.length, tone: 'emerald' },
+          { label: km ? 'ព័ត៌មានសកល' : 'news briefs', value: liveIntel?.news.length ?? 0, tone: 'neutral' },
+          { label: km ? 'CISA KEV' : 'KEV advisories', value: liveIntel?.kevTotalCount ?? 0, tone: 'amber' },
+        ]}
+        tabs={navTabs}
+        activeTab={mapMode}
+        onSelectTab={setMapMode}
+        tabAriaLabel={km ? 'របៀបបង្ហាញបណ្តាញ' : 'Network visualization mode'}
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={handleRefreshIntel}
+              disabled={intelLoading}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#090C12] px-3 py-2 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 text-cyan-400 ${intelLoading ? 'animate-spin' : ''}`} />
+              <span>{km ? 'ធ្វើបច្ចុប្បន្នភាព' : 'Refresh Live Feeds'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setWallboardFullscreen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-400 px-3.5 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-emerald-300 whitespace-nowrap"
+            >
+              <Maximize2 className="h-3.5 w-3.5" />
+              <span>{km ? 'អេក្រង់ធំ' : 'Big Screen'}</span>
+            </button>
+          </>
+        }
+      />
 
-      {/* Real Multi-Port TCP Reachability Check & History */}
-      <LivePortCheckCard lang={lang} onRecordScan={onRecordScan} />
-
-      {/* Top Mode Selector Bar: 3D Earth vs Real World Map vs Segmented Infrastructure Topology */}
-      <div className="flex flex-col gap-3 rounded-lg border border-slate-800/90 bg-[#111827] p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="font-display text-base font-semibold text-slate-100">
-            {mapMode === 'globe'
-              ? t.network.globeTitle
-              : mapMode === 'worldmap'
-                ? t.network.worldMapTitle
-                : t.network.topologyTitle}
-          </h2>
-          <p className="mt-0.5 text-xs text-slate-400">
-            {mapMode === 'globe'
-              ? t.network.globeSubtitle
-              : mapMode === 'worldmap'
-                ? t.network.worldMapSubtitle
-                : t.network.topologySub}
-          </p>
-        </div>
-
-        <div
-          role="tablist"
-          aria-label="Network visualization mode"
-          className="inline-flex flex-wrap rounded-md border border-slate-800 bg-[#0B1120] p-1 shrink-0"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mapMode === 'globe'}
-            onClick={() => setMapMode('globe')}
-            className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
-              mapMode === 'globe'
-                ? 'bg-slate-800 text-slate-50'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <Globe2 className="h-3.5 w-3.5 text-sky-400" />
-            <span>{t.network.viewGlobe}</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mapMode === 'worldmap'}
-            onClick={() => setMapMode('worldmap')}
-            className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
-              mapMode === 'worldmap'
-                ? 'bg-slate-800 text-slate-50'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <MapIcon className="h-3.5 w-3.5 text-sky-400" />
-            <span>{t.network.viewWorldMap}</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mapMode === 'topology'}
-            onClick={() => setMapMode('topology')}
-            className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
-              mapMode === 'topology'
-                ? 'bg-slate-800 text-slate-50'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <Network className="h-3.5 w-3.5 text-sky-400" />
-            <span>{t.network.viewTopology}</span>
-          </button>
-        </div>
-      </div>
+      {/* Embedded FortiGuard-style Live Threat Map Wallboard */}
+      {mapMode === 'wallboard' && (
+        <LiveThreatWallboard
+          vectors={combinedGeoVectors}
+          liveIntel={liveIntel}
+          onOpenFullscreen={() => setWallboardFullscreen(true)}
+          onRefreshIntel={handleRefreshIntel}
+          lang={lang}
+        />
+      )}
 
       {/* Mode 1 & 2: Realistic 3D Earth OR Flat Real World Map + Live Geo-IP Telemetry Table */}
-      {mapMode === 'globe' || mapMode === 'worldmap' ? (
+      {(mapMode === 'globe' || mapMode === 'worldmap') && (
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
           <section
             aria-label={mapMode === 'globe' ? t.network.globeTitle : t.network.worldMapTitle}
-            className="rounded-lg border border-slate-800/90 bg-[#111827] p-5 xl:col-span-6"
+            className="rounded-xl border border-slate-800 bg-[#0E131B] p-5 xl:col-span-6"
           >
             <GeoAttackGlobeCanvas
-              vectors={geoVectors}
+              vectors={combinedGeoVectors}
               selectedVectorId={activeVectorId}
               onSelectVector={setSelectedVectorId}
               onFilterRegion={(region) =>
@@ -253,24 +358,45 @@ export function NetworkPortsView({
 
           <section
             aria-label={t.network.geoTelemetryTitle}
-            className="rounded-lg border border-slate-800/90 bg-[#111827] xl:col-span-6"
+            className="rounded-xl border border-slate-800 bg-[#0E131B] xl:col-span-6"
           >
             <div className="border-b border-slate-800/80 px-4 py-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="font-display text-sm font-semibold text-slate-100">
-                  {t.network.geoTelemetryTitle}
-                </h3>
-                <span className="font-mono text-xs tabular-nums text-slate-400">
-                  {filteredGeoVectors.length} / {geoVectors.length} vectors
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="font-display text-sm font-semibold text-slate-100">
+                    {t.network.geoTelemetryTitle}
+                  </h3>
+                  <span className="font-mono text-[10px] font-semibold uppercase text-emerald-400">
+                    LIVE PUBLIC FEEDS
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleRefreshIntel}
+                    disabled={intelLoading}
+                    aria-label={km ? 'ផ្ទុកទិន្នន័យផ្ទាល់ឡើងវិញ' : 'Refresh live threat feeds'}
+                    className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#090C12] px-2 py-0.5 text-[10px] text-slate-300 hover:bg-slate-800 disabled:opacity-50"
+                  >
+                    <RefreshCw className={`h-3 w-3 ${intelLoading ? 'animate-spin' : ''}`} />
+                    <span>{km ? 'ផ្ទាល់' : 'Sync'}</span>
+                  </button>
+                  <span className="font-mono text-xs tabular-nums text-slate-400">
+                    {filteredGeoVectors.length} / {combinedGeoVectors.length} vectors
+                  </span>
+                </div>
               </div>
-              <p className="mt-0.5 text-xs text-slate-400">{t.network.geoTelemetrySub}</p>
+              <p className="mt-0.5 text-xs text-slate-400">
+                {km
+                  ? 'ទិន្នន័យពិតពី abuse.ch Feodo Tracker, SANS ISC DShield និង IP ដែលអ្នកបានពិនិត្យក្នុង Workspace នេះ។'
+                  : 'Real public botnet/scanner indicators (abuse.ch Feodo Tracker + SANS DShield) merged with any GeoIP lookups logged in this workspace.'}
+              </p>
 
               {/* Click-to-Filter Region / Hub Strip */}
               <div className="mt-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter telemetry by region or SOC hub">
                 <span className="mr-1 inline-flex items-center gap-1 text-[11px] text-slate-500">
                   <Filter className="h-3 w-3" />
-                  <span>{lang === 'km' ? 'តម្រង៖' : 'Filter:'}</span>
+                  <span>{km ? 'តម្រង៖' : 'Filter:'}</span>
                 </span>
                 {SOC_DEFENSE_HUBS.map((hub) => {
                   const active = regionFilter === hub.city;
@@ -283,7 +409,7 @@ export function NetworkPortsView({
                       className={`rounded border px-2 py-0.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
                         active
                           ? 'border-sky-400 bg-sky-500/20 text-sky-200'
-                          : 'border-slate-800 bg-[#0B1120] text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                          : 'border-slate-800 bg-[#090C12] text-slate-400 hover:border-slate-700 hover:text-slate-200'
                       }`}
                     >
                       {hub.city}
@@ -301,7 +427,7 @@ export function NetworkPortsView({
                       className={`rounded border px-2 py-0.5 text-[11px] transition-colors whitespace-nowrap ${
                         active
                           ? 'border-red-500/70 bg-red-950/40 text-red-200'
-                          : 'border-slate-800 bg-[#0B1120] text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                          : 'border-slate-800 bg-[#090C12] text-slate-400 hover:border-slate-700 hover:text-slate-200'
                       }`}
                     >
                       {country}
@@ -318,7 +444,7 @@ export function NetworkPortsView({
                     className="ml-auto inline-flex items-center gap-1 rounded border border-slate-700 px-2 py-0.5 text-[11px] text-slate-200 hover:bg-slate-800"
                   >
                     <X className="h-3 w-3" />
-                    <span>{lang === 'km' ? 'សម្អាត' : 'Clear'}</span>
+                    <span>{km ? 'សម្អាត' : 'Clear'}</span>
                   </button>
                 )}
               </div>
@@ -326,7 +452,7 @@ export function NetworkPortsView({
                 <p className="mt-2 text-[11px] text-orange-300">
                   {t.network.heatmapFilterHint}:{' '}
                   <strong>
-                    {lang === 'km' ? activeContinentMeta.labelKm : activeContinentMeta.labelEn}
+                    {km ? activeContinentMeta.labelKm : activeContinentMeta.labelEn}
                   </strong>{' '}
                   ({activeContinentMeta.totalMbps} Mbps)
                 </p>
@@ -365,7 +491,7 @@ export function NetworkPortsView({
                   {filteredGeoVectors.length === 0 ? (
                     <tr>
                       <td colSpan={3} className="px-4 py-8 text-center text-xs text-slate-400">
-                        {lang === 'km'
+                        {km
                           ? 'មិនមានទិន្នន័យវាយប្រហារត្រូវនឹងតម្រងនេះទេ។ ចុច “សម្អាត” ដើម្បីមើលទាំងអស់។'
                           : `No active vectors match ${
                               regionFilter ??
@@ -380,7 +506,7 @@ export function NetworkPortsView({
                       <tr
                         key={vec.id}
                         className={`transition-colors ${
-                          selected ? 'bg-slate-800/75' : 'hover:bg-slate-800/35'
+                          selected ? 'bg-[#172130]' : 'hover:bg-slate-800/35'
                         }`}
                       >
                         <td className="px-3.5 py-2.5">
@@ -425,25 +551,27 @@ export function NetworkPortsView({
             </div>
           </section>
         </div>
-      ) : !selectedNode ? (
-        <section className="rounded-lg border border-dashed border-slate-800 bg-[#111827] p-8 text-center">
+      )}
+
+      {/* Mode 3: Enterprise Scanned Domain Topology */}
+      {mapMode === 'topology' && (!selectedNode ? (
+        <section className="rounded-xl border border-dashed border-slate-800 bg-[#0E131B] p-8 text-center">
           <p className="text-sm font-medium text-slate-200">
-            {lang === 'km'
+            {km
               ? 'មិនទាន់មាន Domain ពិតបានស្កេនទេ'
               : 'No scanned domains to map yet'}
           </p>
           <p className="mt-1 text-xs text-slate-400">
-            {lang === 'km'
+            {km
               ? 'សូមស្កេន Domain ពិតក្នុង SSL / TLS Analyzer ដើម្បីបង្ហាញលើផែនទី Topology ដោយគ្មានទិន្នន័យសាកល្បង។'
               : 'Run a live domain audit in SSL / TLS Analyzer to populate this topology with real endpoints (demo *.internal hosts removed).'}
           </p>
         </section>
       ) : (
-        /* Mode 2: Real Scanned Domains Topology + Host Inspector */
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
           <section
             aria-label="Enterprise network topology map"
-            className="rounded-lg border border-slate-800/90 bg-[#111827] p-5 xl:col-span-7"
+            className="rounded-xl border border-slate-800 bg-[#0E131B] p-5 xl:col-span-7"
           >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-4">
               <div className="flex items-center gap-3 text-xs text-slate-400">
@@ -463,7 +591,7 @@ export function NetworkPortsView({
                 viewBox="0 0 860 340"
                 role="img"
                 aria-label="Interactive enterprise network topology graph"
-                className="h-auto w-full min-w-[640px] rounded-md border border-slate-800/70 bg-[#0B1120]"
+                className="h-auto w-full min-w-[640px] rounded-lg border border-slate-800 bg-[#090C12]"
               >
                 {[
                   { label: 'Edge', x: 25, w: 170 },
@@ -478,8 +606,8 @@ export function NetworkPortsView({
                       width={z.w}
                       height={308}
                       rx={6}
-                      fill="#0F172A"
-                      fillOpacity={0.55}
+                      fill="#0E131B"
+                      fillOpacity={0.7}
                       stroke="#1E293B"
                       strokeDasharray="4 4"
                     />
@@ -587,10 +715,10 @@ export function NetworkPortsView({
                   type="button"
                   onClick={() => setSelectedNodeId(node.id)}
                   aria-pressed={node.id === selectedNode.id}
-                  className={`rounded-md border px-2.5 py-1.5 text-center font-mono text-xs transition-colors duration-100 truncate ${
+                  className={`rounded-lg border px-2.5 py-1.5 text-center font-mono text-xs transition-colors duration-100 truncate ${
                     node.id === selectedNode.id
-                      ? 'border-sky-400 bg-sky-500/15 text-sky-200'
-                      : 'border-slate-800 bg-[#0B1120] text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                      ? 'border-cyan-400 bg-[#172130] text-cyan-200'
+                      : 'border-slate-800 bg-[#090C12] text-slate-400 hover:border-slate-700 hover:text-slate-200'
                   }`}
                 >
                   {node.hostname.split('.')[0]}
@@ -601,7 +729,7 @@ export function NetworkPortsView({
 
           <section
             aria-label="Selected host port exposures"
-            className="rounded-lg border border-slate-800/90 bg-[#111827] p-5 xl:col-span-5"
+            className="rounded-xl border border-slate-800 bg-[#0E131B] p-5 xl:col-span-5"
           >
             <div className="border-b border-slate-800/80 pb-4">
               <p className="text-xs text-slate-400">
@@ -647,13 +775,24 @@ export function NetworkPortsView({
             </div>
           </section>
         </div>
+      ))}
+
+      {(mapMode === 'globe' || mapMode === 'worldmap' || mapMode === 'intel') && (
+        <LiveGlobalThreatIntelPanel
+          data={liveIntel}
+          loading={intelLoading}
+          error={intelError}
+          onRefresh={handleRefreshIntel}
+          lang={lang}
+        />
       )}
 
       {/* Continent-Level GeoIP Threat Intensity Heatmap Matrix */}
+      {(mapMode === 'globe' || mapMode === 'worldmap' || mapMode === 'intel') && (
       <section
         aria-label={t.network.heatmapTitle}
         data-testid="continent-heatmap-panel"
-        className="rounded-lg border border-slate-800/90 bg-[#111827] p-5"
+        className="rounded-xl border border-slate-800 bg-[#0E131B] p-5"
       >
         <div className="flex flex-col gap-3 border-b border-slate-800/80 pb-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -707,7 +846,7 @@ export function NetworkPortsView({
                 className={`flex flex-col rounded-lg border p-3 text-left transition-colors ${
                   selected
                     ? 'border-orange-400 bg-orange-950/25 ring-1 ring-orange-400/40'
-                    : `${tierStyle.border} bg-[#0B1120] hover:border-slate-600`
+                    : `${tierStyle.border} bg-[#090C12] hover:border-slate-600`
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -722,7 +861,7 @@ export function NetworkPortsView({
                 </div>
 
                 <p className="mt-2 truncate text-xs font-semibold text-slate-100">
-                  {lang === 'km' ? region.labelKm : region.labelEn}
+                  {km ? region.labelKm : region.labelEn}
                 </p>
 
                 <div className="mt-2 flex items-baseline justify-between gap-1 font-mono tabular-nums">
@@ -747,7 +886,7 @@ export function NetworkPortsView({
                 <p className="mt-2 truncate text-[10px] text-slate-400">
                   {region.countries.length > 0
                     ? region.countries.join(', ')
-                    : lang === 'km'
+                    : km
                       ? 'គ្មានចរាចរណ៍វាយប្រហារ'
                       : 'No active attack traffic'}
                 </p>
@@ -756,11 +895,17 @@ export function NetworkPortsView({
           })}
         </div>
       </section>
+      )}
 
-      {/* Offline Port & Firewall Exposure Auditor */}
+      {/* Live WiFi & Broadband Speed Test + Multi-Port TCP Reachability Check + Port Auditor */}
+      {mapMode === 'topology' && (
+      <>
+      <WifiSpeedTestCard lang={lang} onRecordScan={onRecordScan} />
+      <LivePortCheckCard lang={lang} onRecordScan={onRecordScan} />
+
       <section
         aria-label="Offline port exposure and firewall manifest auditor"
-        className="rounded-lg border border-slate-800/90 bg-[#111827] p-5"
+        className="rounded-xl border border-slate-800 bg-[#0E131B] p-5"
       >
         <div className="border-b border-slate-800/80 pb-4">
           <h2 className="font-display text-base font-semibold text-slate-100">
@@ -775,7 +920,7 @@ export function NetworkPortsView({
         <div className="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-12">
           <form onSubmit={handleRunPortAudit} className="space-y-3 lg:col-span-5">
             <label htmlFor="port-manifest-input" className="block text-xs font-medium text-slate-300">
-              {lang === 'km' ? 'បញ្ជី Port / Service' : 'Port / Service Inventory Input'}
+              {km ? 'បញ្ជី Port / Service' : 'Port / Service Inventory Input'}
             </label>
             <textarea
               id="port-manifest-input"
@@ -783,7 +928,7 @@ export function NetworkPortsView({
               value={manifestInput}
               onChange={(e) => setManifestInput(e.target.value)}
               placeholder="22/tcp open ssh&#10;443/tcp open https&#10;6379/tcp open redis"
-              className="w-full rounded-md border border-slate-700 bg-[#0B1120] p-3 font-mono text-xs text-slate-200 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+              className="w-full rounded-lg border border-slate-800 bg-[#090C12] p-3 font-mono text-xs text-slate-200 placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
             />
             {inputError && (
               <p role="alert" className="text-xs text-red-400">
@@ -793,7 +938,7 @@ export function NetworkPortsView({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="submit"
-                className="inline-flex items-center gap-1.5 rounded-md bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400 whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-400 px-4 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-cyan-300 whitespace-nowrap"
               >
                 <Play className="h-3.5 w-3.5" />
                 <span>{t.network.auditButton}</span>
@@ -805,7 +950,7 @@ export function NetworkPortsView({
                   setAuditResult(auditPortManifest(SAMPLE_PORT_MANIFEST));
                   setInputError('');
                 }}
-                className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 px-3 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800 whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#090C12] px-3 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800 whitespace-nowrap"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 <span>{t.network.resetSample}</span>
@@ -826,10 +971,10 @@ export function NetworkPortsView({
               </div>
             </div>
 
-            <div className="overflow-x-auto rounded-md border border-slate-800/80">
+            <div className="overflow-x-auto rounded-lg border border-slate-800">
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="border-b border-slate-800 bg-[#0B1120] text-slate-400">
+                  <tr className="border-b border-slate-800 bg-[#090C12] text-slate-400">
                     <th className="px-3 py-2.5">Port</th>
                     <th className="px-3 py-2.5">Service</th>
                     <th className="px-3 py-2.5">Exposure</th>
@@ -860,7 +1005,7 @@ export function NetworkPortsView({
             </div>
 
             {auditResult.firewallRules.length > 0 && (
-              <div className="rounded-md border border-slate-800 bg-[#0B1120] p-3.5">
+              <div className="rounded-lg border border-slate-800 bg-[#090C12] p-3.5">
                 <div className="flex items-center justify-between">
                   <h3 className="text-xs font-semibold text-slate-200">
                     Generated UFW Firewall Hardening Rules
@@ -868,7 +1013,7 @@ export function NetworkPortsView({
                   <button
                     type="button"
                     onClick={handleCopyFirewallRules}
-                    className="inline-flex items-center gap-1.5 rounded px-2 py-1 text-xs font-medium text-sky-400 hover:bg-slate-800"
+                    className="inline-flex items-center gap-1.5 rounded px-2 py-1 text-xs font-medium text-cyan-400 hover:bg-slate-800"
                   >
                     {copiedRules ? (
                       <>
@@ -891,6 +1036,19 @@ export function NetworkPortsView({
           </div>
         </div>
       </section>
+      </>
+      )}
+
+      {wallboardFullscreen && (
+        <LiveThreatWallboard
+          vectors={combinedGeoVectors}
+          liveIntel={liveIntel}
+          fullscreen
+          onClose={() => setWallboardFullscreen(false)}
+          onRefreshIntel={handleRefreshIntel}
+          lang={lang}
+        />
+      )}
     </div>
   );
 }

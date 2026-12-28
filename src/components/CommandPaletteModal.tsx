@@ -267,7 +267,7 @@ export function CommandPaletteModal({
     >
       <div className="fixed inset-0" onClick={onClose} />
 
-      <div className="lg-glass relative z-10 w-full max-w-xl overflow-hidden rounded-[24px] shadow-2xl">
+      <div className="relative z-10 w-full max-w-xl overflow-hidden rounded-2xl border border-slate-800 bg-[#0E131B] shadow-2xl">
         <div className="flex items-center gap-3 border-b border-slate-800 px-4 py-3">
           <Search className="h-4 w-4 shrink-0 text-sky-400" />
           <input
@@ -313,7 +313,7 @@ export function CommandPaletteModal({
                     }`}
                   >
                     <span className="flex min-w-0 items-center gap-3">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-slate-700/80 bg-[#0B1120]">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-slate-700/80 bg-[#090C12]">
                         {renderIcon(item)}
                       </span>
                       <span className="min-w-0">
@@ -334,7 +334,7 @@ export function CommandPaletteModal({
           )}
         </ul>
 
-        <div className="flex items-center justify-between border-t border-slate-800 bg-[#0B1120] px-4 py-2 text-[11px] text-slate-500">
+        <div className="flex items-center justify-between border-t border-slate-800 bg-[#090C12] px-4 py-2 text-[11px] text-slate-500">
           <span>↑↓ Navigate · Enter Open · Esc Close</span>
           <span className="font-mono">Ctrl / ⌘ + K</span>
         </div>

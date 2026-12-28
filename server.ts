@@ -10,6 +10,7 @@ import path from 'node:path';
 import tls from 'node:tls';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import zlib from 'node:zlib';
 import express from 'express';
 import dotenv from 'dotenv';
 import {
@@ -28,6 +29,13 @@ import {
   type LiveSystemTelemetry,
 } from './src/lib/liveSecurityApis.ts';
 import {
+  normalizeCisaKev,
+  normalizeDshieldVectors,
+  normalizeFeodoVectors,
+  parseRssItems,
+  type LiveThreatIntelPayload,
+} from './src/lib/threatIntelLive.ts';
+import {
   getPortServiceName,
   parseListeningPortsOutput,
   validatePortList,
@@ -42,7 +50,8 @@ import {
 import {
   analyzeUsbDeviceIssues,
   parseAdbBatteryOutput,
-  parseAdbDevicesOutput,
+  parseAdbDevicesWithSerials,
+  parseFastbootDevicesOutput,
   parseIdeviceInfoOutput,
   parseLsusbOutput,
   parseMacUsbProfilerJson,
@@ -82,6 +91,13 @@ import {
   scoreAegisExposure,
   type AegisPathProbe,
 } from './src/lib/aegisZeroEngine.ts';
+import {
+  SlidingWindowRateLimiter,
+  buildDefensiveSecurityHeaders,
+  isPreviewOrLocalHostname,
+  redactSystemTelemetryForRemote,
+} from './src/lib/backendGuard.ts';
+import { parseRdapAbuseInfo, type AbuseContactResult } from './src/lib/abuseReport.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -94,22 +110,13 @@ const RUNTIME_DIR =
 const PORT = Number(process.env.PORT || 3000);
 const IS_PROD = process.env.NODE_ENV === 'production';
 
-// Simple sliding-window per-IP rate limit for /api/diagnose (15 lookups / 60s)
-const rateBuckets = new Map<string, number[]>();
+// Bounded, self-pruning sliding-window rate limiter across all /api routes
+const apiLimiter = new SlidingWindowRateLimiter(5000);
 const RATE_LIMIT = 15;
 const RATE_WINDOW_MS = 60_000;
 
 function isRateLimited(ipKey: string): boolean {
-  const now = Date.now();
-  const prev = rateBuckets.get(ipKey) ?? [];
-  const active = prev.filter((ts) => now - ts < RATE_WINDOW_MS);
-  if (active.length >= RATE_LIMIT) {
-    rateBuckets.set(ipKey, active);
-    return true;
-  }
-  active.push(now);
-  rateBuckets.set(ipKey, active);
-  return false;
+  return !apiLimiter.check('diagnose', ipKey, RATE_LIMIT, RATE_WINDOW_MS).allowed;
 }
 
 function isBlockedIpv4(ip: string): boolean {
@@ -441,10 +448,102 @@ async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
+  app.use((req, res, next) => {
+    const isHttpsProd = IS_PROD && (req.secure || req.headers['x-forwarded-proto'] === 'https');
+    const secHeaders = buildDefensiveSecurityHeaders(isHttpsProd);
+    for (const [k, v] of Object.entries(secHeaders)) {
+      if (v) res.setHeader(k, v);
+    }
+    next();
+  });
   app.use(express.json({ limit: '128kb' }));
 
+  // Zero-dependency gzip compression for /api JSON responses > 1 KB
+  app.use('/api', (req, res, next) => {
+    const acceptEnc = String(req.headers['accept-encoding'] || '');
+    if (!acceptEnc.includes('gzip')) {
+      next();
+      return;
+    }
+    const origJson = res.json.bind(res);
+    res.json = ((body: unknown) => {
+      if (res.headersSent || res.getHeader('Content-Encoding')) return origJson(body);
+      const jsonStr = JSON.stringify(body);
+      if (typeof jsonStr !== 'string' || jsonStr.length < 1024) {
+        return origJson(body);
+      }
+      zlib.gzip(Buffer.from(jsonStr, 'utf8'), (err, compressed) => {
+        if (err || res.headersSent) {
+          origJson(body);
+          return;
+        }
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Content-Encoding', 'gzip');
+        res.setHeader('Vary', 'Accept-Encoding');
+        res.setHeader('Content-Length', String(compressed.length));
+        res.end(compressed);
+      });
+      return res;
+    }) as typeof res.json;
+    next();
+  });
+
+  // Conditional weak-ETag JSON responder for cacheable read-only feeds (returns 304 Not Modified)
+  const sendCachedJson = (
+    req: express.Request,
+    res: express.Response,
+    payload: unknown,
+    maxAgeSec: number,
+    etagSeed?: string
+  ) => {
+    const basis = etagSeed ?? JSON.stringify(payload);
+    const hash = crypto.createHash('sha1').update(basis).digest('hex').slice(0, 16);
+    const etag = `W/"${hash}"`;
+    res.setHeader('ETag', etag);
+    res.setHeader(
+      'Cache-Control',
+      `public, max-age=${maxAgeSec}, stale-while-revalidate=${maxAgeSec * 2}`
+    );
+    if (req.headers['if-none-match'] === etag) {
+      res.status(304).end();
+      return;
+    }
+    res.json(payload);
+  };
+
   app.get('/api/health', (_req, res) => {
-    res.json({ status: 'ok', service: 'cyberverse' });
+    res.json({ status: 'ok', service: 'cyberverse', mode: 'web-app' });
+  });
+
+  // Honest runtime readiness & optimization status (zero secrets or PII)
+  app.get('/api/system/capabilities', (req, res) => {
+    const isLocal = isDirectLoopbackRequest(req);
+    const turnstileConfigured = Boolean(
+      (process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY || '').trim() ||
+        (process.env.VITE_CLOUDFLARE_TURNSTILE_SITE_KEY || '').trim() ||
+        process.env.NODE_ENV !== 'production'
+    );
+    res.json({
+      status: 'ok',
+      nodeVersion: process.version,
+      platform: os.platform(),
+      arch: os.arch(),
+      uptimeSeconds: Math.round(os.uptime()),
+      mode: isLocal ? 'local-web-app' : 'web-app',
+      localProbeAvailable: isLocal,
+      securityHeaders: true,
+      rateLimiter: 'bounded-sliding-window',
+      legalAbuseLookup: 'rdap.arin.net (RIR)',
+      compression: 'gzip',
+      turnstileConfigured,
+      cachedFeeds: {
+        threatIntel: Boolean(threatIntelCache && threatIntelCache.expiresAt > Date.now()),
+        desktopReleases: Boolean(desktopReleaseCache && desktopReleaseCache.expiresAt > Date.now()),
+        usbScan: Boolean(usbScanCache && usbScanCache.expiresAt > Date.now()),
+        mptcCheck: Boolean(mptcCheckCache && mptcCheckCache.expiresAt > Date.now()),
+      },
+      checkedAt: new Date().toISOString(),
+    });
   });
 
   // --- Anti-Bot / Anti-AI Human Verification (Cloudflare Turnstile + Cryptographic HMAC Fallback) ---
@@ -484,10 +583,7 @@ async function startServer() {
       .split(':')[0]
       .toLowerCase();
     const currentHostname = forwardedHost || (req.hostname || 'localhost').toLowerCase();
-    const isDevOrLocalHost =
-      currentHostname === 'localhost' ||
-      currentHostname === '127.0.0.1' ||
-      currentHostname.startsWith('ais-dev-');
+    const isDevOrLocalHost = isPreviewOrLocalHostname(currentHostname);
     const siteKey = isDevOrLocalHost ? universalSiteKey : customSiteKey || universalSiteKey;
     const diagnostic =
       !isDevOrLocalHost && customSiteKey && !customSecret
@@ -577,7 +673,15 @@ async function startServer() {
 
       const customSecret = (process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY || '').trim();
       const testSecret = '1x0000000000000000000000000000000AA';
-      const secretsToTry = [customSecret, testSecret].filter(Boolean);
+      const forwardedHost = String(req.headers['x-forwarded-host'] || '')
+        .split(',')[0]
+        .trim()
+        .split(':')[0]
+        .toLowerCase();
+      const currentHostname = forwardedHost || (req.hostname || 'localhost').toLowerCase();
+      const isDevOrLocalHost = isPreviewOrLocalHostname(currentHostname);
+      // In production on custom domains, always verify strictly against the real configured secret.
+      const secretsToTry = isDevOrLocalHost ? [testSecret] : customSecret ? [customSecret] : [testSecret];
 
       let verified = false;
       let lastHostname: string | undefined;
@@ -894,19 +998,33 @@ async function startServer() {
     }
   });
 
-  // Real read-only host OS telemetry (zero shell execution, works on Windows, Linux, and macOS)
+  // Real read-only host OS telemetry (zero shell execution, redacts private MAC/hostname for remote web callers)
   const sysRateBuckets = new Map<string, number[]>();
   const isGenericRateLimited = (buckets: Map<string, number[]>, ipKey: string, limit: number): boolean => {
-    const now = Date.now();
-    const prev = buckets.get(ipKey) ?? [];
-    const active = prev.filter((ts) => now - ts < RATE_WINDOW_MS);
-    if (active.length >= limit) {
-      buckets.set(ipKey, active);
-      return true;
-    }
-    active.push(now);
-    buckets.set(ipKey, active);
-    return false;
+    const scope = String(
+      buckets === humanRateBuckets
+        ? 'human'
+        : buckets === sysRateBuckets
+          ? 'sys'
+          : buckets === geoRateBuckets
+            ? 'geo'
+            : buckets === cveRateBuckets
+              ? 'cve'
+              : buckets === portCheckBuckets
+                ? 'port'
+                : buckets === localDiagBuckets
+                  ? 'local'
+                  : buckets === webhookRateBuckets
+                    ? 'webhook'
+                    : buckets === speedRateBuckets
+                      ? 'speed'
+                      : buckets === aegisRateBuckets
+                        ? 'aegis'
+                        : buckets === threatIntelRateBuckets
+                          ? 'intel'
+                          : 'default'
+    );
+    return !apiLimiter.check(scope, ipKey, limit, RATE_WINDOW_MS).allowed;
   };
 
   app.get('/api/system/live', (req, res) => {
@@ -961,7 +1079,7 @@ async function startServer() {
       sampledAt: new Date().toISOString(),
     };
 
-    res.json(payload);
+    res.json(redactSystemTelemetryForRemote(payload, isDirectLoopbackRequest(req)));
   });
 
   // Real public IP GeoIP, ASN/ISP, and Reverse DNS PTR lookup (strictly blocks private/loopback/reserved IPs)
@@ -1034,6 +1152,91 @@ async function startServer() {
       res.json(payload);
     } catch {
       res.status(502).json({ error: 'Unable to reach GeoIP intelligence provider right now.' });
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+
+  // Strictly legal, defensive RDAP abuse-contact lookup (for ISP/CERT reporting — zero retaliation)
+  const abuseContactCache = new Map<string, { expiresAt: number; data: AbuseContactResult }>();
+  app.post('/api/defense/abuse-contact', async (req, res) => {
+    const clientIp = req.ip || 'unknown';
+    if (!apiLimiter.check('abuse', clientIp, 15, RATE_WINDOW_MS).allowed) {
+      res.status(429).json({ error: 'Too many abuse-contact lookups. Please wait a minute.' });
+      return;
+    }
+
+    const rawIp = typeof req.body?.ip === 'string' ? req.body.ip : '';
+    const incidentNote = typeof req.body?.incidentNote === 'string' ? req.body.incidentNote.slice(0, 280) : undefined;
+    const check = validatePublicIp(rawIp);
+    if (!check.ok) {
+      res.status(400).json({ error: check.error });
+      return;
+    }
+
+    const now = Date.now();
+    const cached = abuseContactCache.get(check.ip);
+    if (!incidentNote && cached && cached.expiresAt > now) {
+      sendCachedJson(req, res, { ...cached.data, cached: true }, 300, `abuse:${check.ip}:${cached.data.checkedAt}`);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    const rdapEndpoints = [
+      `https://rdap.arin.net/registry/ip/${encodeURIComponent(check.ip)}`,
+      `https://rdap.apnic.net/ip/${encodeURIComponent(check.ip)}`,
+      `https://rdap.db.ripe.net/ip/${encodeURIComponent(check.ip)}`,
+    ];
+    try {
+      const reversePromise = dns.reverse(check.ip).catch(() => [] as string[]);
+      let rdapJson: unknown = null;
+      let lastStatus = 502;
+      for (const endpoint of rdapEndpoints) {
+        try {
+          const rdapRes = await fetch(endpoint, {
+            method: 'GET',
+            redirect: 'follow',
+            signal: controller.signal,
+            headers: {
+              'User-Agent': 'CyberVerse-Defensive-Reporting/1.0',
+              Accept: 'application/rdap+json, application/json',
+            },
+          });
+          if (rdapRes.ok) {
+            rdapJson = await rdapRes.json();
+            break;
+          }
+          lastStatus = rdapRes.status;
+        } catch {
+          // Try next authoritative RIR RDAP endpoint
+        }
+      }
+
+      if (!rdapJson) {
+        res.status(502).json({ error: `Official RIR RDAP registry returned HTTP ${lastStatus}.` });
+        return;
+      }
+
+      const reverseRes = await reversePromise;
+      const parsed = parseRdapAbuseInfo(
+        check.ip,
+        rdapJson,
+        reverseRes[0] ? String(reverseRes[0]).slice(0, 180) : null,
+        incidentNote
+      );
+
+      // Keep cache bounded
+      if (abuseContactCache.size > 500) {
+        const oldestKey = abuseContactCache.keys().next().value;
+        if (oldestKey) abuseContactCache.delete(oldestKey);
+      }
+      if (!incidentNote) {
+        abuseContactCache.set(check.ip, { expiresAt: now + 15 * 60_000, data: parsed });
+      }
+      res.json(parsed);
+    } catch {
+      res.status(502).json({ error: 'Unable to reach official RIR RDAP registries right now.' });
     } finally {
       clearTimeout(timer);
     }
@@ -1501,143 +1704,197 @@ async function startServer() {
     });
   });
 
-  // Read-only, loopback-only real USB / iOS / iPadOS / Android device scanner
+  // Read-only, loopback-only real USB / iOS / iPadOS / Android device scanner with 3s coalescing cache
+  let usbScanCache: { expiresAt: number; payload: Record<string, unknown> } | null = null;
+  let usbScanInFlight: Promise<Record<string, unknown>> | null = null;
+
   app.get('/api/mobile/usb-scan', async (req, res) => {
     if (!enforceLocalOnly(req, res, 15)) return;
 
-    const platform = os.platform();
-    const notes: string[] = [];
-    const devices: RealConnectedDevice[] = [];
-    const toolsAvailable: UsbHostProbeTools = {
-      adb: false,
-      ideviceId: false,
-      ideviceInfo: false,
-      lsusb: false,
-      systemProfiler: false,
-      powershell: false,
+    const forceRefresh = req.query.refresh === '1';
+    const now = Date.now();
+    if (!forceRefresh && usbScanCache && usbScanCache.expiresAt > now) {
+      res.json({ ...usbScanCache.payload, cached: true });
+      return;
+    }
+
+    if (!forceRefresh && usbScanInFlight) {
+      const shared = await usbScanInFlight;
+      res.json({ ...shared, cached: true });
+      return;
+    }
+
+    const runScan = async (): Promise<Record<string, unknown>> => {
+      const platform = os.platform();
+      const notes: string[] = [];
+      const devices: RealConnectedDevice[] = [];
+      const toolsAvailable: UsbHostProbeTools = {
+        adb: false,
+        fastboot: false,
+        ideviceId: false,
+        ideviceInfo: false,
+        lsusb: false,
+        systemProfiler: false,
+        powershell: false,
+        usbmuxd: platform === 'linux' ? false : undefined,
+      };
+
+      const [adbVer, fastbootVer, idevIdVer, idevInfoVer, usbmuxCheck] = await Promise.all([
+        runReadOnly('adb', ['version'], 2500),
+        runReadOnly('fastboot', ['--version'], 2500),
+        runReadOnly('idevice_id', ['--version'], 2500),
+        runReadOnly('ideviceinfo', ['--version'], 2500),
+        platform === 'linux'
+          ? runReadOnly('pgrep', ['-x', 'usbmuxd'], 2000)
+          : Promise.resolve({ ok: false, out: '' }),
+      ]);
+      toolsAvailable.adb = adbVer.ok || Boolean(adbVer.out);
+      toolsAvailable.fastboot = fastbootVer.ok || Boolean(fastbootVer.out);
+      toolsAvailable.ideviceId = idevIdVer.ok || Boolean(idevIdVer.out);
+      toolsAvailable.ideviceInfo = idevInfoVer.ok || Boolean(idevInfoVer.out);
+      if (platform === 'linux') {
+        toolsAvailable.usbmuxd = usbmuxCheck.ok && Boolean(usbmuxCheck.out.trim());
+      }
+
+      // 1. Probe Android devices via ADB (multi-device safe `-s <serial>`, never leak rawSerial)
+      if (toolsAvailable.adb) {
+        const adbRes = await runReadOnly('adb', ['devices', '-l'], 4000);
+        const adbEntries = parseAdbDevicesWithSerials(adbRes.out);
+        for (const entry of adbEntries) {
+          const dev = entry.device;
+          if (dev.mode === 'adb' && /^[A-Za-z0-9._:-]{1,64}$/.test(entry.rawSerial)) {
+            const targetArgs = ['-s', entry.rawSerial];
+            const [osRel, patchRes, battRes] = await Promise.all([
+              runReadOnly('adb', [...targetArgs, 'shell', 'getprop', 'ro.build.version.release'], 3000),
+              runReadOnly('adb', [...targetArgs, 'shell', 'getprop', 'ro.build.version.security_patch'], 3000),
+              runReadOnly('adb', [...targetArgs, 'shell', 'dumpsys', 'battery'], 3000),
+            ]);
+            const batt = parseAdbBatteryOutput(battRes.out);
+            dev.osVersion = osRel.out ? `Android ${osRel.out.split(/\r?\n/)[0].trim()}` : undefined;
+            if (patchRes.out) {
+              dev.rawSummary = `${dev.rawSummary} · patch ${patchRes.out.split(/\r?\n/)[0].trim()}`;
+            }
+            dev.batteryPct = batt.batteryPct;
+            dev.temperatureC = batt.temperatureC;
+            dev.batteryCharging = batt.batteryCharging;
+          }
+          devices.push(dev);
+        }
+        if (adbEntries.length === 0) {
+          notes.push('ADB is installed, but no Android devices responded over USB debugging.');
+        }
+      }
+
+      // 1b. Probe Android devices waiting in fastboot bootloader mode
+      if (toolsAvailable.fastboot) {
+        const fbRes = await runReadOnly('fastboot', ['devices'], 3000);
+        if (fbRes.out) {
+          devices.push(...parseFastbootDevicesOutput(fbRes.out));
+        }
+      }
+
+      // 2. Probe iPhone / iPad via libimobiledevice (read-only + trust validation + disk usage)
+      if (toolsAvailable.ideviceId) {
+        const idListRes = await runReadOnly('idevice_id', ['-l'], 3500);
+        const udids = idListRes.out
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .filter((line) => /^[0-9A-Za-z-]{8,64}$/.test(line))
+          .slice(0, 6);
+
+        for (const udid of udids) {
+          const entry: RealConnectedDevice = {
+            id: `ios-${udid.slice(0, 6)}`,
+            source: 'libimobiledevice',
+            vendorIdHex: '0x05AC',
+            vendorName: 'Apple Inc.',
+            productName: 'iPhone / iPad',
+            osFamily: 'ios',
+            mode: 'normal',
+            serialMasked: `${udid.slice(0, 3)}•••${udid.slice(-3)}`,
+            isPhoneOrTablet: true,
+            rawSummary: 'Detected via libimobiledevice',
+          };
+          const pairRes = await runReadOnly('idevicepair', ['-u', udid, 'validate'], 2500);
+          if (pairRes.out && /not paired|trust|passcode/i.test(pairRes.out)) {
+            entry.mode = 'unauthorized';
+            entry.rawSummary = 'Apple device needs Trust confirmation on screen';
+          }
+          if (toolsAvailable.ideviceInfo && entry.mode !== 'unauthorized') {
+            const [infoRes, battInfoRes, diskInfoRes] = await Promise.all([
+              runReadOnly('ideviceinfo', ['-u', udid], 4000),
+              runReadOnly('ideviceinfo', ['-u', udid, '-q', 'com.apple.mobile.battery'], 3000),
+              runReadOnly('ideviceinfo', ['-u', udid, '-q', 'com.apple.disk_usage'], 3000),
+            ]);
+            const parsed = parseIdeviceInfoOutput(`${infoRes.out}\n${battInfoRes.out}\n${diskInfoRes.out}`);
+            if (parsed.productName) entry.productName = parsed.productName;
+            if (parsed.modelCode) entry.modelCode = parsed.modelCode;
+            if (parsed.osVersion) entry.osVersion = parsed.osVersion;
+            if (parsed.serialMasked) entry.serialMasked = parsed.serialMasked;
+            entry.batteryPct = parsed.batteryPct ?? null;
+            entry.batteryCycles = parsed.batteryCycles ?? null;
+            entry.batteryCharging = parsed.batteryCharging ?? null;
+            entry.storageTotalGb = parsed.storageTotalGb ?? null;
+            entry.storageUsedGb = parsed.storageUsedGb ?? null;
+            if (parsed.osVersion) {
+              entry.rawSummary = `${entry.osVersion}${entry.modelCode ? ` · ${entry.modelCode}` : ''}`;
+            }
+          }
+          devices.push(entry);
+        }
+        if (udids.length === 0) {
+          notes.push('libimobiledevice is installed, but no trusted iPhone/iPad was detected.');
+        }
+      }
+
+      // 3. Raw OS USB bus enumeration (catches DFU / Recovery / Fastboot / locked phones / serial adapters)
+      if (platform === 'linux') {
+        const lsusbRes = await runReadOnly('lsusb', [], 3500);
+        toolsAvailable.lsusb = lsusbRes.ok || Boolean(lsusbRes.out);
+        if (lsusbRes.out) {
+          devices.push(...parseLsusbOutput(lsusbRes.out));
+        } else {
+          notes.push('lsusb not available (install usbutils on Linux to inspect raw USB buses).');
+        }
+      } else if (platform === 'darwin') {
+        const macRes = await runReadOnly('system_profiler', ['SPUSBDataType', '-json'], 5000);
+        toolsAvailable.systemProfiler = macRes.ok || Boolean(macRes.out);
+        if (macRes.out) {
+          devices.push(...parseMacUsbProfilerJson(macRes.out));
+        }
+      } else if (platform === 'win32') {
+        const psCmd =
+          'Get-PnpDevice -PresentOnly | Where-Object { $_.InstanceId -match "^USB\\\\VID_" } | Select-Object Status, FriendlyName, InstanceId | ConvertTo-Json -Compress';
+        const winRes = await runReadOnly('powershell', ['-NoProfile', '-NonInteractive', '-Command', psCmd], 6000);
+        toolsAvailable.powershell = winRes.ok || Boolean(winRes.out);
+        if (winRes.out) {
+          devices.push(...parseWindowsPnpUsbJson(winRes.out));
+        }
+      }
+
+      const issues = analyzeUsbDeviceIssues(devices, toolsAvailable);
+
+      return {
+        ok: true,
+        localOnly: false,
+        platform,
+        cached: false,
+        checkedAt: new Date().toISOString(),
+        toolsAvailable,
+        devices,
+        issues,
+        notes,
+      };
     };
 
-    const [adbVer, idevIdVer, idevInfoVer] = await Promise.all([
-      runReadOnly('adb', ['version'], 2500),
-      runReadOnly('idevice_id', ['--version'], 2500),
-      runReadOnly('ideviceinfo', ['--version'], 2500),
-    ]);
-    toolsAvailable.adb = adbVer.ok || Boolean(adbVer.out);
-    toolsAvailable.ideviceId = idevIdVer.ok || Boolean(idevIdVer.out);
-    toolsAvailable.ideviceInfo = idevInfoVer.ok || Boolean(idevInfoVer.out);
-
-    // 1. Probe Android devices via ADB (read-only)
-    if (toolsAvailable.adb) {
-      const adbRes = await runReadOnly('adb', ['devices', '-l'], 4000);
-      const adbList = parseAdbDevicesOutput(adbRes.out);
-      for (const dev of adbList) {
-        if (dev.mode === 'adb') {
-          const [osRel, patchRes, battRes] = await Promise.all([
-            runReadOnly('adb', ['shell', 'getprop', 'ro.build.version.release'], 3000),
-            runReadOnly('adb', ['shell', 'getprop', 'ro.build.version.security_patch'], 3000),
-            runReadOnly('adb', ['shell', 'dumpsys', 'battery'], 3000),
-          ]);
-          const batt = parseAdbBatteryOutput(battRes.out);
-          dev.osVersion = osRel.out ? `Android ${osRel.out.split(/\r?\n/)[0].trim()}` : undefined;
-          if (patchRes.out) {
-            dev.rawSummary = `${dev.rawSummary} · patch ${patchRes.out.split(/\r?\n/)[0].trim()}`;
-          }
-          dev.batteryPct = batt.batteryPct;
-          dev.temperatureC = batt.temperatureC;
-          dev.batteryCharging = batt.batteryCharging;
-        }
-        devices.push(dev);
-      }
-      if (adbList.length === 0) {
-        notes.push('ADB is installed, but no Android devices responded over USB debugging.');
-      }
+    usbScanInFlight = runScan();
+    try {
+      const result = await usbScanInFlight;
+      usbScanCache = { expiresAt: Date.now() + 3_000, payload: result };
+      res.json(result);
+    } finally {
+      usbScanInFlight = null;
     }
-
-    // 2. Probe iPhone / iPad via libimobiledevice (read-only)
-    if (toolsAvailable.ideviceId) {
-      const idListRes = await runReadOnly('idevice_id', ['-l'], 3500);
-      const udids = idListRes.out
-        .split(/\r?\n/)
-        .map((line) => line.trim())
-        .filter((line) => /^[0-9A-Za-z-]{8,64}$/.test(line))
-        .slice(0, 6);
-
-      for (const udid of udids) {
-        const entry: RealConnectedDevice = {
-          id: `ios-${udid.slice(0, 6)}`,
-          source: 'libimobiledevice',
-          vendorIdHex: '0x05AC',
-          vendorName: 'Apple Inc.',
-          productName: 'iPhone / iPad',
-          osFamily: 'ios',
-          mode: 'normal',
-          serialMasked: `${udid.slice(0, 3)}•••${udid.slice(-3)}`,
-          isPhoneOrTablet: true,
-          rawSummary: 'Detected via libimobiledevice',
-        };
-        if (toolsAvailable.ideviceInfo) {
-          const [infoRes, battInfoRes] = await Promise.all([
-            runReadOnly('ideviceinfo', ['-u', udid], 4000),
-            runReadOnly('ideviceinfo', ['-u', udid, '-q', 'com.apple.mobile.battery'], 3000),
-          ]);
-          const parsed = parseIdeviceInfoOutput(`${infoRes.out}\n${battInfoRes.out}`);
-          if (parsed.productName) entry.productName = parsed.productName;
-          if (parsed.modelCode) entry.modelCode = parsed.modelCode;
-          if (parsed.osVersion) entry.osVersion = parsed.osVersion;
-          if (parsed.serialMasked) entry.serialMasked = parsed.serialMasked;
-          entry.batteryPct = parsed.batteryPct ?? null;
-          entry.batteryCycles = parsed.batteryCycles ?? null;
-          entry.batteryCharging = parsed.batteryCharging ?? null;
-          entry.storageTotalGb = parsed.storageTotalGb ?? null;
-          entry.storageUsedGb = parsed.storageUsedGb ?? null;
-          if (parsed.osVersion) {
-            entry.rawSummary = `${entry.osVersion}${entry.modelCode ? ` · ${entry.modelCode}` : ''}`;
-          }
-        }
-        devices.push(entry);
-      }
-      if (udids.length === 0) {
-        notes.push('libimobiledevice is installed, but no trusted iPhone/iPad was detected.');
-      }
-    }
-
-    // 3. Raw OS USB bus enumeration (catches DFU / Recovery / Fastboot / locked phones / serial adapters)
-    if (platform === 'linux') {
-      const lsusbRes = await runReadOnly('lsusb', [], 3500);
-      toolsAvailable.lsusb = lsusbRes.ok || Boolean(lsusbRes.out);
-      if (lsusbRes.out) {
-        devices.push(...parseLsusbOutput(lsusbRes.out));
-      } else {
-        notes.push('lsusb not available (install usbutils on Linux to inspect raw USB buses).');
-      }
-    } else if (platform === 'darwin') {
-      const macRes = await runReadOnly('system_profiler', ['SPUSBDataType', '-json'], 5000);
-      toolsAvailable.systemProfiler = macRes.ok || Boolean(macRes.out);
-      if (macRes.out) {
-        devices.push(...parseMacUsbProfilerJson(macRes.out));
-      }
-    } else if (platform === 'win32') {
-      const psCmd =
-        'Get-PnpDevice -PresentOnly | Where-Object { $_.InstanceId -match "^USB\\\\VID_" } | Select-Object Status, FriendlyName, InstanceId | ConvertTo-Json -Compress';
-      const winRes = await runReadOnly('powershell', ['-NoProfile', '-NonInteractive', '-Command', psCmd], 6000);
-      toolsAvailable.powershell = winRes.ok || Boolean(winRes.out);
-      if (winRes.out) {
-        devices.push(...parseWindowsPnpUsbJson(winRes.out));
-      }
-    }
-
-    const issues = analyzeUsbDeviceIssues(devices, toolsAvailable);
-
-    res.json({
-      ok: true,
-      localOnly: false,
-      platform,
-      checkedAt: new Date().toISOString(),
-      toolsAvailable,
-      devices,
-      issues,
-      notes,
-    });
   });
 
   // Cached public GitHub Release lookup for 1-click physical desktop app downloads
@@ -1648,7 +1905,7 @@ async function startServer() {
     const force = req.query.refresh === '1';
     const now = Date.now();
     if (!force && desktopReleaseCache && desktopReleaseCache.expiresAt > now) {
-      res.json(desktopReleaseCache.payload);
+      sendCachedJson(req, res, desktopReleaseCache.payload, 60);
       return;
     }
 
@@ -1771,7 +2028,7 @@ async function startServer() {
         checkedAt: new Date().toISOString(),
       };
       desktopReleaseCache = { expiresAt: now + 5 * 60 * 1000, payload };
-      res.json(payload);
+      sendCachedJson(req, res, payload, 60);
     } catch {
       res.json({
         ok: false,
@@ -2243,13 +2500,18 @@ async function startServer() {
           ? runReadOnly('speedtest', ['--version'], 2000)
           : Promise.resolve({ ok: false, out: '' }),
       ]);
-      res.json({
-        query,
-        servers,
-        localCliAvailable: Boolean(cliCheck.ok && cliCheck.out),
-        isDirectLocalhost: isDirectLoopbackRequest(req),
-        fetchedAt: new Date().toISOString(),
-      });
+      sendCachedJson(
+        req,
+        res,
+        {
+          query,
+          servers,
+          localCliAvailable: Boolean(cliCheck.ok && cliCheck.out),
+          isDirectLocalhost: isDirectLoopbackRequest(req),
+          fetchedAt: new Date().toISOString(),
+        },
+        30
+      );
     } catch (err) {
       res.status(502).json({
         error: err instanceof Error ? err.message : 'Unable to reach Ookla Speedtest server directory right now.',
@@ -2415,10 +2677,16 @@ async function startServer() {
     res.json(result);
   });
 
+  let mptcCheckCache: { expiresAt: number; payload: MptcCheckResult } | null = null;
   app.get('/api/speedtest/mptc-check', async (req, res) => {
     const clientIp = req.ip || 'unknown';
     if (isGenericRateLimited(speedRateBuckets, clientIp, 15)) {
       res.status(429).json({ error: 'Too many MPTC portal checks. Please wait a moment.' });
+      return;
+    }
+
+    if (req.query.refresh !== '1' && mptcCheckCache && mptcCheckCache.expiresAt > Date.now()) {
+      sendCachedJson(req, res, mptcCheckCache.payload, 60, `mptc:${mptcCheckCache.payload.checkedAt}`);
       return;
     }
 
@@ -2489,7 +2757,8 @@ async function startServer() {
       probes,
       checkedAt: new Date().toISOString(),
     };
-    res.json(payload);
+    mptcCheckCache = { expiresAt: Date.now() + 3 * 60_000, payload };
+    sendCachedJson(req, res, payload, 60, `mptc:${payload.checkedAt}`);
   });
 
   app.post('/api/speedtest/local-cli', async (req, res) => {
@@ -2583,7 +2852,10 @@ async function startServer() {
               upstream.destroy();
             }
           });
+          let settled = false;
           const finalize = () => {
+            if (settled) return;
+            settled = true;
             resolve({
               reachable: true,
               statusCode: upstream.statusCode ?? null,
@@ -2729,6 +3001,201 @@ async function startServer() {
     }
   });
 
+  // Legal public global threat intelligence & security news aggregator (keyless, 10-min cache)
+  const threatIntelRateBuckets = new Map<string, number[]>();
+  let threatIntelCache: { data: LiveThreatIntelPayload; expiresAt: number } | null = null;
+  let threatIntelInFlight: Promise<LiveThreatIntelPayload> | null = null;
+  const THREAT_INTEL_TTL_MS = 10 * 60_000;
+
+  const fetchTextWithTimeout = async (url: string, timeoutMs = 8000): Promise<string | null> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const resp = await fetch(url, {
+        method: 'GET',
+        signal: controller.signal,
+        headers: {
+          'User-Agent': 'CyberVerse-Defense-Suite/1.0 (+defensive-threat-intel)',
+          Accept: 'application/json, application/xml, text/xml, */*;q=0.5',
+        },
+      });
+      if (!resp.ok) return null;
+      return await resp.text();
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  const fetchAllLiveThreatFeeds = async (): Promise<LiveThreatIntelPayload> => {
+    const today = new Date().toISOString().slice(0, 10);
+    const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+
+    const [kevText, feodoText, dshieldTodayText, sansRssText, thnRssText, bleepingRssText, cisaAdvText] =
+      await Promise.all([
+        fetchTextWithTimeout(
+          'https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json',
+          10_000
+        ),
+        fetchTextWithTimeout('https://feodotracker.abuse.ch/downloads/ipblocklist.json', 8_000),
+        fetchTextWithTimeout(`https://isc.sans.edu/api/sources/attacks/20/${today}?json`, 8_000),
+        fetchTextWithTimeout('https://isc.sans.edu/rssfeed.xml', 8_000),
+        fetchTextWithTimeout('https://feeds.feedburner.com/TheHackersNews', 8_000),
+        fetchTextWithTimeout('https://www.bleepingcomputer.com/feed/', 8_000),
+        fetchTextWithTimeout('https://www.cisa.gov/cybersecurity-advisories/all.xml', 8_000),
+      ]);
+
+    let dshieldText = dshieldTodayText;
+    if (!dshieldText || dshieldText.trim() === '[]') {
+      dshieldText = await fetchTextWithTimeout(
+        `https://isc.sans.edu/api/sources/attacks/20/${yesterday}?json`,
+        8_000
+      );
+    }
+
+    let kevTotal = 0;
+    let cisaKev: LiveThreatIntelPayload['cisaKev'] = [];
+    if (kevText) {
+      try {
+        const parsed = normalizeCisaKev(JSON.parse(kevText), 14);
+        kevTotal = parsed.total;
+        cisaKev = parsed.items;
+      } catch {
+        // Ignore malformed upstream JSON
+      }
+    }
+
+    let feodoVectors: LiveThreatIntelPayload['vectors'] = [];
+    if (feodoText) {
+      try {
+        feodoVectors = normalizeFeodoVectors(JSON.parse(feodoText), 16);
+      } catch {
+        // Ignore malformed upstream JSON
+      }
+    }
+
+    let dshieldVectors: LiveThreatIntelPayload['vectors'] = [];
+    if (dshieldText) {
+      try {
+        dshieldVectors = normalizeDshieldVectors(JSON.parse(dshieldText), undefined, 14);
+      } catch {
+        // Ignore malformed upstream JSON
+      }
+    }
+
+    const sansNews = sansRssText ? parseRssItems(sansRssText, 'SANS ISC', 5) : [];
+    const thnNews = thnRssText ? parseRssItems(thnRssText, 'The Hacker News', 6) : [];
+    const bleepingNews = bleepingRssText ? parseRssItems(bleepingRssText, 'BleepingComputer', 5) : [];
+    const cisaAdvNews = cisaAdvText ? parseRssItems(cisaAdvText, 'CISA Advisories', 5) : [];
+    const seenNewsLinks = new Set<string>();
+    const news = [...sansNews, ...thnNews, ...bleepingNews, ...cisaAdvNews]
+      .filter((story) => {
+        if (seenNewsLinks.has(story.link)) return false;
+        seenNewsLinks.add(story.link);
+        return true;
+      })
+      .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+
+    const sources: LiveThreatIntelPayload['sources'] = [
+      {
+        id: 'cisa-kev',
+        name: 'CISA KEV Catalog',
+        status: cisaKev.length > 0 ? 'ok' : 'unavailable',
+        count: kevTotal,
+        attributionUrl: 'https://www.cisa.gov/known-exploited-vulnerabilities-catalog',
+      },
+      {
+        id: 'feodo',
+        name: 'abuse.ch Feodo Tracker',
+        status: feodoVectors.length > 0 ? 'ok' : 'degraded',
+        count: feodoVectors.length,
+        attributionUrl: 'https://feodotracker.abuse.ch/',
+      },
+      {
+        id: 'dshield',
+        name: 'SANS ISC DShield',
+        status: dshieldVectors.length > 0 ? 'ok' : 'unavailable',
+        count: dshieldVectors.length,
+        attributionUrl: 'https://isc.sans.edu/',
+      },
+      {
+        id: 'sans-isc-rss',
+        name: 'SANS ISC Diary RSS',
+        status: sansNews.length > 0 ? 'ok' : 'unavailable',
+        count: sansNews.length,
+        attributionUrl: 'https://isc.sans.edu/',
+      },
+      {
+        id: 'thn-rss',
+        name: 'The Hacker News RSS',
+        status: thnNews.length > 0 ? 'ok' : 'unavailable',
+        count: thnNews.length,
+        attributionUrl: 'https://thehackernews.com/',
+      },
+    ];
+    if (bleepingNews.length > 0) {
+      sources.push({
+        id: 'bleeping-rss',
+        name: 'BleepingComputer RSS',
+        status: 'ok',
+        count: bleepingNews.length,
+        attributionUrl: 'https://www.bleepingcomputer.com/',
+      });
+    }
+    if (cisaAdvNews.length > 0) {
+      sources.push({
+        id: 'cisa-adv-rss',
+        name: 'CISA Advisories',
+        status: 'ok',
+        count: cisaAdvNews.length,
+        attributionUrl: 'https://www.cisa.gov/news-events/cybersecurity-advisories',
+      });
+    }
+
+    return {
+      fetchedAt: new Date().toISOString(),
+      cached: false,
+      sources,
+      vectors: [...feodoVectors, ...dshieldVectors],
+      cisaKev,
+      news: news.slice(0, 16),
+      kevTotalCount: kevTotal,
+    };
+  };
+
+  const getOrRefreshThreatIntel = async (forceRefresh = false): Promise<LiveThreatIntelPayload> => {
+    const now = Date.now();
+    if (!forceRefresh && threatIntelCache && threatIntelCache.expiresAt > now) {
+      return { ...threatIntelCache.data, cached: true };
+    }
+    if (!forceRefresh && threatIntelInFlight) {
+      const shared = await threatIntelInFlight;
+      return { ...shared, cached: true };
+    }
+    threatIntelInFlight = fetchAllLiveThreatFeeds();
+    try {
+      const payload = await threatIntelInFlight;
+      threatIntelCache = { data: payload, expiresAt: Date.now() + THREAT_INTEL_TTL_MS };
+      return payload;
+    } finally {
+      threatIntelInFlight = null;
+    }
+  };
+
+  app.get('/api/threat-intel/live', async (req, res) => {
+    const clientIp = req.ip || 'unknown';
+    if (isGenericRateLimited(threatIntelRateBuckets, clientIp, 30)) {
+      res.status(429).json({ error: 'Too many threat feed requests. Please wait a minute.' });
+      return;
+    }
+
+    const forceRefresh = req.query.refresh === '1';
+    const payload = await getOrRefreshThreatIntel(forceRefresh);
+    const seed = `ti:${payload.fetchedAt}:${payload.kevTotalCount}:${payload.vectors.length}:${payload.news.length}`;
+    sendCachedJson(req, res, payload, 120, seed);
+  });
+
   // Ensure unknown /api/* routes return JSON 404 instead of SPA index.html
   app.use('/api', (_req, res) => {
     res.status(404).json({
@@ -2762,6 +3229,10 @@ async function startServer() {
       const displayHost = HOST === '0.0.0.0' ? 'localhost' : HOST;
       const url = `http://${displayHost}:${boundPort}`;
       console.log(`CyberVerse server listening on ${url}`);
+      // Pre-warm public cybersecurity feeds non-blockingly so first visit has live data immediately
+      if (process.env.CYBERVERSE_SKIP_WARMUP !== '1') {
+        void getOrRefreshThreatIntel(false).catch(() => {});
+      }
       resolve({ server, port: boundPort, url });
     });
     server.on('error', reject);

@@ -151,7 +151,7 @@ const EN_DICT: TranslationDictionary = {
     alerts: 'Alert Rules',
     reports: 'Reports & Team',
     settings: 'Profile & Settings',
-    packager: 'Desktop Packager',
+    packager: 'Web App & Backend',
     admin: 'Admin Console',
   },
   sectionTitles: {
@@ -171,7 +171,7 @@ const EN_DICT: TranslationDictionary = {
     alerts: 'Customizable Alert Rules',
     reports: 'PDF Reports & Team Collaboration',
     settings: 'Profile & App Settings',
-    packager: 'Desktop Packager',
+    packager: 'Web App & Backend Status',
     admin: 'Owner Admin Dashboard',
   },
   header: {
@@ -324,7 +324,7 @@ const KM_DICT: TranslationDictionary = {
     alerts: 'ច្បាប់ជូនដំណឹង',
     reports: 'របាយការណ៍ PDF & ក្រុម',
     settings: 'ប្រវត្តិរូប & ការកំណត់',
-    packager: 'បង្កើត Desktop App',
+    packager: 'Web App & Backend',
     admin: 'ផ្ទាំងគ្រប់គ្រង Admin',
   },
   sectionTitles: {
@@ -344,7 +344,7 @@ const KM_DICT: TranslationDictionary = {
     alerts: 'ច្បាប់ជូនដំណឹង',
     reports: 'របាយការណ៍ & ក្រុម',
     settings: 'ប្រវត្តិរូប & ការកំណត់',
-    packager: 'បង្កើត Desktop App',
+    packager: 'Web App & ស្ថានភាព Backend',
     admin: 'ផ្ទាំងគ្រប់គ្រង Admin',
   },
   header: {

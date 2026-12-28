@@ -1,6 +1,9 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { auditTlsProfile } from './tlsAnalyzer';
+import type { GovernanceControl, RoeEntry } from './governanceEngine';
+import { computeGovernanceReadiness } from './governanceEngine';
+import type { UnifiedScanEntry } from './realWorkspace';
 import type {
   CollaborationNote,
   NetworkNode,
@@ -18,10 +21,29 @@ export interface PdfReportPayload {
   nodes: NetworkNode[];
   sqliResult: SqliAnalysisResult | null;
   notes: CollaborationNote[];
+  unifiedScans?: UnifiedScanEntry[];
+  governanceControls?: GovernanceControl[];
+  roeEntries?: RoeEntry[];
+}
+
+function pdfSafeText(input: string): string {
+  // jsPDF built-in Helvetica only renders Latin-1 reliably; strip unsupported control chars cleanly
+  return input.replace(/[^\x20-\x7E\xA0-\xFF]/g, '?');
 }
 
 export function generateSecurityPdfReport(payload: PdfReportPayload): string {
-  const { options, postureScore, threats, vulnerabilities, nodes, sqliResult, notes } = payload;
+  const {
+    options,
+    postureScore,
+    threats,
+    vulnerabilities,
+    nodes,
+    sqliResult,
+    notes,
+    unifiedScans = [],
+    governanceControls = [],
+    roeEntries = [],
+  } = payload;
   const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
   const generatedDate = new Date().toISOString().slice(0, 10);
@@ -311,6 +333,89 @@ export function generateSecurityPdfReport(payload: PdfReportPayload): string {
         n.content,
       ]),
       styles: { fontSize: 8.5, cellPadding: 5 },
+      headStyles: { fillColor: [15, 23, 42], textColor: [248, 250, 252] },
+    });
+    y = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y) + 24;
+  }
+
+  // Section 7: Governance & Compliance Readiness
+  if (governanceControls.length > 0) {
+    ensureSpace(120);
+    const readiness = computeGovernanceReadiness(governanceControls);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(12);
+    doc.setTextColor(15, 23, 42);
+    doc.text(
+      `7. Governance & Compliance Matrix (${readiness.readinessPct}% Readiness)`,
+      40,
+      y
+    );
+    y += 10;
+
+    autoTable(doc, {
+      startY: y,
+      margin: { left: 40, right: 40 },
+      head: [['Framework', 'Code', 'Control', 'Status', 'Owner']],
+      body: governanceControls.slice(0, 20).map((c) => [
+        c.framework,
+        c.code,
+        pdfSafeText(c.title),
+        c.status.replace('_', ' ').toUpperCase(),
+        pdfSafeText(c.owner || 'Unassigned'),
+      ]),
+      styles: { fontSize: 8, cellPadding: 4.5 },
+      headStyles: { fillColor: [15, 23, 42], textColor: [248, 250, 252] },
+    });
+    y = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y) + 24;
+  }
+
+  // Section 8: Written Authorization / Rules of Engagement (RoE)
+  if (roeEntries.length > 0) {
+    ensureSpace(100);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(12);
+    doc.setTextColor(15, 23, 42);
+    doc.text('8. Authorized Scope & Rules of Engagement (RoE)', 40, y);
+    y += 10;
+
+    autoTable(doc, {
+      startY: y,
+      margin: { left: 40, right: 40 },
+      head: [['Scope', 'Authorized By', 'Valid Window', 'Allowed Tests', 'Status']],
+      body: roeEntries.slice(0, 15).map((r) => [
+        pdfSafeText(r.targetScope),
+        pdfSafeText(r.authorizedBy),
+        `${r.validFrom} to ${r.validUntil}`,
+        pdfSafeText(r.allowedTests),
+        r.status.toUpperCase(),
+      ]),
+      styles: { fontSize: 8, cellPadding: 4.5 },
+      headStyles: { fillColor: [15, 23, 42], textColor: [248, 250, 252] },
+    });
+    y = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y) + 24;
+  }
+
+  // Section 9: Recent Live Scan History
+  if (unifiedScans.length > 0) {
+    ensureSpace(100);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(12);
+    doc.setTextColor(15, 23, 42);
+    doc.text('9. Recent Recorded Scan Activity', 40, y);
+    y += 10;
+
+    autoTable(doc, {
+      startY: y,
+      margin: { left: 40, right: 40 },
+      head: [['Type', 'Target', 'Severity', 'Summary', 'Date']],
+      body: unifiedScans.slice(0, 15).map((s) => [
+        s.kind.toUpperCase(),
+        pdfSafeText(s.target),
+        s.severity.toUpperCase(),
+        pdfSafeText(s.summary),
+        s.createdAt.slice(0, 10),
+      ]),
+      styles: { fontSize: 8, cellPadding: 4.5 },
       headStyles: { fillColor: [15, 23, 42], textColor: [248, 250, 252] },
     });
   }

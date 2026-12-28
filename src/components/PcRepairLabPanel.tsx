@@ -100,7 +100,7 @@ export function PcRepairLabPanel({ defaultOs, lang }: PcRepairLabPanelProps) {
 
   return (
     <div className="space-y-5">
-      <section className="rounded-lg border border-slate-800/90 bg-[#111827] p-5">
+      <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h3 className="font-display text-base font-semibold text-slate-100">
@@ -114,7 +114,7 @@ export function PcRepairLabPanel({ defaultOs, lang }: PcRepairLabPanelProps) {
                 : 'Pick the operating system and symptom to run safe step-by-step repair checklists and copy-ready commands.'}
             </p>
           </div>
-          <div className="flex flex-wrap gap-1 rounded-md border border-slate-800 bg-[#0B1120] p-1">
+          <div className="flex flex-wrap gap-1 rounded-md border border-slate-800 bg-[#090C12] p-1">
             {OS_TABS.map((item) => {
               const Icon = item.icon;
               const active = osFamily === item.id;
@@ -146,7 +146,7 @@ export function PcRepairLabPanel({ defaultOs, lang }: PcRepairLabPanelProps) {
                 className={`rounded-md border px-3 py-1.5 text-left text-xs font-medium transition-colors whitespace-normal sm:whitespace-nowrap ${
                   active
                     ? 'border-sky-400 bg-sky-500/15 text-sky-300'
-                    : 'border-slate-800 bg-[#0B1120] text-slate-300 hover:border-slate-700 hover:bg-slate-800'
+                    : 'border-slate-800 bg-[#090C12] text-slate-300 hover:border-slate-700 hover:bg-slate-800'
                 }`}
               >
                 {lang === 'km' ? sym.titleKm : sym.titleEn}
@@ -166,7 +166,7 @@ export function PcRepairLabPanel({ defaultOs, lang }: PcRepairLabPanelProps) {
       </section>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <section className="space-y-4 rounded-lg border border-slate-800/90 bg-[#111827] p-5 lg:col-span-7">
+        <section className="space-y-4 rounded-xl border border-slate-800 bg-[#0E131B] p-5 lg:col-span-7">
           <div className="flex items-center gap-2">
             <Wrench className="h-4 w-4 text-sky-400" />
             <h4 className="font-display text-sm font-semibold text-slate-100">
@@ -177,7 +177,7 @@ export function PcRepairLabPanel({ defaultOs, lang }: PcRepairLabPanelProps) {
             {lang === 'km' ? activeSymptom.symptomKm : activeSymptom.symptomEn}
           </p>
 
-          <ul className="divide-y divide-slate-800/70 rounded-md border border-slate-800 bg-[#0B1120]">
+          <ul className="divide-y divide-slate-800/70 rounded-lg border border-slate-800 bg-[#090C12]">
             {activeSymptom.steps.map((step) => {
               const key = `${osFamily}:${step.id}`;
               const checked = checkedSteps.includes(key);
@@ -188,7 +188,7 @@ export function PcRepairLabPanel({ defaultOs, lang }: PcRepairLabPanelProps) {
                       type="checkbox"
                       checked={checked}
                       onChange={() => handleToggleStep(key)}
-                      className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-600 bg-[#111827] accent-sky-500"
+                      className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-600 bg-[#090C12] accent-sky-500"
                     />
                     <span className={checked ? 'text-slate-500 line-through' : 'text-slate-200'}>
                       {lang === 'km' ? step.km : step.en}
@@ -203,7 +203,7 @@ export function PcRepairLabPanel({ defaultOs, lang }: PcRepairLabPanelProps) {
             <p className="text-xs font-semibold text-slate-200">
               {lang === 'km' ? 'ពាក្យបញ្ជាជួសជុល (Copy & Run)' : 'Copy-Ready Repair Commands'}
             </p>
-            <div className="divide-y divide-slate-800/70 rounded-md border border-slate-800 bg-[#0B1120]">
+            <div className="divide-y divide-slate-800/70 rounded-lg border border-slate-800 bg-[#090C12]">
               {commands.map((cmd) => (
                 <div
                   key={cmd.id}
@@ -222,14 +222,14 @@ export function PcRepairLabPanel({ defaultOs, lang }: PcRepairLabPanelProps) {
                         {cmd.requiresAdmin ? 'Admin / sudo' : 'User safe'}
                       </span>
                     </div>
-                    <code className="mt-1.5 block overflow-x-auto rounded border border-slate-800 bg-[#111827] px-3 py-1.5 font-mono text-xs text-sky-300">
+                    <code className="mt-1.5 block overflow-x-auto rounded border border-slate-800 bg-[#0E131B] px-3 py-1.5 font-mono text-xs text-sky-300">
                       {cmd.command}
                     </code>
                   </div>
                   <button
                     type="button"
                     onClick={() => void handleCopy(cmd.id, cmd.command)}
-                    className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md border border-slate-700 bg-[#111827] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 whitespace-nowrap"
+                    className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md border border-slate-700 bg-[#0E131B] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 whitespace-nowrap"
                   >
                     {copiedId === cmd.id ? (
                       <>
@@ -249,7 +249,7 @@ export function PcRepairLabPanel({ defaultOs, lang }: PcRepairLabPanelProps) {
           </div>
         </section>
 
-        <section className="rounded-lg border border-slate-800/90 bg-[#111827] p-5 lg:col-span-5">
+        <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-5 lg:col-span-5">
           <h4 className="font-display text-sm font-semibold text-slate-100">
             {lang === 'km' ? 'បង្កើតសំបុត្រជួសជុលកុំព្យូទ័រ (CSV)' : 'PC Repair Ticket Export'}
           </h4>
@@ -269,7 +269,7 @@ export function PcRepairLabPanel({ defaultOs, lang }: PcRepairLabPanelProps) {
                 value={modelInput}
                 onChange={(e) => setModelInput(e.target.value)}
                 placeholder="e.g. ThinkPad X1 / MacBook Pro M3"
-                className="mt-1 w-full rounded-md border border-slate-700 bg-[#0B1120] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+                className="mt-1 w-full rounded-md border border-slate-700 bg-[#090C12] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
               />
             </label>
 
@@ -286,7 +286,7 @@ export function PcRepairLabPanel({ defaultOs, lang }: PcRepairLabPanelProps) {
                     ? 'ឧ. បានដំណើរការ DISM និង sfc /scannow រួច Restart ដើរធម្មតា...'
                     : 'e.g. DISM + sfc restored missing system files; SMART check passed...'
                 }
-                className="mt-1 w-full rounded-md border border-slate-700 bg-[#0B1120] p-3 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+                className="mt-1 w-full rounded-md border border-slate-700 bg-[#090C12] p-3 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
               />
             </label>
 

@@ -70,7 +70,7 @@ function SpeedGauge({
   const dashOffset = arcLength * (1 - ratio);
 
   return (
-    <div className="lg-glass-subtle flex flex-col items-center rounded-2xl p-4">
+    <div className="flex flex-col items-center rounded-xl border border-slate-800 bg-[#090C12] p-4">
       <div className="relative h-24 w-24">
         <svg viewBox="0 0 100 100" className="h-full w-full -rotate-[225deg]" aria-hidden="true">
           <circle
@@ -457,11 +457,11 @@ export function WifiSpeedTestCard({ lang = 'en', onRecordScan }: WifiSpeedTestCa
   return (
     <section
       aria-label={km ? 'វាស់ល្បឿន WiFi ផ្ទាល់ (Speedtest & MPTC)' : 'Live WiFi Speed Test (Speedtest & MPTC)'}
-      className="lg-glass rounded-2xl p-5"
+      className="rounded-xl border border-slate-800 bg-[#0E131B] p-5"
       data-testid="wifi-speed-test-card"
     >
       {/* Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <div className="flex flex-col gap-3 border-b border-slate-800/80 pb-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <div className="flex items-start gap-2">
             <Wifi className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
@@ -487,7 +487,7 @@ export function WifiSpeedTestCard({ lang = 'en', onRecordScan }: WifiSpeedTestCa
         <div
           role="tablist"
           aria-label={km ? 'ជ្រើសរើសប្រភព Speed Test' : 'Speed test provider mode'}
-          className="inline-flex flex-wrap rounded-xl border border-slate-800 bg-[#0B1120] p-1 shrink-0"
+          className="inline-flex flex-wrap rounded-lg border border-slate-800 bg-[#090C12] p-1 shrink-0"
         >
           {[
             { id: 'cloudflare' as const, labelEn: 'Browser WiFi', labelKm: 'WiFi ឧបករណ៍', icon: Gauge },
@@ -507,9 +507,9 @@ export function WifiSpeedTestCard({ lang = 'en', onRecordScan }: WifiSpeedTestCa
                   setMode(tab.id);
                   setError('');
                 }}
-                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] sm:gap-1.5 sm:px-3 sm:text-xs font-medium transition-colors whitespace-nowrap disabled:opacity-60 ${
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-[11px] sm:gap-1.5 sm:px-3 sm:text-xs font-medium transition-colors whitespace-nowrap disabled:opacity-60 ${
                   active
-                    ? 'bg-sky-500/20 text-sky-200 ring-1 ring-inset ring-sky-400/35'
+                    ? 'bg-[#172130] text-slate-50 ring-1 ring-inset ring-cyan-400/40'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
@@ -523,7 +523,7 @@ export function WifiSpeedTestCard({ lang = 'en', onRecordScan }: WifiSpeedTestCa
 
       {/* Mode-specific Controls */}
       {mode === 'ookla' && (
-        <div className="mt-4 space-y-2.5 rounded-xl border border-white/10 bg-slate-950/35 p-3.5">
+        <div className="mt-4 space-y-2.5 rounded-lg border border-slate-800 bg-[#090C12] p-3.5">
           <div className="flex flex-col gap-2 sm:flex-row">
             <div className="relative flex-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
@@ -536,19 +536,19 @@ export function WifiSpeedTestCard({ lang = 'en', onRecordScan }: WifiSpeedTestCa
                 value={serverQuery}
                 onChange={(e) => setServerQuery(e.target.value)}
                 placeholder={km ? 'ស្វែងរកប្រទេស ឬទីក្រុង (e.g. Cambodia, Singapore)...' : 'Search country or city (e.g. Cambodia, Singapore)...'}
-                className="lg-glass-input w-full rounded-xl py-2 pl-9 pr-3 text-xs text-slate-100 placeholder:text-slate-500"
+                className="w-full rounded-lg border border-slate-700 bg-[#0E131B] py-2 pl-9 pr-3 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
               />
             </div>
             <button
               type="button"
               disabled={serversLoading || isBusy}
               onClick={() => void loadOoklaServers(serverQuery)}
-              className="lg-glass-button inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium text-slate-100 whitespace-nowrap disabled:opacity-60"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-[#0E131B] px-3.5 py-2 text-xs font-medium text-slate-100 hover:bg-slate-800 whitespace-nowrap disabled:opacity-60"
             >
               {serversLoading ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
-                <RefreshCw className="h-3.5 w-3.5 text-sky-400" />
+                <RefreshCw className="h-3.5 w-3.5 text-cyan-400" />
               )}
               <span>{km ? 'ស្វែងរក Server' : 'Load Servers'}</span>
             </button>
@@ -569,7 +569,7 @@ export function WifiSpeedTestCard({ lang = 'en', onRecordScan }: WifiSpeedTestCa
                 id="ookla-server-select"
                 value={selectedServerId}
                 onChange={(e) => setSelectedServerId(e.target.value)}
-                className="lg-glass-input flex-1 rounded-xl px-3 py-2 text-xs text-slate-100"
+                className="flex-1 rounded-lg border border-slate-700 bg-[#0E131B] px-3 py-2 text-xs text-slate-100 focus:border-cyan-400 focus:outline-none"
               >
                 {servers.map((srv) => (
                   <option key={srv.id} value={srv.id}>
@@ -639,7 +639,7 @@ export function WifiSpeedTestCard({ lang = 'en', onRecordScan }: WifiSpeedTestCa
           type="button"
           onClick={() => void handlePrimaryRun()}
           disabled={isBusy || (mode === 'ookla' && !selectedServerId && !serversLoading)}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-2.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-emerald-400 disabled:opacity-55 whitespace-nowrap"
+          className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-500 px-5 py-2.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-emerald-400 disabled:opacity-55 whitespace-nowrap"
         >
           {isBusy ? (
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -662,7 +662,7 @@ export function WifiSpeedTestCard({ lang = 'en', onRecordScan }: WifiSpeedTestCa
             type="button"
             disabled={isBusy}
             onClick={() => void runOoklaServerTest(true)}
-            className="lg-glass-button inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-medium text-sky-300 disabled:opacity-55 whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#090C12] px-4 py-2.5 text-xs font-medium text-cyan-300 hover:bg-slate-800 disabled:opacity-55 whitespace-nowrap"
           >
             <Terminal className="h-3.5 w-3.5" />
             <span>{km ? 'ដំណើរការ Ookla CLI ផ្ទាល់' : 'Run Local Ookla CLI'}</span>
@@ -674,12 +674,12 @@ export function WifiSpeedTestCard({ lang = 'en', onRecordScan }: WifiSpeedTestCa
             <button
               type="button"
               onClick={() => void handleCopyReport()}
-              className="lg-glass-button inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs font-medium text-slate-200 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#090C12] px-3.5 py-2.5 text-xs font-medium text-slate-200 hover:bg-slate-800 whitespace-nowrap"
             >
               {copiedReport ? (
                 <Check className="h-3.5 w-3.5 text-emerald-400" />
               ) : (
-                <Copy className="h-3.5 w-3.5 text-sky-400" />
+                <Copy className="h-3.5 w-3.5 text-cyan-400" />
               )}
               <span>
                 {copiedReport
@@ -700,7 +700,7 @@ export function WifiSpeedTestCard({ lang = 'en', onRecordScan }: WifiSpeedTestCa
                   'text/plain;charset=utf-8'
                 )
               }
-              className="lg-glass-button inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs font-medium text-slate-200 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#090C12] px-3.5 py-2.5 text-xs font-medium text-slate-200 hover:bg-slate-800 whitespace-nowrap"
             >
               <Download className="h-3.5 w-3.5 text-emerald-400" />
               <span>{km ? 'ទាញយក .TXT' : 'Export Report'}</span>
@@ -709,7 +709,7 @@ export function WifiSpeedTestCard({ lang = 'en', onRecordScan }: WifiSpeedTestCa
         )}
 
         {phaseLabel && (
-          <span className="ml-auto inline-flex items-center gap-1.5 font-mono text-xs text-sky-300">
+          <span className="ml-auto inline-flex items-center gap-1.5 font-mono text-xs text-cyan-400">
             <Activity className="h-3.5 w-3.5 animate-pulse" />
             <span>{phaseLabel}</span>
           </span>
@@ -738,7 +738,7 @@ export function WifiSpeedTestCard({ lang = 'en', onRecordScan }: WifiSpeedTestCa
           color="#38BDF8"
           icon={<ArrowUp className="h-3.5 w-3.5 text-sky-400" />}
         />
-        <div className="lg-glass-subtle flex flex-col justify-between rounded-2xl p-4 lg:col-span-3">
+        <div className="flex flex-col justify-between rounded-xl border border-slate-800 bg-[#090C12] p-4 lg:col-span-3">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div>
               <p className="text-[11px] text-slate-400">{km ? 'Ping' : 'Ping'}</p>
@@ -764,13 +764,13 @@ export function WifiSpeedTestCard({ lang = 'en', onRecordScan }: WifiSpeedTestCa
             </div>
             <div>
               <p className="text-[11px] text-slate-400">{km ? 'Streaming' : 'Streaming'}</p>
-              <p className="mt-1 font-mono text-base font-bold text-sky-300">
+              <p className="mt-1 font-mono text-base font-bold text-cyan-400">
                 {latest ? latest.streamingQuality : '—'}
               </p>
             </div>
           </div>
 
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3 text-xs">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-3 text-xs">
             <span className="text-slate-400">
               {latest
                 ? `${latest.serverLabel} · ${latest.serverLocation} (${latest.testedFrom})`
@@ -797,7 +797,7 @@ export function WifiSpeedTestCard({ lang = 'en', onRecordScan }: WifiSpeedTestCa
 
       {/* MPTC / TRC Live Probe Results */}
       {mptcCheck && (
-        <div className="mt-4 rounded-xl border border-white/10 bg-slate-950/35 p-4">
+        <div className="mt-4 rounded-lg border border-slate-800 bg-[#090C12] p-4">
           <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-xs font-semibold text-slate-200">
               {km
@@ -812,10 +812,10 @@ export function WifiSpeedTestCard({ lang = 'en', onRecordScan }: WifiSpeedTestCa
             {mptcCheck.probes.map((probe) => (
               <div
                 key={probe.id}
-                className={`rounded-xl border p-3 text-xs ${
+                className={`rounded-lg border p-3 text-xs ${
                   probe.reachable
-                    ? 'border-emerald-500/30 bg-emerald-950/20'
-                    : 'border-red-500/30 bg-red-950/20'
+                    ? 'border-emerald-500/30 bg-emerald-950/30'
+                    : 'border-red-500/30 bg-red-950/30'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -846,7 +846,7 @@ export function WifiSpeedTestCard({ lang = 'en', onRecordScan }: WifiSpeedTestCa
 
       {/* History */}
       {history.length > 0 && (
-        <div className="mt-4 border-t border-white/10 pt-3">
+        <div className="mt-4 border-t border-slate-800/80 pt-3">
           <div className="mb-2 flex items-center justify-between text-[11px] text-slate-400">
             <span className="inline-flex items-center gap-1.5">
               <History className="h-3.5 w-3.5" />
@@ -859,27 +859,27 @@ export function WifiSpeedTestCard({ lang = 'en', onRecordScan }: WifiSpeedTestCa
             <button
               type="button"
               onClick={() => setHistory([])}
-              className="inline-flex items-center gap-1 text-slate-400 hover:text-red-300"
+              className="inline-flex items-center gap-1 text-slate-400 hover:text-red-400"
             >
               <Trash2 className="h-3 w-3" />
               <span>{km ? 'សម្អាត' : 'Clear'}</span>
             </button>
           </div>
-          <div className="max-h-40 space-y-1.5 overflow-y-auto pr-1 text-[11px]">
+          <div className="max-h-40 divide-y divide-slate-800/70 overflow-y-auto rounded-lg border border-slate-800 bg-[#090C12] text-[11px]">
             {history.map((item) => (
               <div
                 key={item.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/5 bg-slate-950/30 px-3 py-1.5"
+                className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
               >
                 <span className="font-medium text-slate-200">
                   {item.serverLabel}{' '}
-                  <span className="font-mono text-[10px] uppercase text-sky-400">
+                  <span className="font-mono text-[10px] uppercase text-cyan-400">
                     ({item.provider})
                   </span>
                 </span>
                 <span className="font-mono tabular-nums text-slate-300">
                   <span className="text-emerald-400">↓ {item.downloadMbps}</span> ·{' '}
-                  <span className="text-sky-400">↑ {item.uploadMbps}</span> Mbps · {item.pingMs}ms ·{' '}
+                  <span className="text-cyan-400">↑ {item.uploadMbps}</span> Mbps · {item.pingMs}ms ·{' '}
                   <span className="text-slate-400">QoS {item.score}</span>
                 </span>
               </div>

@@ -81,7 +81,7 @@ export function ScanHistoryTrendsCard({
   return (
     <section
       aria-label={isKm ? 'ប្រវត្តិស្កេនពិត & និន្នាការ ៧ ថ្ងៃ' : 'Saved Scan History & 7-Day Trends'}
-      className="rounded-lg border border-slate-800/90 bg-[#111827] p-5"
+      className="rounded-xl border border-slate-800 bg-[#0E131B] p-5"
     >
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800/80 pb-4">
         <div className="min-w-0">
@@ -116,7 +116,7 @@ export function ScanHistoryTrendsCard({
             type="button"
             disabled={history.length === 0}
             onClick={handleExportJson}
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#0B1120] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#090C12] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
           >
             <Download className="h-3.5 w-3.5 text-sky-400" />
             <span>{isKm ? 'នាំចេញ JSON' : 'Export JSON'}</span>
@@ -125,7 +125,7 @@ export function ScanHistoryTrendsCard({
             <button
               type="button"
               onClick={onClearHistory}
-              className="inline-flex items-center gap-1 rounded-md border border-slate-800 bg-[#0B1120] px-2.5 py-1.5 text-xs text-slate-400 transition-colors hover:border-red-900/60 hover:text-red-300 whitespace-nowrap"
+              className="inline-flex items-center gap-1 rounded-md border border-slate-800 bg-[#090C12] px-2.5 py-1.5 text-xs text-slate-400 transition-colors hover:border-red-900/60 hover:text-red-300 whitespace-nowrap"
             >
               <Trash2 className="h-3.5 w-3.5" />
               <span>{isKm ? 'សម្អាត' : 'Clear'}</span>
@@ -136,7 +136,7 @@ export function ScanHistoryTrendsCard({
 
       {/* Real 7-day SVG bar trend chart (zero fake data) */}
       <div className="mt-4 grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <div className="rounded-lg border border-slate-800/80 bg-[#0B1120] p-4 lg:col-span-5">
+        <div className="rounded-lg border border-slate-800 bg-[#090C12] p-4 lg:col-span-5">
           <div className="flex items-center justify-between text-xs text-slate-400">
             <span>{isKm ? 'សកម្មភាពស្កេន (៧ ថ្ងៃចុងក្រោយ)' : 'Real Scans (Last 7 Days)'}</span>
             <span className="font-mono tabular-nums text-slate-300">
@@ -169,7 +169,7 @@ export function ScanHistoryTrendsCard({
         {/* Recent Real Scan Entries */}
         <div className="lg:col-span-7">
           {history.length === 0 ? (
-            <div className="flex h-full min-h-[140px] flex-col items-center justify-center rounded-lg border border-dashed border-slate-800 bg-[#0B1120]/60 px-4 py-6 text-center">
+            <div className="flex h-full min-h-[140px] flex-col items-center justify-center rounded-lg border border-dashed border-slate-800 bg-[#090C12] px-4 py-6 text-center">
               <p className="text-xs font-medium text-slate-300">
                 {isKm
                   ? 'មិនទាន់មានប្រវត្តិស្កេនពិតនៅឡើយទេ'
@@ -182,9 +182,9 @@ export function ScanHistoryTrendsCard({
               </p>
             </div>
           ) : (
-            <div className="max-h-56 overflow-y-auto rounded-lg border border-slate-800/80">
+            <div className="max-h-56 overflow-y-auto rounded-lg border border-slate-800">
               <table className="w-full text-left text-xs">
-                <thead className="sticky top-0 bg-[#0B1120] text-slate-400">
+                <thead className="sticky top-0 bg-[#0E131B] text-slate-400">
                   <tr className="border-b border-slate-800">
                     <th className="px-3 py-2">{isKm ? 'ប្រភេទ' : 'Tool'}</th>
                     <th className="px-3 py-2">{isKm ? 'គោលដៅ' : 'Target'}</th>
@@ -192,7 +192,7 @@ export function ScanHistoryTrendsCard({
                     <th className="px-3 py-2 text-right">{isKm ? 'ម៉ោង' : 'When'}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/60 bg-[#0B1120]/40">
+                <tbody className="divide-y divide-slate-800/60 bg-[#090C12]">
                   {history.slice(0, 15).map((item) => {
                     const meta = kindMeta(item.kind, isKm);
                     const Icon = meta.icon;

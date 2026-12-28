@@ -6,6 +6,8 @@ import {
   maskSerial,
   parseAdbBatteryOutput,
   parseAdbDevicesOutput,
+  parseAdbDevicesWithSerials,
+  parseFastbootDevicesOutput,
   parseIdeviceInfoOutput,
   parseLsusbOutput,
   parseMacUsbProfilerJson,
@@ -63,6 +65,15 @@ test('parseAdbDevicesOutput extracts real ADB states and models', () => {
   assert.equal(parsed[0].productName, 'SM G985F');
   assert.equal(parsed[1].mode, 'unauthorized');
   assert.equal(parsed[2].mode, 'recovery');
+  assert.ok(!('rawSerial' in parsed[0]));
+
+  const withSerials = parseAdbDevicesWithSerials(raw);
+  assert.equal(withSerials[0].rawSerial, 'R58N123456A');
+
+  const fb = parseFastbootDevicesOutput('ZX223344\tfastboot\n');
+  assert.equal(fb.length, 1);
+  assert.equal(fb[0].mode, 'fastboot');
+  assert.equal(fb[0].serialMasked, 'ZX2•••344');
 });
 
 test('parseIdeviceInfoOutput extracts battery, cycles, OS version, and storage honestly', () => {
@@ -178,4 +189,30 @@ test('analyzeUsbDeviceIssues raises real actionable findings only', () => {
   assert.ok(ids.includes('temp-d1'));
   assert.ok(ids.includes('storage-d1'));
   assert.ok(ids.includes('cycle-d1'));
+
+  const appleIssues = analyzeUsbDeviceIssues(
+    [
+      {
+        id: 'ios1',
+        source: 'lsusb',
+        vendorName: 'Apple Inc.',
+        productName: 'iPad (USB-C)',
+        osFamily: 'ios',
+        mode: 'normal',
+        isPhoneOrTablet: true,
+        rawSummary: 'test',
+      },
+    ],
+    {
+      adb: false,
+      fastboot: false,
+      ideviceId: true,
+      ideviceInfo: true,
+      lsusb: true,
+      systemProfiler: false,
+      powershell: false,
+      usbmuxd: false,
+    }
+  );
+  assert.ok(appleIssues.some((i) => i.id === 'usbmuxd-stopped'));
 });

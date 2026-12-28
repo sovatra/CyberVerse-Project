@@ -1,30 +1,24 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowRight, Globe2, Layers, Moon, Radar, Sun } from 'lucide-react';
+import { SOC_DEFENSE_HUBS } from '../lib/geoTelemetry';
 import {
-  ArrowRight,
-  ArrowUpRight,
-  Download,
-  Laptop,
-  Monitor,
-  Smartphone,
-  Terminal,
-} from 'lucide-react';
-import { getCyberVerseCopy } from '../lib/cyberverseCopy';
-import {
-  pickPrimaryAssetForOs,
-  type DesktopOsKey,
-} from '../lib/desktopReleases';
+  DEFAULT_SEASON_PREFS,
+  SEASON_CATALOG,
+  type SeasonPreferences,
+  type SeasonThemeSpec,
+} from '../lib/seasonEngine';
+import type { LiveThreatIntelPayload } from '../lib/threatIntelLive';
 import type { Language } from '../lib/types';
-import type { UiThemePreset } from '../lib/uiThemeCatalog';
-import { WORKSPACE_PILLARS, getToolsByPillar } from '../lib/workspaceCatalog';
-import { CrossPlatformInstallModal } from './CrossPlatformInstallModal';
-import { CyberVerseHeroGlobe } from './CyberVerseHeroGlobe';
+import { isLightUiTheme, type UiThemePreset } from '../lib/uiThemeCatalog';
+import type { EarthSurfaceStyle } from '../lib/worldGeoMath';
 import { CyberVerseLogo } from './CyberVerseLogo';
+import { LiveThreatWallboard } from './LiveThreatWallboard';
 import {
-  triggerDirectFileDownload,
-  useDesktopReleases,
-  usePWAInstall,
-} from './InstallAppButton';
-import { LogoStudioModal } from './LogoStudioModal';
+  RealisticEarth3D,
+  type GlobeArcLink,
+  type GlobeNodeMarker,
+} from './RealisticEarth3D';
+import { SeasonControlPill } from './SeasonControlPill';
 
 interface CyberVerseLandingProps {
   lang: Language;
@@ -33,508 +27,406 @@ interface CyberVerseLandingProps {
   onChangeLanguage: (lang: Language) => void;
   onOpenLogin: () => void;
   onOpenRegister: () => void;
+  liveIntel?: LiveThreatIntelPayload | null;
+  activeSeason?: SeasonThemeSpec;
+  seasonPrefs?: SeasonPreferences;
+  onUpdateSeasonPrefs?: (patch: Partial<SeasonPreferences>) => void;
+  onClearSnow?: () => void;
 }
+
+const HUB_BASE_LATENCY_MS: Record<string, number> = {
+  'hub-pnh': 8,
+  'hub-sgp': 24,
+  'hub-tyo': 52,
+  'hub-syd': 94,
+  'hub-fra': 138,
+  'hub-iad': 162,
+};
 
 export function CyberVerseLanding({
   lang,
+  activeTheme = 'obsidian',
+  onSelectTheme,
   onChangeLanguage,
   onOpenLogin,
-  onOpenRegister,
+  liveIntel = null,
+  activeSeason = SEASON_CATALOG['kh-cool'],
+  seasonPrefs = DEFAULT_SEASON_PREFS,
+  onUpdateSeasonPrefs,
+  onClearSnow,
 }: CyberVerseLandingProps) {
-  const copy = getCyberVerseCopy(lang).landing;
-  const [selectedHubId, setSelectedHubId] = useState('hub-pnh');
-  const [installOpen, setInstallOpen] = useState(false);
-  const [logoStudioOpen, setLogoStudioOpen] = useState(false);
-  const { isDesktopShell } = usePWAInstall();
-  const { releases, osKey, primaryAsset } = useDesktopReleases();
-  const isKm = lang === 'km';
+  const km = lang === 'km';
+  const isLight = isLightUiTheme(activeTheme);
+  const [surfaceStyle, setSurfaceStyle] = useState<EarthSurfaceStyle>('darkmatter');
+  const [threatMapOpen, setThreatMapOpen] = useState(false);
+  const [launching, setLaunching] = useState(false);
+  const [liveHostLatency, setLiveHostLatency] = useState<number | null>(null);
 
-  const requireAuth = () => {
-    onOpenLogin();
+  useEffect(() => {
+    let active = true;
+    const started = performance.now();
+    fetch('/api/system/live')
+      .then((res) => {
+        if (!res.ok || !active) return;
+        setLiveHostLatency(Math.max(1, Math.round(performance.now() - started)));
+      })
+      .catch(() => {
+        // Ignore if offline
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleLaunchWorkspace = () => {
+    if (launching) return;
+    setLaunching(true);
+    window.setTimeout(() => {
+      onOpenLogin();
+      setLaunching(false);
+    }, 320);
   };
 
-  const handleDownloadForOs = (targetOs: DesktopOsKey) => {
-    if (releases?.hasPublicAssets) {
-      const asset = pickPrimaryAssetForOs(releases.assets, targetOs);
-      if (asset) {
-        triggerDirectFileDownload(asset.downloadUrl, asset.name);
-        return;
-      }
-    }
-    setInstallOpen(true);
+  const globeNodes = useMemo<GlobeNodeMarker[]>(() => {
+    const hubs: GlobeNodeMarker[] = SOC_DEFENSE_HUBS.map((h) => ({
+      id: h.id,
+      label: h.city,
+      lat: h.lat,
+      lon: h.lon,
+      color: h.id === 'hub-pnh' ? activeSeason.accentHex : activeSeason.arcSecondaryHex,
+      size: h.id === 'hub-pnh' ? 1.35 : 0.95,
+      isHub: true,
+    }));
+    const liveOrigins: GlobeNodeMarker[] = (liveIntel?.vectors ?? []).slice(0, 12).map((vec) => ({
+      id: vec.id,
+      label: `${vec.originCity} (${vec.sourceIp})`,
+      lat: vec.sourceLat,
+      lon: vec.sourceLon,
+      color: vec.severity === 'critical' ? '#FF2E63' : activeSeason.accentHex,
+      size: 0.92,
+      isHub: false,
+    }));
+    return [...hubs, ...liveOrigins];
+  }, [liveIntel, activeSeason.accentHex, activeSeason.arcSecondaryHex]);
+
+  const globeArcs = useMemo<GlobeArcLink[]>(() => {
+    const liveArcs: GlobeArcLink[] = (liveIntel?.vectors ?? []).slice(0, 12).map((vec) => ({
+      id: vec.id,
+      fromLat: vec.sourceLat,
+      fromLon: vec.sourceLon,
+      toLat: vec.targetLat,
+      toLon: vec.targetLon,
+      color: vec.severity === 'critical' ? '#FF2E63' : activeSeason.accentHex,
+      highlighted: vec.severity === 'critical',
+    }));
+
+    // Ensure serene orbital arcs are always visible even before live feeds finish loading
+    const pnh = SOC_DEFENSE_HUBS.find((h) => h.id === 'hub-pnh') ?? SOC_DEFENSE_HUBS[0];
+    const backboneArcs: GlobeArcLink[] = SOC_DEFENSE_HUBS.filter((h) => h.id !== pnh.id).map((hub) => ({
+      id: `backbone-${hub.id}`,
+      fromLat: hub.lat,
+      fromLon: hub.lon,
+      toLat: pnh.lat,
+      toLon: pnh.lon,
+      color: activeSeason.arcSecondaryHex,
+      highlighted: false,
+    }));
+
+    return liveArcs.length > 0 ? [...liveArcs, ...backboneArcs.slice(0, 4)] : backboneArcs;
+  }, [liveIntel, activeSeason.accentHex, activeSeason.arcSecondaryHex]);
+
+  const liveOkCount = liveIntel?.sources.filter((s) => s.status === 'ok').length ?? 0;
+  const kevTotal = liveIntel?.kevTotalCount ?? 0;
+
+  const tickerItems = useMemo(() => {
+    const hubItems = SOC_DEFENSE_HUBS.map((h) => ({
+      id: h.id,
+      label: h.city,
+      status: h.id === 'hub-pnh' ? 'CORE ONLINE' : 'ACTIVE',
+      meta:
+        h.id === 'hub-pnh' && liveHostLatency !== null
+          ? `${liveHostLatency}ms`
+          : `${HUB_BASE_LATENCY_MS[h.id] ?? 32}ms`,
+      highlight: h.id === 'hub-pnh',
+    }));
+    const intelItems = [
+      {
+        id: 'feed-sync',
+        label: km ? 'ប្រភពសាធារណៈ' : 'PUBLIC FEEDS',
+        status: liveOkCount > 0 ? `${liveOkCount} LIVE` : 'SYNCING',
+        meta: 'CISA · FEODO · DSHIELD',
+        highlight: false,
+      },
+      {
+        id: 'kev-count',
+        label: 'CISA KEV',
+        status: kevTotal > 0 ? `${kevTotal.toLocaleString()} CVEs` : 'CATALOG',
+        meta: 'VERIFIED',
+        highlight: false,
+      },
+    ];
+    return [...hubItems, ...intelItems];
+  }, [km, liveHostLatency, liveOkCount, kevTotal]);
+
+  const cycleSurfaceStyle = () => {
+    setSurfaceStyle((prev) =>
+      prev === 'darkmatter' ? 'satellite' : prev === 'satellite' ? 'tactical' : 'darkmatter'
+    );
   };
 
-  const handleOneClickInstall = () => {
-    if (primaryAsset) {
-      triggerDirectFileDownload(primaryAsset.downloadUrl, primaryAsset.name);
-      return;
-    }
-    setInstallOpen(true);
-  };
-
-  const platformDownloads: Array<{
-    id: DesktopOsKey | 'mobile';
-    name: string;
-    meta: string;
-    icon: typeof Monitor;
-    noteKm: string;
-    noteEn: string;
-  }> = [
-    {
-      id: 'windows',
-      name: 'Windows',
-      meta: 'Windows 10 / 11 · .exe',
-      icon: Monitor,
-      noteKm: 'ឯកសារដំឡើងផ្ទាល់ (.exe) ចុចតែម្តងទាញយក ហើយ Double-Click ដំឡើងភ្លាម មិនបាច់បើក Chrome។',
-      noteEn: 'Standalone .exe installer. Download in one click and run natively without Chrome.',
-    },
-    {
-      id: 'macos',
-      name: 'macOS',
-      meta: 'Apple Silicon & Intel · .dmg',
-      icon: Laptop,
-      noteKm: 'ឯកសារដំឡើងផ្ទាល់ (.dmg) ទាញចូល Applications folder ប្រើជាកម្មវិធីដាច់ដោយឡែក។',
-      noteEn: 'Native .dmg package. Drag into Applications and launch directly from Dock or Spotlight.',
-    },
-    {
-      id: 'linux',
-      name: 'Linux',
-      meta: 'AppImage · .rpm · .deb',
-      icon: Terminal,
-      noteKm: 'ឯកសារដំឡើងផ្ទាល់សម្រាប់ Fedora (.rpm), Ubuntu (.deb) ឬ Portable (.AppImage)។',
-      noteEn: 'Native installers for Fedora (.rpm), Ubuntu (.deb), and universal single-file .AppImage.',
-    },
-    {
-      id: 'mobile',
-      name: 'iOS & Android',
-      meta: 'Companion Repair Lab',
-      icon: Smartphone,
-      noteKm: 'ប្រើជាឧបករណ៍ជំនួយតេស្តទូរស័ព្ទ និងស្កេន USB ភ្ជាប់មកកាន់កុំព្យូទ័រ។',
-      noteEn: 'Connect phones and iPads over USB to the desktop app for real hardware diagnostics.',
-    },
-  ];
-
-  const capabilityPillars = WORKSPACE_PILLARS.map((pillar, idx) => ({
-    ...pillar,
-    num: String(idx + 1).padStart(2, '0'),
-    tools: getToolsByPillar(pillar.id),
-  }));
+  const surfaceLabel =
+    surfaceStyle === 'darkmatter'
+      ? km
+        ? 'Dark Matter'
+        : 'Dark Matter'
+      : surfaceStyle === 'satellite'
+        ? km
+          ? 'Satellite'
+          : 'Satellite'
+        : km
+          ? 'Dark Atlas'
+          : 'Dark Atlas';
 
   return (
-    <div className="min-h-screen overflow-x-clip bg-[#090C11] text-slate-100">
-      {/* Clean 3-Zone Top Header */}
-      <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-[#090C11]/92 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-[1360px] items-center justify-between gap-6 px-5 sm:px-8 lg:px-10">
-          <a
-            href="#top"
-            className="shrink-0 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
-          >
-            <CyberVerseLogo size={26} showWordmark />
-          </a>
+    <div
+      data-keep-dark="true"
+      className="season-transition relative h-[100dvh] w-screen overflow-hidden text-slate-100 select-none"
+      style={{ backgroundColor: activeSeason.backgroundHex }}
+    >
+      {/* Full-Bleed Live 3D Earth Background */}
+      <div
+        className={`absolute inset-0 transition-all duration-500 ease-out ${
+          launching ? 'scale-105 opacity-30' : 'scale-100 opacity-100'
+        }`}
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background: `radial-gradient(ellipse 68% 64% at 68% 52%, ${activeSeason.glowSoftRgba}, transparent 68%), radial-gradient(ellipse 46% 42% at 18% 24%, rgba(16, 185, 129, 0.08), transparent 62%)`,
+          }}
+        />
+        <RealisticEarth3D
+          nodes={globeNodes}
+          arcs={globeArcs}
+          surfaceStyle={surfaceStyle}
+          autoRotate={true}
+          fullViewport={true}
+          cameraShiftX={0.18}
+          accentColor={activeSeason.accentHex}
+          monsoonRipples={activeSeason.monsoonRipples}
+          useLiveSun={surfaceStyle === 'satellite'}
+          initialLon={98}
+          initialLat={16}
+          ariaLabel="CyberVerse Interactive 3D Spatial Earth"
+          onSelectNode={() => setThreatMapOpen(true)}
+        />
+        {/* Subtle left editorial vignette so typography reads effortlessly over stars/globe */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#04070F]/88 via-[#04070F]/45 to-transparent"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#04070F]/92 via-[#04070F]/45 to-transparent"
+        />
+      </div>
 
-          <nav
-            aria-label={isKm ? 'ម៉ឺនុយមេ' : 'Primary navigation'}
-            className="hidden items-center gap-8 text-[13px] font-medium text-slate-400 md:flex"
-          >
-            <a href="#platform" className="whitespace-nowrap transition-colors hover:text-slate-100">
-              {isKm ? 'មុខងារស្នូល' : 'Platform'}
-            </a>
-            <a href="#device-lab" className="whitespace-nowrap transition-colors hover:text-slate-100">
-              {isKm ? 'ជួសជុលទូរស័ព្ទ' : 'Device Lab'}
-            </a>
-            <a href="#careers" className="whitespace-nowrap transition-colors hover:text-slate-100">
-              {isKm ? 'អាជីព CS' : 'CS Careers'}
-            </a>
-            <a href="#download" className="whitespace-nowrap transition-colors hover:text-slate-100">
-              {isKm ? 'ទាញយកអែប' : 'Download'}
-            </a>
-          </nav>
+      {/* Minimal Top HUD Bar */}
+      <header className="relative z-20 flex items-center justify-between gap-3 px-5 py-4 sm:px-8 lg:px-10">
+        <div className="flex items-center gap-3 min-w-0">
+          <CyberVerseLogo size={32} showWordmark={true} />
+        </div>
 
-          <div className="flex shrink-0 items-center gap-3">
+        <div className="flex items-center gap-2">
+          {onUpdateSeasonPrefs && onClearSnow && (
+            <SeasonControlPill
+              lang={lang}
+              activeSeason={activeSeason}
+              prefs={seasonPrefs}
+              onUpdatePrefs={onUpdateSeasonPrefs}
+              onClearSnow={onClearSnow}
+              isLightTheme={false}
+            />
+          )}
+
+          {/* Language Switcher */}
+          <button
+            type="button"
+            onClick={() => onChangeLanguage(km ? 'en' : 'km')}
+            className="hidden h-7 items-center rounded-full border border-white/15 border-t-white/25 bg-[#090F1B]/65 px-2.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-200 backdrop-blur-xl transition hover:bg-white/10 sm:inline-flex whitespace-nowrap"
+            title={km ? 'Switch to English' : 'ប្តូរជាភាសាខ្មែរ'}
+          >
+            {km ? 'EN' : 'ខ្មែរ'}
+          </button>
+
+          {/* Optional Light/Dark Workspace Preset Toggle */}
+          {onSelectTheme && (
             <button
               type="button"
-              onClick={() => onChangeLanguage(isKm ? 'en' : 'km')}
-              className="whitespace-nowrap text-xs font-medium text-slate-400 transition-colors hover:text-slate-100"
-              aria-label={isKm ? 'Switch to English' : 'ប្តូរទៅភាសាខ្មែរ'}
+              onClick={() => onSelectTheme(isLight ? 'obsidian' : 'daylight')}
+              className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-white/15 border-t-white/25 bg-[#090F1B]/65 text-slate-200 backdrop-blur-xl transition hover:bg-white/10"
+              title={isLight ? 'Switch workspace to dark mode' : 'Switch workspace to light mode'}
+              aria-label="Toggle workspace light or dark mode"
             >
-              {isKm ? 'EN' : 'ខ្មែរ'}
+              {isLight ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
             </button>
-            <button
-              type="button"
-              onClick={onOpenLogin}
-              className="shrink-0 whitespace-nowrap rounded-lg bg-slate-100 px-4 py-2 text-[13px] font-semibold text-slate-950 transition-colors hover:bg-white"
-            >
-              {copy.navSignIn}
-            </button>
-          </div>
+          )}
+
+          {/* Sign In Pill */}
+          <button
+            type="button"
+            onClick={onOpenLogin}
+            className="inline-flex h-7 items-center rounded-full border border-white/20 border-t-white/35 bg-white/10 px-3.5 text-[11.5px] font-semibold text-white backdrop-blur-xl transition hover:bg-white/18 whitespace-nowrap"
+          >
+            {km ? 'ចូលប្រើ' : 'Sign In'}
+          </button>
         </div>
       </header>
 
-      <main id="top">
-        {/* Asymmetric Editorial Hero */}
-        <section className="mx-auto max-w-[1360px] px-5 pb-16 pt-12 sm:px-8 sm:pt-16 lg:px-10 lg:pb-24 lg:pt-20">
-          <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-14">
-            <div className="lg:col-span-5">
-              <p className="text-[13px] font-medium text-emerald-400">
-                {isKm
-                  ? 'ប្រព័ន្ធការពារសន្តិសុខសាយប័រ និងជួសជុលឧបករណ៍'
-                  : 'Security Operations & Device Diagnostics'}
-              </p>
-
-              <h1
-                className={`mt-4 font-display font-semibold tracking-[-0.025em] text-slate-50 ${
-                  isKm
-                    ? 'text-[clamp(1.8rem,2.9vw,2.65rem)] leading-[1.38]'
-                    : 'text-[clamp(2.1rem,3.8vw,3.35rem)] leading-[1.12]'
-                }`}
-                style={{ textWrap: 'balance' }}
-              >
-                {isKm
-                  ? 'ការពារប្រព័ន្ធ ពិនិត្យទូរស័ព្ទ និងជួសជុលឧបករណ៍ ក្នុងអែបតែមួយ។'
-                  : 'One workspace to defend systems, inspect devices, and ship fixes.'}
-              </h1>
-
-              <p className="mt-5 max-w-lg text-[15px] leading-[1.7] text-slate-400">
-                {isKm
-                  ? 'ស្កេនគេហទំព័រនិង CVE ផ្ទាល់ ភ្ជាប់ទូរស័ព្ទ iPhone, iPad ឬ Android តាម USB ដើម្បីរកបញ្ហាពិត វាស់ល្បឿនអ៊ីនធឺណិត និងរៀនផែនទីអាជីព Computer Science។'
-                  : 'Run live TLS, CVE, and web exposure checks, connect real iPhones, iPads, and Android phones over USB, repair workstations, and explore Computer Science career roadmaps.'}
-              </p>
-
-              <div className="mt-8 flex flex-wrap items-center gap-3">
-                {!isDesktopShell && (
-                  <button
-                    type="button"
-                    onClick={handleOneClickInstall}
-                    className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-emerald-500 px-5 py-3 text-sm font-semibold text-slate-950 transition-colors hover:bg-emerald-400"
-                  >
-                    <Download className="h-4 w-4 shrink-0" />
-                    <span>
-                      {primaryAsset
-                        ? isKm
-                          ? `ទាញយក ${osKey === 'windows' ? 'Windows (.exe)' : osKey === 'macos' ? 'macOS (.dmg)' : 'Linux (.AppImage)'}`
-                          : `Download for ${osKey === 'windows' ? 'Windows' : osKey === 'macos' ? 'macOS' : 'Linux'}`
-                        : isKm
-                          ? 'ទាញយកកម្មវិធី Desktop'
-                          : 'Download Desktop App'}
-                    </span>
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={onOpenRegister}
-                  className={`inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg px-5 py-3 text-sm font-semibold transition-colors ${
-                    isDesktopShell
-                      ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
-                      : 'border border-slate-700 bg-transparent text-slate-100 hover:border-slate-500 hover:bg-slate-900'
-                  }`}
-                >
-                  <span>{isKm ? 'បង្កើតគណនីថ្មី' : 'Create Account'}</span>
-                  <ArrowRight className="h-4 w-4 shrink-0" />
-                </button>
-              </div>
-
-              <div className="mt-7 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[12px] text-slate-500">
-                <span>Windows (.exe)</span>
-                <span aria-hidden="true">·</span>
-                <span>macOS (.dmg)</span>
-                <span aria-hidden="true">·</span>
-                <span>Linux (.AppImage / .rpm / .deb)</span>
-                <span aria-hidden="true">·</span>
-                <button
-                  type="button"
-                  onClick={() => setInstallOpen(true)}
-                  className="text-slate-300 underline decoration-slate-600 underline-offset-4 transition-colors hover:text-white"
-                >
-                  {isKm ? 'មើលគ្រប់ប្រព័ន្ធ' : 'All installers'}
-                </button>
-              </div>
-            </div>
-
-            <div className="lg:col-span-7">
-              <CyberVerseHeroGlobe
-                selectedHubId={selectedHubId}
-                onSelectHub={setSelectedHubId}
-                pauseLabel={copy.pauseGlobe}
-                resumeLabel={copy.resumeGlobe}
-                viewGlobe3DLabel={copy.viewGlobe3D}
-                viewWorldMapLabel={copy.viewWorldMap}
-                styleSatelliteLabel={copy.styleSatellite}
-                styleTacticalLabel={copy.styleTactical}
-                globeCaption={copy.globeCaption}
-                mapCaption={copy.mapCaption}
-              />
-            </div>
+      {/* Floating Asymmetric Editorial Hero — Borderless Directly Over Open Space */}
+      <main
+        className={`pointer-events-none relative z-10 flex h-[calc(100dvh-124px)] flex-col justify-center px-6 sm:px-10 lg:px-16 transition-all duration-300 ease-out ${
+          launching ? '-translate-y-3 opacity-0' : 'translate-y-0 opacity-100'
+        }`}
+      >
+        <div className="pointer-events-auto max-w-xl space-y-6">
+          <div className="inline-flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.2em] text-slate-300/85">
+            <span
+              className="h-1.5 w-1.5 rounded-full"
+              style={{
+                backgroundColor: activeSeason.accentHex,
+                boxShadow: `0 0 12px ${activeSeason.accentHex}`,
+              }}
+            />
+            <span>
+              {km
+                ? 'ប្រព័ន្ធសន្តិសុខសកល · ភ្នំពេញ CORE'
+                : 'Spatial Security OS · Phnom Penh Core'}
+            </span>
           </div>
-        </section>
 
-        {/* Quiet Proof Strip */}
-        <section className="border-y border-slate-800/75 bg-[#0C1017]">
-          <div className="mx-auto grid max-w-[1360px] grid-cols-2 divide-x divide-y divide-slate-800/75 md:grid-cols-4 md:divide-y-0">
-            {[
-              {
-                value: '16',
-                label: isKm ? 'ឧបករណ៍សន្តិសុខ & ជួសជុល' : 'Security & repair modules',
-              },
-              {
-                value: '43',
-                label: isKm ? 'វិធីជួសជុលមិនបាត់ទិន្នន័យ' : 'Zero-data-loss repair guides',
-              },
-              {
-                value: 'USB · ADB',
-                label: isKm ? 'ភ្ជាប់ iPhone, iPad & Android' : 'Real phone & tablet diagnostics',
-              },
-              {
-                value: '12',
-                label: isKm ? 'ផែនទីអាជីព Computer Science' : 'CS career tracks with PDF',
-              },
-            ].map((item) => (
-              <div key={item.label} className="px-6 py-7 sm:px-8">
-                <p className="font-display text-2xl font-semibold tabular-nums tracking-tight text-slate-50">
-                  {item.value}
-                </p>
-                <p className="mt-1 text-xs text-slate-400">{item.label}</p>
-              </div>
-            ))}
-          </div>
-        </section>
+          <h1 className="font-display text-3xl font-bold leading-[1.08] tracking-[-0.025em] text-white sm:text-5xl lg:text-[3.5rem]">
+            {km
+              ? 'ការពារបណ្តាញ ពិនិត្យឧបករណ៍ និងដោះស្រាយការគំរាមកំហែងក្នុងប្រព័ន្ធតែមួយ។'
+              : 'Defend networks, inspect devices, and resolve threats in one platform.'}
+          </h1>
 
-        {/* Direct Cross-Platform Download Band */}
-        <section id="download" className="mx-auto max-w-[1360px] scroll-mt-20 px-5 py-16 sm:px-8 lg:px-10 lg:py-24">
-          <div className="flex flex-col justify-between gap-4 border-b border-slate-800/80 pb-8 md:flex-row md:items-end">
-            <div>
-              <h2 className="font-display text-2xl font-semibold tracking-tight text-slate-50 sm:text-3xl">
-                {isKm ? 'ដំឡើងងាយស្រួលលើគ្រប់ឧបករណ៍' : 'Install on any computer or phone'}
-              </h2>
-              <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-400">
-                {isKm
-                  ? 'ប្រើប៊ូតុងដំឡើងមួយដងដូចកម្មវិធីធម្មតា មិនបាច់វាយកូដស្មុគស្មាញឡើយ។ សម្រាប់ក្រុមហ៊ុន អាចប្រើកញ្ចប់ MDM / Offline។'
-                  : 'One simple installation for everyday use—no command line needed. Teams can also deploy centrally via MDM policies or offline native packages.'}
-              </p>
-            </div>
+          <p className="max-w-md text-sm leading-relaxed text-slate-300/85 sm:text-[15px]">
+            {km
+              ? 'ភ្ជាប់ទិន្នន័យសាធារណៈ CISA KEV, abuse.ch និងការត្រួតពិនិត្យ WebUSB, SSL/TLS និង AEGIS ZERO ផ្ទាល់លើផែនដី 3D។'
+              : 'Real-time CISA KEV intelligence, 3D Geo-IP telemetry, AEGIS ZERO anti-AI defense, and permission-based device diagnostics.'}
+          </p>
+
+          <div className="flex flex-wrap items-center gap-3 pt-1">
             <button
               type="button"
-              onClick={() => setInstallOpen(true)}
-              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-sm font-medium text-emerald-400 transition-colors hover:text-emerald-300"
+              data-snow-surface="hero-cta"
+              onClick={handleLaunchWorkspace}
+              className="group inline-flex items-center gap-2 rounded-full bg-emerald-500 px-6 py-3 text-sm font-semibold text-slate-950 shadow-[0_0_32px_rgba(16,185,129,0.52)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-emerald-400 hover:shadow-[0_0_42px_rgba(16,185,129,0.68)] active:translate-y-0 whitespace-nowrap"
             >
-              <span>{isKm ? 'មើលជម្រើស Enterprise & Offline' : 'Enterprise & offline installers'}</span>
-              <ArrowUpRight className="h-4 w-4" />
+              <span>{km ? 'បើក Web Workspace' : 'Launch Web Workspace'}</span>
+              <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setThreatMapOpen(true)}
+              className="inline-flex items-center gap-2 rounded-full border border-white/18 bg-white/5 px-5 py-3 text-sm font-medium text-slate-100 backdrop-blur-md transition-all duration-200 hover:border-white/35 hover:bg-white/12 whitespace-nowrap"
+            >
+              <Globe2 className="h-4 w-4" style={{ color: activeSeason.accentHex }} />
+              <span>{km ? 'មើលផែនទី 3D' : 'Explore 3D Map'}</span>
             </button>
           </div>
+        </div>
+      </main>
 
-          <div className="grid grid-cols-1 divide-y divide-slate-800/80 border-b border-slate-800/80 sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
-            {platformDownloads.map((item) => {
-              const Icon = item.icon;
-              const isCurrent = item.id !== 'mobile' && osKey === item.id;
-              const matchedAsset =
-                item.id !== 'mobile' && releases?.hasPublicAssets
-                  ? pickPrimaryAssetForOs(releases.assets, item.id)
-                  : null;
+      {/* Bottom Edge: Subtle Globe Layer Switcher + Borderless Horizontal Telemetry Ticker */}
+      <footer className="absolute inset-x-0 bottom-0 z-20 flex flex-col gap-1.5 pb-2.5">
+        <div className="flex items-center justify-end px-5 sm:px-8 lg:px-10">
+          <div className="inline-flex items-center gap-1 rounded-full border border-white/12 bg-[#070C18]/55 p-0.5 backdrop-blur-md">
+            {(['darkmatter', 'satellite', 'tactical'] as EarthSurfaceStyle[]).map((style) => {
+              const active = surfaceStyle === style;
+              const label =
+                style === 'darkmatter'
+                  ? 'Dark Matter'
+                  : style === 'satellite'
+                    ? 'Satellite'
+                    : 'Dark Atlas';
               return (
-                <div key={item.id} className="flex flex-col justify-between gap-6 py-7 sm:px-6 lg:first:pl-0 lg:last:pr-0">
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <Icon className="h-5 w-5 text-slate-300" />
-                      {isCurrent && (
-                        <span className="text-[11px] font-medium text-emerald-400">
-                          {isKm ? 'កុំព្យូទ័រនេះ' : 'This PC'}
-                        </span>
-                      )}
-                    </div>
-                    <h3 className="mt-4 font-display text-lg font-semibold text-slate-50">
-                      {item.name}
-                    </h3>
-                    <p className="mt-0.5 font-mono text-[11px] text-slate-500">
-                      {matchedAsset ? `${matchedAsset.name.split('-').pop()} · ${matchedAsset.sizeLabel}` : item.meta}
-                    </p>
-                    <p className="mt-3 text-[13px] leading-relaxed text-slate-400">
-                      {isKm ? item.noteKm : item.noteEn}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      item.id === 'mobile' ? setInstallOpen(true) : handleDownloadForOs(item.id)
-                    }
-                    className={`inline-flex w-fit items-center gap-1.5 text-sm font-medium transition-colors ${
-                      isCurrent ? 'text-emerald-400 hover:text-emerald-300' : 'text-slate-200 hover:text-white'
-                    }`}
-                  >
-                    <Download className="h-4 w-4" />
-                    <span>
-                      {item.id === 'mobile'
-                        ? isKm ? 'មើលព័ត៌មាន' : 'View details'
-                        : isKm ? 'ទាញយកផ្ទាល់' : 'Download'}
-                    </span>
-                  </button>
-                </div>
+                <button
+                  key={style}
+                  type="button"
+                  onClick={() => setSurfaceStyle(style)}
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] font-medium transition whitespace-nowrap ${
+                    active ? 'bg-white/15 text-white' : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {style === 'satellite' ? (
+                    <Globe2 className="h-2.5 w-2.5" style={active ? { color: activeSeason.accentHex } : undefined} />
+                  ) : style === 'tactical' ? (
+                    <Layers className="h-2.5 w-2.5" style={active ? { color: activeSeason.accentHex } : undefined} />
+                  ) : (
+                    <Radar className="h-2.5 w-2.5" style={active ? { color: activeSeason.accentHex } : undefined} />
+                  )}
+                  <span>{label}</span>
+                </button>
               );
             })}
           </div>
-        </section>
+          <button
+            type="button"
+            onClick={cycleSurfaceStyle}
+            className="sr-only"
+          >
+            {surfaceLabel}
+          </button>
+        </div>
 
-        {/* Focused Highlights: Device Lab & CS Careers */}
-        <section id="device-lab" className="border-y border-slate-800/75 bg-[#0C1017] scroll-mt-20">
-          <div className="mx-auto grid max-w-[1360px] grid-cols-1 divide-y divide-slate-800/80 lg:grid-cols-2 lg:divide-x lg:divide-y-0">
-            <div className="px-5 py-14 sm:px-8 lg:px-10 lg:py-20">
-              <p className="text-xs font-medium text-slate-400">
-                {isKm ? 'មន្ទីរពិសោធន៍ជួសជុលឧបករណ៍' : 'Hardware & Mobile Repair Lab'}
-              </p>
-              <h2 className="mt-3 font-display text-2xl font-semibold tracking-tight text-slate-50">
-                {isKm
-                  ? 'ភ្ជាប់ទូរស័ព្ទ iPhone, iPad និង Android តាម USB ពិតប្រាកដ'
-                  : 'Inspect real phones, iPads, and USB hardware.'}
-              </h2>
-              <p className="mt-4 max-w-xl text-sm leading-[1.75] text-slate-400">
-                {isKm
-                  ? 'ប្រើ WebUSB, WebSerial និង ADB / libimobiledevice (ពេលរត់លើកុំព្យូទ័រផ្ទាល់) ដើម្បីស្គាល់ម៉ូដ Normal, DFU, Recovery, Fastboot និងមើលបញ្ហាពិតៗដោយមិនបង្ហាញតួលេខក្លែងក្លាយ។'
-                  : 'Connect devices via WebUSB, WebSerial, or local ADB and libimobiledevice probes to read Normal, DFU, Recovery, and Fastboot states—with honest capability reporting and zero simulated metrics.'}
-              </p>
-              <button
-                type="button"
-                onClick={requireAuth}
-                className="mt-7 inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-400 transition-colors hover:text-emerald-300"
-              >
-                <span>{isKm ? 'ចូលប្រើមន្ទីរពិសោធន៍ជួសជុល' : 'Sign in to open Device Lab'}</span>
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div id="careers" className="scroll-mt-20 px-5 py-14 sm:px-8 lg:px-10 lg:py-20">
-              <p className="text-xs font-medium text-slate-400">
-                {isKm ? 'សម្រាប់និស្សិត Computer Science' : 'Computer Science Career Hub'}
-              </p>
-              <h2 className="mt-3 font-display text-2xl font-semibold tracking-tight text-slate-50">
-                {isKm
-                  ? 'ភ្ជាប់មុខវិជ្ជាសាកលវិទ្យាល័យ ទៅការងារបច្ចេកវិទ្យាពិត'
-                  : 'Map CS coursework directly to 12 engineering careers.'}
-              </h2>
-              <p className="mt-4 max-w-xl text-sm leading-[1.75] text-slate-400">
-                {isKm
-                  ? 'រួមមានផែនទីអាជីព ១២ តួនាទី ឧបករណ៍អនុវត្តពិត ៩ មុខ តេស្តវាស់សមត្ថភាព ៣៦ សំណួរ និងសៀវភៅ PDF ណែនាំជាភាសាខ្មែរ/អង់គ្លេស។'
-                  : 'Includes 12 role breakdowns, 9 interactive engineering utilities, a dynamic 36-question readiness quiz, and a downloadable bilingual A4 PDF guide.'}
-              </p>
-              <button
-                type="button"
-                onClick={requireAuth}
-                className="mt-7 inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-400 transition-colors hover:text-emerald-300"
-              >
-                <span>{isKm ? 'ចូលប្រើមគ្គុទ្ទេសក៍ CS' : 'Sign in to open CS Hub'}</span>
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
-        </section>
-
-        {/* Clean Numbered Capabilities Index */}
-        <section id="platform" className="mx-auto max-w-[1360px] scroll-mt-20 px-5 py-16 sm:px-8 lg:px-10 lg:py-24">
-          <div className="mb-10 max-w-2xl">
-            <h2 className="font-display text-2xl font-semibold tracking-tight text-slate-50 sm:text-3xl">
-              {isKm ? 'រចនាសម្ព័ន្ធឧបករណ៍ទាំង ៤ ផ្នែក' : 'Four operational domains, built for clarity'}
-            </h2>
-            <p className="mt-2 text-sm leading-relaxed text-slate-400">
-              {isKm
-                ? 'រាល់ឧបករណ៍ត្រូវបានរៀបចំតាមតួនាទីពិត។ សូមចូលគណនី ដើម្បីប្រើប្រាស់មុខងារទាំងស្រុង។'
-                : 'Every live scanner, local diagnostic check, and repair toolkit organized cleanly by role. Sign in with your account to launch any module.'}
-            </p>
-          </div>
-
-          <div className="divide-y divide-slate-800/80 border-y border-slate-800/80">
-            {capabilityPillars.map((pillar) => (
+        {/* Borderless Horizontal Telemetry Ticker Strip */}
+        <div
+          aria-label="Live global node telemetry ticker"
+          className="relative w-full overflow-hidden border-t border-white/[0.06] bg-gradient-to-r from-[#04070F]/70 via-[#04070F]/45 to-[#04070F]/70 py-2 backdrop-blur-md"
+        >
+          <div className="cv-ticker-track items-center gap-8 px-4 font-mono text-[10.5px] tracking-[0.06em]">
+            {[...tickerItems, ...tickerItems].map((item, idx) => (
               <div
-                key={pillar.id}
-                className="grid grid-cols-1 gap-6 py-9 lg:grid-cols-12 lg:gap-10"
+                key={`${item.id}-${idx}`}
+                className="flex shrink-0 items-center gap-2 whitespace-nowrap"
               >
-                <div className="lg:col-span-4">
-                  <div className="flex items-baseline gap-3">
-                    <span className="font-mono text-xs text-slate-500">{pillar.num}.</span>
-                    <h3 className="font-display text-lg font-semibold text-slate-100">
-                      {isKm ? pillar.labelKm : pillar.labelEn}
-                    </h3>
-                  </div>
-                  <p className="mt-2 pl-7 text-[13px] leading-relaxed text-slate-400">
-                    {isKm ? pillar.summaryKm : pillar.summaryEn}
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-1 gap-x-8 gap-y-4 pl-7 sm:grid-cols-2 lg:col-span-8 lg:pl-0">
-                  {pillar.tools.map((tool) => (
-                    <button
-                      key={tool.id}
-                      type="button"
-                      onClick={requireAuth}
-                      className="group flex items-start justify-between gap-3 border-b border-slate-800/50 pb-3.5 text-left transition-colors hover:border-slate-700"
-                    >
-                      <span className="min-w-0">
-                        <span className="block text-sm font-medium text-slate-100 transition-colors group-hover:text-emerald-400">
-                          {isKm ? tool.titleKm : tool.titleEn}
-                        </span>
-                        <span className="mt-0.5 block text-xs text-slate-500">
-                          {isKm ? tool.shortKm : tool.shortEn}
-                        </span>
-                      </span>
-                      <ArrowRight className="mt-0.5 h-4 w-4 shrink-0 text-slate-600 transition-transform group-hover:translate-x-0.5 group-hover:text-emerald-400" />
-                    </button>
-                  ))}
-                </div>
+                <span
+                  className="h-1.5 w-1.5 rounded-full"
+                  style={{
+                    backgroundColor: item.highlight ? activeSeason.accentHex : '#10B981',
+                    boxShadow: item.highlight ? `0 0 8px ${activeSeason.accentHex}` : undefined,
+                  }}
+                />
+                <span className={item.highlight ? 'font-semibold text-white' : 'text-slate-300'}>
+                  {item.label}
+                </span>
+                <span className="text-slate-500">·</span>
+                <span
+                  className="font-semibold uppercase"
+                  style={{ color: item.highlight ? activeSeason.accentHex : '#34D399' }}
+                >
+                  {item.status}
+                </span>
+                <span className="tabular-nums text-slate-400">{item.meta}</span>
               </div>
             ))}
-          </div>
-        </section>
-      </main>
-
-      {/* Quiet Editorial Footer */}
-      <footer className="border-t border-slate-800/80 bg-[#080B10] pb-[env(safe-area-inset-bottom)]">
-        <div className="mx-auto flex max-w-[1360px] flex-col items-start justify-between gap-4 px-5 py-8 text-xs text-slate-500 sm:flex-row sm:items-center sm:px-8 lg:px-10">
-          <div className="flex items-center gap-4">
-            <CyberVerseLogo size={20} showWordmark />
-            <span className="hidden sm:inline">·</span>
-            <span className="hidden sm:inline">{copy.footerNote}</span>
-          </div>
-          <div className="flex flex-wrap items-center gap-5">
-            <button
-              type="button"
-              onClick={() => void handleOneClickInstall()}
-              className="transition-colors hover:text-slate-200"
-            >
-              {isKm ? 'ដំឡើងអែប' : 'Install App'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setLogoStudioOpen(true)}
-              className="transition-colors hover:text-slate-200"
-            >
-              {isKm ? 'ប្តូរឡូហ្គោ' : 'Brand Logo'}
-            </button>
-            <button
-              type="button"
-              onClick={onOpenLogin}
-              className="transition-colors hover:text-slate-200"
-            >
-              {copy.navSignIn}
-            </button>
-            <button
-              type="button"
-              onClick={onOpenRegister}
-              className="transition-colors hover:text-slate-200"
-            >
-              {copy.createAccountBtn}
-            </button>
           </div>
         </div>
       </footer>
 
-      <CrossPlatformInstallModal
-        open={installOpen}
-        onClose={() => setInstallOpen(false)}
-        lang={lang}
-        onOpenPackager={requireAuth}
-      />
-      <LogoStudioModal
-        open={logoStudioOpen}
-        onClose={() => setLogoStudioOpen(false)}
-        lang={lang}
-      />
+      {threatMapOpen && (
+        <LiveThreatWallboard
+          vectors={liveIntel?.vectors ?? []}
+          liveIntel={liveIntel}
+          fullscreen
+          onClose={() => setThreatMapOpen(false)}
+          lang={lang}
+        />
+      )}
     </div>
   );
 }

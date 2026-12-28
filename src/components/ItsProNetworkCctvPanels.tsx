@@ -98,7 +98,7 @@ export function NetworkBasicPanel({
       <WifiSpeedTestCard lang={lang} />
 
       {/* IPv4 Subnet / CIDR Calculator */}
-      <section className="lg-glass rounded-[22px] p-5 sm:p-6">
+      <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-5 sm:p-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h3 className="flex items-center gap-2 font-display text-base font-semibold text-slate-100">
@@ -117,7 +117,7 @@ export function NetworkBasicPanel({
                 key={preset}
                 type="button"
                 onClick={() => setCidr(preset)}
-                className="rounded-xl border border-slate-700/60 bg-slate-900/45 px-2.5 py-1 font-mono text-[11px] text-slate-300 transition-colors hover:border-sky-400/50 hover:text-sky-300"
+                className="rounded-xl border border-slate-700/60 bg-[#090C12] px-2.5 py-1 font-mono text-[11px] text-slate-300 transition-colors hover:border-sky-400/50 hover:text-sky-300"
               >
                 {preset}
               </button>
@@ -135,7 +135,7 @@ export function NetworkBasicPanel({
             value={cidr}
             onChange={(e) => setCidr(e.target.value)}
             placeholder="192.168.10.25/24"
-            className="lg-glass-input w-full max-w-xs rounded-xl px-3.5 py-2 font-mono text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-400/50"
+            className="w-full max-w-xs rounded-xl border border-slate-800 bg-[#090C12] px-3.5 py-2 font-mono text-sm text-slate-100 focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/50"
           />
           {onSavePreset && (
             <div className="flex items-center gap-2">
@@ -144,7 +144,7 @@ export function NetworkBasicPanel({
                 value={presetLabel}
                 onChange={(e) => setPresetLabel(e.target.value)}
                 placeholder={isKm ? 'ឈ្មោះ Preset...' : 'Preset label...'}
-                className="lg-glass-input w-36 rounded-xl px-3 py-2 text-xs text-slate-100"
+                className="w-36 rounded-xl border border-slate-800 bg-[#090C12] px-3 py-2 text-xs text-slate-100 focus:border-cyan-400 focus:outline-none"
               />
               <button
                 type="button"
@@ -153,7 +153,7 @@ export function NetworkBasicPanel({
                   onSavePreset(presetLabel.trim() || cidr.trim(), cidr.trim());
                   setPresetLabel('');
                 }}
-                className="lg-glass-button inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium text-slate-100 disabled:opacity-50 whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-[#090C12] hover:bg-slate-800 px-3 py-2 text-xs font-medium text-slate-100 disabled:opacity-50 whitespace-nowrap transition-colors"
               >
                 <Save className="h-3.5 w-3.5 text-sky-400" />
                 <span>{isKm ? 'រក្សាទុក' : 'Save Preset'}</span>
@@ -212,7 +212,7 @@ export function NetworkBasicPanel({
                 { label: isKm ? 'First Host' : 'First Usable', value: subnet.firstUsable },
                 { label: isKm ? 'Last Host' : 'Last Usable', value: subnet.lastUsable },
               ].map((item) => (
-                <div key={item.label} className="lg-glass-subtle rounded-2xl p-3">
+                <div key={item.label} className="rounded-xl border border-slate-800 bg-[#090C12] p-3">
                   <p className="text-[11px] text-slate-400">{item.label}</p>
                   <p className="mt-1 font-mono text-xs font-semibold tabular-nums text-slate-100 sm:text-sm">
                     {item.value}
@@ -239,13 +239,13 @@ export function NetworkBasicPanel({
 
       {/* RJ45 T568B / T568A Visual Diagram + OSI 7 Layers */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <section className="lg-glass rounded-[22px] p-5 sm:p-6">
+        <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-5 sm:p-6">
           <div className="flex items-center justify-between gap-3">
             <h3 className="flex items-center gap-2 font-display text-base font-semibold text-slate-100">
               <Cable className="h-4 w-4 text-sky-400" />
               <span>{isKm ? 'លំដាប់ពណ៌ខ្សែ RJ45' : 'RJ45 Pinout Guide'}</span>
             </h3>
-            <div className="inline-flex rounded-xl border border-slate-700/60 bg-slate-900/45 p-0.5">
+            <div className="inline-flex rounded-xl border border-slate-800 bg-[#090C12] p-0.5">
               {(['T568B', 'T568A'] as const).map((std) => (
                 <button
                   key={std}
@@ -273,7 +273,7 @@ export function NetworkBasicPanel({
                 : 'Pair T568A + T568B only when building legacy crossover cables.'}
           </p>
 
-          <div className="mt-4 grid grid-cols-8 gap-1.5 rounded-2xl border border-slate-700/50 bg-slate-950/35 p-3">
+          <div className="mt-4 grid grid-cols-8 gap-1.5 rounded-xl border border-slate-800 bg-[#090C12] p-3">
             {RJ45_PINOUTS.map((p) => {
               const hex = wireStd === 'T568B' ? p.t568bHex : p.t568aHex;
               const stripe = wireStd === 'T568B' ? p.t568bStripe : p.t568aStripe;
@@ -306,7 +306,7 @@ export function NetworkBasicPanel({
           </ul>
         </section>
 
-        <section className="lg-glass rounded-[22px] p-5 sm:p-6">
+        <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-5 sm:p-6">
           <h3 className="flex items-center gap-2 font-display text-base font-semibold text-slate-100">
             <Layers className="h-4 w-4 text-sky-400" />
             <span>{isKm ? 'ស្រទាប់ OSI 7 ជាន់' : 'OSI 7-Layer Quick Reference'}</span>
@@ -322,7 +322,7 @@ export function NetworkBasicPanel({
                   className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs transition-colors ${
                     active
                       ? 'bg-sky-500/20 text-sky-200 ring-1 ring-inset ring-sky-400/40'
-                      : 'bg-slate-900/35 text-slate-300 hover:bg-slate-800/50'
+                      : 'bg-[#090C12] text-slate-300 hover:bg-slate-800/50'
                   }`}
                 >
                   <span className="flex items-center gap-2.5 font-medium">
@@ -334,7 +334,7 @@ export function NetworkBasicPanel({
               );
             })}
           </div>
-          <div className="mt-4 lg-glass-subtle rounded-2xl p-3.5 text-xs space-y-1.5">
+          <div className="mt-4 rounded-xl border border-slate-800 bg-[#090C12] p-3.5 text-xs space-y-1.5">
             <p className="font-semibold text-slate-100">
               Layer {selectedLayer.layer}: {selectedLayer.name} · {selectedLayer.hardware}
             </p>
@@ -347,7 +347,7 @@ export function NetworkBasicPanel({
       </div>
 
       {/* Essential Ports */}
-      <section className="lg-glass rounded-[22px] p-5 sm:p-6">
+      <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-5 sm:p-6">
         <h3 className="font-display text-base font-semibold text-slate-100">
           {isKm ? 'ច្រក Network សំខាន់ៗ (Essential Ports)' : 'Essential Network Ports'}
         </h3>
@@ -440,7 +440,7 @@ export function CctvSpecialistPanel({
     <div className="space-y-6">
       {/* Saved CCTV Site Profiles */}
       {onSaveProfile && (
-        <section className="lg-glass rounded-[22px] p-4 sm:p-5">
+        <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-4 sm:p-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="text-xs">
               <p className="font-semibold text-slate-100">
@@ -458,7 +458,7 @@ export function CctvSpecialistPanel({
                 value={profileName}
                 onChange={(e) => setProfileName(e.target.value)}
                 placeholder={isKm ? 'ឈ្មោះទីតាំង (e.g. Branch A)...' : 'Site name (e.g. Branch A)...'}
-                className="lg-glass-input w-44 rounded-xl px-3 py-2 text-xs text-slate-100"
+                className="w-44 rounded-xl border border-slate-800 bg-[#090C12] px-3 py-2 text-xs text-slate-100 focus:border-cyan-400 focus:outline-none"
               />
               <button
                 type="button"
@@ -516,7 +516,7 @@ export function CctvSpecialistPanel({
       )}
 
       {/* RTSP Stream Builder */}
-      <section className="lg-glass rounded-[22px] p-5 sm:p-6">
+      <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-5 sm:p-6">
         <h3 className="flex items-center gap-2 font-display text-base font-semibold text-slate-100">
           <Camera className="h-4 w-4 text-sky-400" />
           <span>{isKm ? 'បង្កើត RTSP Stream URL & Probe' : 'RTSP Stream URL Builder & Probes'}</span>
@@ -533,7 +533,7 @@ export function CctvSpecialistPanel({
             <select
               value={brand}
               onChange={(e) => setBrand(e.target.value as CctvBrand)}
-              className="lg-glass-input mt-1 w-full rounded-xl px-2.5 py-2 text-xs text-slate-100"
+              className="mt-1 w-full rounded-xl border border-slate-800 bg-[#090C12] px-2.5 py-2 text-xs text-slate-100 focus:border-cyan-400 focus:outline-none"
             >
               <option value="hikvision">Hikvision / Ezviz</option>
               <option value="dahua">Dahua / IMOU</option>
@@ -550,7 +550,7 @@ export function CctvSpecialistPanel({
               type="text"
               value={host}
               onChange={(e) => setHost(e.target.value)}
-              className="lg-glass-input mt-1 w-full rounded-xl px-2.5 py-2 font-mono text-xs text-slate-100"
+              className="mt-1 w-full rounded-xl border border-slate-800 bg-[#090C12] px-2.5 py-2 font-mono text-xs text-slate-100 focus:border-cyan-400 focus:outline-none"
             />
           </label>
           <label className="block text-xs text-slate-300">
@@ -559,7 +559,7 @@ export function CctvSpecialistPanel({
               type="number"
               value={port}
               onChange={(e) => setPort(Number(e.target.value))}
-              className="lg-glass-input mt-1 w-full rounded-xl px-2.5 py-2 font-mono text-xs text-slate-100"
+              className="mt-1 w-full rounded-xl border border-slate-800 bg-[#090C12] px-2.5 py-2 font-mono text-xs text-slate-100 focus:border-cyan-400 focus:outline-none"
             />
           </label>
           <label className="block text-xs text-slate-300">
@@ -568,7 +568,7 @@ export function CctvSpecialistPanel({
               type="text"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              className="lg-glass-input mt-1 w-full rounded-xl px-2.5 py-2 font-mono text-xs text-slate-100"
+              className="mt-1 w-full rounded-xl border border-slate-800 bg-[#090C12] px-2.5 py-2 font-mono text-xs text-slate-100 focus:border-cyan-400 focus:outline-none"
             />
           </label>
           <label className="block text-xs text-slate-300">
@@ -578,7 +578,7 @@ export function CctvSpecialistPanel({
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="(optional)"
-              className="lg-glass-input mt-1 w-full rounded-xl px-2.5 py-2 font-mono text-xs text-slate-100"
+              className="mt-1 w-full rounded-xl border border-slate-800 bg-[#090C12] px-2.5 py-2 font-mono text-xs text-slate-100 focus:border-cyan-400 focus:outline-none"
             />
           </label>
           <div className="grid grid-cols-2 gap-2">
@@ -590,7 +590,7 @@ export function CctvSpecialistPanel({
                 max={64}
                 value={channel}
                 onChange={(e) => setChannel(Number(e.target.value))}
-                className="lg-glass-input mt-1 w-full rounded-xl px-2 py-2 font-mono text-xs text-slate-100"
+                className="mt-1 w-full rounded-xl border border-slate-800 bg-[#090C12] px-2 py-2 font-mono text-xs text-slate-100 focus:border-cyan-400 focus:outline-none"
               />
             </label>
             <label className="block text-xs text-slate-300">
@@ -598,7 +598,7 @@ export function CctvSpecialistPanel({
               <select
                 value={stream}
                 onChange={(e) => setStream(e.target.value as 'main' | 'sub')}
-                className="lg-glass-input mt-1 w-full rounded-xl px-2 py-2 text-xs text-slate-100"
+                className="mt-1 w-full rounded-xl border border-slate-800 bg-[#090C12] px-2 py-2 text-xs text-slate-100 focus:border-cyan-400 focus:outline-none"
               >
                 <option value="main">Main</option>
                 <option value="sub">Sub</option>
@@ -615,7 +615,7 @@ export function CctvSpecialistPanel({
           ].map((row) => (
             <div
               key={row.label}
-              className="lg-glass-subtle flex flex-col gap-2 rounded-2xl p-3 sm:flex-row sm:items-center sm:justify-between"
+              className="flex flex-col gap-2 rounded-xl border border-slate-800 bg-[#090C12] p-3 sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="min-w-0">
                 <p className="text-[11px] font-medium text-slate-400">{row.label}</p>
@@ -631,7 +631,7 @@ export function CctvSpecialistPanel({
 
       {/* Storage + PoE Calculators */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <section className="lg-glass rounded-[22px] p-5 sm:p-6">
+        <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-5 sm:p-6">
           <h3 className="flex items-center gap-2 font-display text-base font-semibold text-slate-100">
             <HardDrive className="h-4 w-4 text-sky-400" />
             <span>{isKm ? 'គណនាទំហំ HDD Storage (TB)' : 'NVR HDD Storage Calculator'}</span>
@@ -644,7 +644,7 @@ export function CctvSpecialistPanel({
                 min={1}
                 value={cameras}
                 onChange={(e) => setCameras(Number(e.target.value))}
-                className="lg-glass-input mt-1 w-full rounded-xl px-2.5 py-2 font-mono text-xs text-slate-100"
+                className="mt-1 w-full rounded-xl border border-slate-800 bg-[#090C12] px-2.5 py-2 font-mono text-xs text-slate-100 focus:border-cyan-400 focus:outline-none"
               />
             </label>
             <label className="block text-xs text-slate-300">
@@ -655,7 +655,7 @@ export function CctvSpecialistPanel({
                 step={0.5}
                 value={bitrateMbps}
                 onChange={(e) => setBitrateMbps(Number(e.target.value))}
-                className="lg-glass-input mt-1 w-full rounded-xl px-2.5 py-2 font-mono text-xs text-slate-100"
+                className="mt-1 w-full rounded-xl border border-slate-800 bg-[#090C12] px-2.5 py-2 font-mono text-xs text-slate-100 focus:border-cyan-400 focus:outline-none"
               />
             </label>
             <label className="block text-xs text-slate-300">
@@ -666,7 +666,7 @@ export function CctvSpecialistPanel({
                 max={24}
                 value={hoursPerDay}
                 onChange={(e) => setHoursPerDay(Number(e.target.value))}
-                className="lg-glass-input mt-1 w-full rounded-xl px-2.5 py-2 font-mono text-xs text-slate-100"
+                className="mt-1 w-full rounded-xl border border-slate-800 bg-[#090C12] px-2.5 py-2 font-mono text-xs text-slate-100 focus:border-cyan-400 focus:outline-none"
               />
             </label>
             <label className="block text-xs text-slate-300">
@@ -677,7 +677,7 @@ export function CctvSpecialistPanel({
                 max={365}
                 value={days}
                 onChange={(e) => setDays(Number(e.target.value))}
-                className="lg-glass-input mt-1 w-full rounded-xl px-2.5 py-2 font-mono text-xs text-slate-100"
+                className="mt-1 w-full rounded-xl border border-slate-800 bg-[#090C12] px-2.5 py-2 font-mono text-xs text-slate-100 focus:border-cyan-400 focus:outline-none"
               />
             </label>
           </div>
@@ -692,26 +692,26 @@ export function CctvSpecialistPanel({
                 key={p.label}
                 type="button"
                 onClick={() => setBitrateMbps(p.val)}
-                className="rounded-lg border border-slate-700/60 bg-slate-900/45 px-2.5 py-1 text-slate-300 hover:border-sky-400/50 hover:text-sky-300"
+                className="rounded-lg border border-slate-700/60 bg-[#090C12] px-2.5 py-1 text-slate-300 hover:border-sky-400/50 hover:text-sky-300"
               >
                 {p.label}
               </button>
             ))}
           </div>
           <div className="mt-4 grid grid-cols-3 gap-3">
-            <div className="lg-glass-subtle rounded-2xl p-3">
+            <div className="rounded-xl border border-slate-800 bg-[#090C12] p-3">
               <p className="text-[11px] text-slate-400">{isKm ? 'ប្រចាំថ្ងៃ' : 'Per Day'}</p>
               <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-slate-100">
                 {storage.dailyGigabytes} GB
               </p>
             </div>
-            <div className="lg-glass-subtle rounded-2xl p-3">
+            <div className="rounded-xl border border-slate-800 bg-[#090C12] p-3">
               <p className="text-[11px] text-slate-400">{isKm ? 'សរុបត្រូវការ' : 'Total Needed'}</p>
               <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-sky-400">
                 {storage.totalTerabytes} TB
               </p>
             </div>
-            <div className="lg-glass-subtle rounded-2xl p-3">
+            <div className="rounded-xl border border-slate-800 bg-[#090C12] p-3">
               <p className="text-[11px] text-slate-400">{isKm ? 'ណែនាំ HDD' : 'Recommended'}</p>
               <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-emerald-400">
                 {storage.recommendedDriveTb} TB
@@ -720,7 +720,7 @@ export function CctvSpecialistPanel({
           </div>
         </section>
 
-        <section className="lg-glass rounded-[22px] p-5 sm:p-6">
+        <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-5 sm:p-6">
           <h3 className="flex items-center gap-2 font-display text-base font-semibold text-slate-100">
             <Zap className="h-4 w-4 text-sky-400" />
             <span>{isKm ? 'គណនាថាមពល PoE Switch (W)' : 'PoE Power Budget Calculator'}</span>
@@ -733,7 +733,7 @@ export function CctvSpecialistPanel({
                 min={0}
                 value={poeCams}
                 onChange={(e) => setPoeCams(Number(e.target.value))}
-                className="lg-glass-input mt-1 w-full rounded-xl px-2.5 py-2 font-mono text-xs text-slate-100"
+                className="mt-1 w-full rounded-xl border border-slate-800 bg-[#090C12] px-2.5 py-2 font-mono text-xs text-slate-100 focus:border-cyan-400 focus:outline-none"
               />
             </label>
             <label className="block text-xs text-slate-300">
@@ -744,7 +744,7 @@ export function CctvSpecialistPanel({
                 step={0.5}
                 value={wattsPerCam}
                 onChange={(e) => setWattsPerCam(Number(e.target.value))}
-                className="lg-glass-input mt-1 w-full rounded-xl px-2.5 py-2 font-mono text-xs text-slate-100"
+                className="mt-1 w-full rounded-xl border border-slate-800 bg-[#090C12] px-2.5 py-2 font-mono text-xs text-slate-100 focus:border-cyan-400 focus:outline-none"
               />
             </label>
             <label className="block text-xs text-slate-300">
@@ -754,7 +754,7 @@ export function CctvSpecialistPanel({
                 min={10}
                 value={switchBudget}
                 onChange={(e) => setSwitchBudget(Number(e.target.value))}
-                className="lg-glass-input mt-1 w-full rounded-xl px-2.5 py-2 font-mono text-xs text-slate-100"
+                className="mt-1 w-full rounded-xl border border-slate-800 bg-[#090C12] px-2.5 py-2 font-mono text-xs text-slate-100 focus:border-cyan-400 focus:outline-none"
               />
             </label>
           </div>
@@ -769,7 +769,7 @@ export function CctvSpecialistPanel({
                 key={p.label}
                 type="button"
                 onClick={() => setWattsPerCam(p.val)}
-                className="rounded-lg border border-slate-700/60 bg-slate-900/45 px-2.5 py-1 text-slate-300 hover:border-sky-400/50 hover:text-sky-300"
+                className="rounded-lg border border-slate-700/60 bg-[#090C12] px-2.5 py-1 text-slate-300 hover:border-sky-400/50 hover:text-sky-300"
               >
                 {p.label}
               </button>
@@ -817,7 +817,7 @@ export function CctvSpecialistPanel({
 
       {/* MAC OUI Vendor Lookup + Camera Ports */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <section className="lg-glass rounded-[22px] p-5 sm:p-6">
+        <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-5 sm:p-6">
           <h3 className="flex items-center gap-2 font-display text-base font-semibold text-slate-100">
             <Search className="h-4 w-4 text-sky-400" />
             <span>{isKm ? 'ស្វែងរកម៉ាកតាម MAC OUI' : 'MAC OUI Vendor Lookup'}</span>
@@ -827,7 +827,7 @@ export function CctvSpecialistPanel({
             value={macInput}
             onChange={(e) => setMacInput(e.target.value)}
             placeholder="44:47:CC:1A:2B:3C"
-            className="lg-glass-input mt-3 w-full rounded-xl px-3.5 py-2 font-mono text-sm text-slate-100"
+            className="mt-3 w-full rounded-xl border border-slate-800 bg-[#090C12] px-3.5 py-2 font-mono text-sm text-slate-100 focus:border-cyan-400 focus:outline-none"
           />
           <div className="mt-3 flex flex-wrap gap-2 text-[11px]">
             {['44:47:CC', 'A0:BD:1D', '48:EA:63', 'EC:71:DB', '50:C7:BF', '78:8A:20'].map((ex) => (
@@ -835,13 +835,13 @@ export function CctvSpecialistPanel({
                 key={ex}
                 type="button"
                 onClick={() => setMacInput(`${ex}:00:11:22`)}
-                className="rounded-lg border border-slate-700/60 bg-slate-900/45 px-2.5 py-1 font-mono text-slate-300 hover:border-sky-400/50 hover:text-sky-300"
+                className="rounded-lg border border-slate-700/60 bg-[#090C12] px-2.5 py-1 font-mono text-slate-300 hover:border-sky-400/50 hover:text-sky-300"
               >
                 {ex}
               </button>
             ))}
           </div>
-          <div className="mt-4 lg-glass-subtle rounded-2xl p-3.5 text-xs">
+          <div className="mt-4 rounded-xl border border-slate-800 bg-[#090C12] p-3.5 text-xs">
             <p className="font-mono text-[11px] text-slate-400">
               {macResult.normalizedPrefix || '—'} · {macResult.category}
             </p>
@@ -849,7 +849,7 @@ export function CctvSpecialistPanel({
           </div>
         </section>
 
-        <section className="lg-glass rounded-[22px] p-5 sm:p-6">
+        <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-5 sm:p-6">
           <h3 className="font-display text-base font-semibold text-slate-100">
             {isKm ? 'ច្រកស្វែងរកកាមេរ៉ា & NVR' : 'Camera & NVR Discovery Ports'}
           </h3>

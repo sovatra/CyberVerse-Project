@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { getBakedEarthTextures } from '../lib/earthTextures';
 import {
+  computeSubsolarPoint,
   latLonToVector3Coords,
   sampleGreatCircleLatLon,
   type EarthSurfaceStyle,
@@ -34,13 +35,18 @@ interface RealisticEarth3DProps {
   arcs: GlobeArcLink[];
   surfaceStyle: EarthSurfaceStyle;
   autoRotate: boolean;
-  heightPx: number;
+  heightPx?: number;
+  fullViewport?: boolean;
+  cameraShiftX?: number;
+  accentColor?: string;
+  monsoonRipples?: boolean;
   initialLon?: number;
   initialLat?: number;
   focusTarget?: { lat: number; lon: number; key: string } | null;
   calloutText?: string | null;
   calloutLatLon?: { lat: number; lon: number } | null;
   calloutAccent?: string;
+  useLiveSun?: boolean;
   ariaLabel: string;
   onSelectNode?: (id: string) => void;
   onWebGLUnavailable?: () => void;
@@ -86,13 +92,18 @@ export function RealisticEarth3D({
   arcs,
   surfaceStyle,
   autoRotate,
-  heightPx,
+  heightPx = 360,
+  fullViewport = false,
+  cameraShiftX = 0,
+  accentColor,
+  monsoonRipples = false,
   initialLon = 88,
   initialLat = 20,
   focusTarget,
   calloutText,
   calloutLatLon,
   calloutAccent = '#38BDF8',
+  useLiveSun = true,
   ariaLabel,
   onSelectNode,
   onWebGLUnavailable,
@@ -106,6 +117,11 @@ export function RealisticEarth3D({
     arcs,
     surfaceStyle,
     autoRotate,
+    useLiveSun,
+    fullViewport,
+    cameraShiftX,
+    accentColor,
+    monsoonRipples,
     calloutText,
     calloutLatLon,
     calloutAccent,
@@ -117,6 +133,11 @@ export function RealisticEarth3D({
     arcs,
     surfaceStyle,
     autoRotate,
+    useLiveSun,
+    fullViewport,
+    cameraShiftX,
+    accentColor,
+    monsoonRipples,
     calloutText,
     calloutLatLon,
     calloutAccent,
@@ -129,8 +150,8 @@ export function RealisticEarth3D({
     pitch: latLonToSphericalAngles(initialLat, initialLon).pitch,
     targetYaw: latLonToSphericalAngles(initialLat, initialLon).yaw,
     targetPitch: latLonToSphericalAngles(initialLat, initialLon).pitch,
-    dist: DEFAULT_CAM_DIST,
-    targetDist: DEFAULT_CAM_DIST,
+    dist: fullViewport ? 6.45 : DEFAULT_CAM_DIST,
+    targetDist: fullViewport ? 6.45 : DEFAULT_CAM_DIST,
     dragging: false,
     glidingToTarget: false,
     downX: 0,
@@ -141,6 +162,7 @@ export function RealisticEarth3D({
 
   const syncDataRef = useRef<() => void>(() => {});
   const syncStyleRef = useRef<() => void>(() => {});
+  const syncResizeRef = useRef<() => void>(() => {});
   const requestWakeRef = useRef<() => void>(() => {});
 
   // Smooth camera glide when selected hub or vector changes
@@ -161,7 +183,7 @@ export function RealisticEarth3D({
   useEffect(() => {
     syncStyleRef.current();
     requestWakeRef.current();
-  }, [surfaceStyle, autoRotate]);
+  }, [surfaceStyle, autoRotate, useLiveSun]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -185,7 +207,7 @@ export function RealisticEarth3D({
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.02;
+    renderer.toneMappingExposure = 0.94;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     renderer.shadowMap.enabled = false;
     renderer.setClearColor(0x040812, 1);
@@ -203,31 +225,31 @@ export function RealisticEarth3D({
     domCanvas.addEventListener('webglcontextlost', handleContextLost);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x050a16);
+    scene.background = new THREE.Color(0x040812);
 
     const camera = new THREE.PerspectiveCamera(40, 1.4, 0.1, 100);
     camera.position.set(0, 0, DEFAULT_CAM_DIST);
 
-    // Mandatory studio environment reflection for realistic ocean & metal rim sheen
+    // Subtle studio environment reflection kept very low on Earth to prevent softbox glare blobs
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = envTex;
     pmrem.dispose();
 
-    // Warm sun key light + deep-space cool fill + crisp rim light for NASA orbital lighting
-    const sunLight = new THREE.DirectionalLight(0xfff5e4, 3.05);
+    // Warm sun key light + gentle space fill + subtle cool rim light
+    const sunLight = new THREE.DirectionalLight(0xfff5e4, 2.55);
     sunLight.position.copy(_sunDir).multiplyScalar(12);
     scene.add(sunLight);
 
-    const hemiLight = new THREE.HemisphereLight(0x78b7ff, 0x061022, 0.4);
+    const hemiLight = new THREE.HemisphereLight(0x78b7ff, 0x050d1c, 0.36);
     scene.add(hemiLight);
 
-    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.65);
+    const rimLight = new THREE.DirectionalLight(0x60a5fa, 0.42);
     rimLight.position.set(-8, 2.5, -5);
     scene.add(rimLight);
 
-    // Build celestial starfield with subtle color temperature variation
-    const starCount = 900;
+    // Build celestial starfield with subtle tilted Milky Way band & temperature variation
+    const starCount = 1400;
     const starPos = new Float32Array(starCount * 3);
     const starCol = new Float32Array(starCount * 3);
     let seed = 4219;
@@ -236,22 +258,36 @@ export function RealisticEarth3D({
       return seed / 4294967296;
     };
     for (let i = 0; i < starCount; i += 1) {
-      const r = 18 + nextRand() * 24;
-      const theta = Math.acos(2 * nextRand() - 1);
+      const r = 18 + nextRand() * 26;
+      const inBand = i < 520;
+      let theta: number;
       const phi = nextRand() * Math.PI * 2;
-      starPos[i * 3] = r * Math.sin(theta) * Math.cos(phi);
-      starPos[i * 3 + 1] = r * Math.cos(theta);
-      starPos[i * 3 + 2] = r * Math.sin(theta) * Math.sin(phi);
+      if (inBand) {
+        // Concentrated Milky Way band near galactic equator
+        const spread = (nextRand() + nextRand() + nextRand() - 1.5) * 0.24;
+        theta = Math.PI * 0.5 + spread;
+      } else {
+        theta = Math.acos(2 * nextRand() - 1);
+      }
+      const x = r * Math.sin(theta) * Math.cos(phi);
+      const y = r * Math.cos(theta);
+      const z = r * Math.sin(theta) * Math.sin(phi);
+      // Tilt galactic plane by ~28 deg for cinematic realism
+      const tilt = 0.49;
+      starPos[i * 3] = x;
+      starPos[i * 3 + 1] = y * Math.cos(tilt) - z * Math.sin(tilt);
+      starPos[i * 3 + 2] = y * Math.sin(tilt) + z * Math.cos(tilt);
+
       const tint = nextRand();
-      const bright = 0.52 + nextRand() * 0.48;
-      if (tint < 0.25) {
-        starCol[i * 3] = 0.76 * bright;
-        starCol[i * 3 + 1] = 0.88 * bright;
+      const bright = (inBand ? 0.38 : 0.48) + nextRand() * 0.52;
+      if (tint < 0.24) {
+        starCol[i * 3] = 0.74 * bright;
+        starCol[i * 3 + 1] = 0.87 * bright;
         starCol[i * 3 + 2] = 1.0 * bright;
-      } else if (tint < 0.45) {
+      } else if (tint < 0.44) {
         starCol[i * 3] = 1.0 * bright;
-        starCol[i * 3 + 1] = 0.93 * bright;
-        starCol[i * 3 + 2] = 0.82 * bright;
+        starCol[i * 3 + 1] = 0.92 * bright;
+        starCol[i * 3 + 2] = 0.8 * bright;
       } else {
         starCol[i * 3] = bright;
         starCol[i * 3 + 1] = bright;
@@ -262,10 +298,10 @@ export function RealisticEarth3D({
     starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
     starGeo.setAttribute('color', new THREE.BufferAttribute(starCol, 3));
     const starMat = new THREE.PointsMaterial({
-      size: 0.09,
+      size: 0.085,
       vertexColors: true,
       transparent: true,
-      opacity: 0.82,
+      opacity: 0.85,
       sizeAttenuation: true,
       depthWrite: false,
     });
@@ -288,35 +324,75 @@ export function RealisticEarth3D({
 
     const satAlbedoTex = makeTex(baked.satelliteAlbedo, true);
     const tacAlbedoTex = makeTex(baked.tacticalAlbedo, true);
+    const dmAlbedoTex = makeTex(baked.darkMatterAlbedo, true);
     const nightTex = makeTex(baked.nightLights, true);
     const bumpTex = makeTex(baked.bumpMap, false);
+    const normalTex = makeTex(baked.normalMap, false);
     const roughTex = makeTex(baked.roughnessMap, false);
     const cloudTex = makeTex(baked.clouds, true);
 
     const earthGroup = new THREE.Group();
     scene.add(earthGroup);
 
-    // 1. Primary Earth Sphere (PBR MeshStandardMaterial with real terrain relief & ocean glint)
+    // 1. Primary Earth Sphere (glare-free MeshPhysicalMaterial with Sobel normal map)
     const earthGeo = new THREE.SphereGeometry(EARTH_RADIUS, 72, 48);
-    const earthMat = new THREE.MeshStandardMaterial({
+    const initialStyle = propsRef.current.surfaceStyle;
+    const earthMat = new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
-      map: propsRef.current.surfaceStyle === 'satellite' ? satAlbedoTex : tacAlbedoTex,
+      map:
+        initialStyle === 'satellite'
+          ? satAlbedoTex
+          : initialStyle === 'darkmatter'
+            ? dmAlbedoTex
+            : tacAlbedoTex,
+      normalMap: normalTex,
+      normalScale: new THREE.Vector2(1.4, 1.4),
       bumpMap: bumpTex,
-      bumpScale: 0.045,
+      bumpScale: 0.025,
       roughnessMap: roughTex,
-      roughness: 0.96,
-      metalness: 0.08,
+      roughness: 1.0,
+      metalness: 0.02,
+      reflectivity: propsRef.current.surfaceStyle === 'satellite' ? 0.22 : 0.0,
+      envMapIntensity: propsRef.current.surfaceStyle === 'satellite' ? 0.06 : 0.0,
+      clearcoat: 0.0,
     });
     const earthMesh = new THREE.Mesh(earthGeo, earthMat);
     earthGroup.add(earthMesh);
 
+    // Subtle tactical lat/lon graticule lines for precision dark atlas mode
+    const graticulePts: number[] = [];
+    for (let lat = -60; lat <= 60; lat += 30) {
+      for (let lon = -180; lon < 180; lon += 6) {
+        const a = latLonToVector3Coords(lat, lon, EARTH_RADIUS * 1.003);
+        const b = latLonToVector3Coords(lat, lon + 6, EARTH_RADIUS * 1.003);
+        graticulePts.push(a.x, a.y, a.z, b.x, b.y, b.z);
+      }
+    }
+    for (let lon = -180; lon < 180; lon += 30) {
+      for (let lat = -84; lat < 84; lat += 6) {
+        const a = latLonToVector3Coords(lat, lon, EARTH_RADIUS * 1.003);
+        const b = latLonToVector3Coords(lat + 6, lon, EARTH_RADIUS * 1.003);
+        graticulePts.push(a.x, a.y, a.z, b.x, b.y, b.z);
+      }
+    }
+    const graticuleGeo = new THREE.BufferGeometry();
+    graticuleGeo.setAttribute('position', new THREE.Float32BufferAttribute(graticulePts, 3));
+    const graticuleMat = new THREE.LineBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: propsRef.current.surfaceStyle === 'satellite' ? 0.04 : 0.14,
+      depthWrite: false,
+    });
+    const graticuleLines = new THREE.LineSegments(graticuleGeo, graticuleMat);
+    earthGroup.add(graticuleLines);
+
     // 2. Night-Side Golden City Lights Shell (smoothly masked to shadow crescent by sun direction)
-    const nightGeo = new THREE.SphereGeometry(EARTH_RADIUS * 1.0018, 64, 42);
+    const nightGeo = new THREE.SphereGeometry(EARTH_RADIUS * 1.0022, 64, 42);
     const nightMat = new THREE.ShaderMaterial({
       uniforms: {
         uNightMap: { value: nightTex },
         uSunDir: { value: _sunDir.clone() },
-        uStrength: { value: propsRef.current.surfaceStyle === 'satellite' ? 1.15 : 0.72 },
+        uStrength: { value: propsRef.current.surfaceStyle === 'satellite' ? 1.25 : 0.85 },
       },
       vertexShader: `
         varying vec2 vUv;
@@ -337,9 +413,9 @@ export function RealisticEarth3D({
           vec3 lights = texture2D(uNightMap, vUv).rgb;
           float ndl = dot(normalize(vWorldNormal), normalize(uSunDir));
           // Show bright cities on night side, softly taper into twilight terminator
-          float nightMask = 1.0 - smoothstep(-0.24, 0.22, ndl);
+          float nightMask = 1.0 - smoothstep(-0.22, 0.16, ndl);
           float alpha = clamp(max(lights.r, max(lights.g, lights.b)) * nightMask * uStrength, 0.0, 1.0);
-          gl_FragColor = vec4(lights * 1.35 * nightMask * uStrength, alpha);
+          gl_FragColor = vec4(lights * 1.38 * nightMask * uStrength, alpha);
         }
       `,
       transparent: true,
@@ -350,27 +426,42 @@ export function RealisticEarth3D({
     nightMesh.renderOrder = 1;
     earthGroup.add(nightMesh);
 
-    // 3. Slowly Drifting Atmospheric Cloud Layer
-    const cloudGeo = new THREE.SphereGeometry(EARTH_RADIUS * 1.016, 64, 40);
+    // 3a. Soft Cloud Shadow Shell cast just beneath the cloud deck
+    const cloudShadowGeo = new THREE.SphereGeometry(EARTH_RADIUS * 1.006, 64, 40);
+    const cloudShadowMat = new THREE.MeshBasicMaterial({
+      color: 0x020612,
+      alphaMap: cloudTex,
+      transparent: true,
+      opacity: propsRef.current.surfaceStyle === 'satellite' ? 0.16 : 0.0,
+      depthWrite: false,
+    });
+    const cloudShadowMesh = new THREE.Mesh(cloudShadowGeo, cloudShadowMat);
+    cloudShadowMesh.renderOrder = 1;
+    earthGroup.add(cloudShadowMesh);
+
+    // 3b. Slowly Drifting Atmospheric Cloud Layer
+    const cloudGeo = new THREE.SphereGeometry(EARTH_RADIUS * 1.015, 64, 40);
     const cloudMat = new THREE.MeshStandardMaterial({
       map: cloudTex,
       transparent: true,
-      opacity: propsRef.current.surfaceStyle === 'satellite' ? 0.64 : 0.14,
+      opacity: propsRef.current.surfaceStyle === 'satellite' ? 0.56 : 0.06,
       depthWrite: false,
-      roughness: 0.92,
+      roughness: 0.96,
       metalness: 0.0,
+      envMapIntensity: 0.05,
     });
     const cloudMesh = new THREE.Mesh(cloudGeo, cloudMat);
     cloudMesh.renderOrder = 2;
     earthGroup.add(cloudMesh);
 
-    // 4. Inner Surface Horizon Haze (Fresnel front-side scattering)
-    const innerAtmoGeo = new THREE.SphereGeometry(EARTH_RADIUS * 1.022, 64, 40);
+    // 4. Inner Surface Horizon Haze + Golden-Hour Mie Twilight Terminator Scattering
+    const innerAtmoGeo = new THREE.SphereGeometry(EARTH_RADIUS * 1.021, 64, 40);
     const innerAtmoMat = new THREE.ShaderMaterial({
       uniforms: {
-        uColor: { value: new THREE.Color(0x5ec6ff) },
+        uColor: { value: new THREE.Color(0x74b9f6) },
+        uSunsetColor: { value: new THREE.Color(0xf59e56) },
         uSunDir: { value: _sunDir.clone() },
-        uIntensity: { value: 0.45 },
+        uIntensity: { value: 0.36 },
       },
       vertexShader: `
         varying vec3 vNormalView;
@@ -386,16 +477,20 @@ export function RealisticEarth3D({
       `,
       fragmentShader: `
         uniform vec3 uColor;
+        uniform vec3 uSunsetColor;
         uniform vec3 uSunDir;
         uniform float uIntensity;
         varying vec3 vNormalView;
         varying vec3 vViewPos;
         varying vec3 vWorldNormal;
         void main() {
-          float rim = pow(1.0 - max(0.0, dot(normalize(vNormalView), normalize(vViewPos))), 3.4);
-          float sunBias = 0.45 + 0.55 * clamp(dot(normalize(vWorldNormal), normalize(uSunDir)) + 0.3, 0.0, 1.0);
+          float rim = pow(1.0 - max(0.0, dot(normalize(vNormalView), normalize(vViewPos))), 3.8);
+          float ndl = dot(normalize(vWorldNormal), normalize(uSunDir));
+          float sunBias = 0.25 + 0.75 * smoothstep(-0.25, 0.4, ndl);
+          float twilight = exp(-pow((ndl + 0.04) / 0.16, 2.0));
+          vec3 tint = mix(uColor, uSunsetColor, twilight * 0.58);
           float alpha = rim * uIntensity * sunBias;
-          gl_FragColor = vec4(uColor, alpha);
+          gl_FragColor = vec4(tint, alpha);
         }
       `,
       transparent: true,
@@ -407,11 +502,11 @@ export function RealisticEarth3D({
     earthGroup.add(innerAtmo);
 
     // 5. Outer Rayleigh Atmospheric Scattering Halo (BackSide — crisp thin ISS limb glow)
-    const outerAtmoGeo = new THREE.SphereGeometry(EARTH_RADIUS * 1.115, 64, 40);
+    const outerAtmoGeo = new THREE.SphereGeometry(EARTH_RADIUS * 1.068, 64, 40);
     const outerAtmoMat = new THREE.ShaderMaterial({
       uniforms: {
-        uGlowColor: { value: new THREE.Color(0x3da9fc) },
-        uIntensity: { value: 0.6 },
+        uGlowColor: { value: new THREE.Color(0x76b8f5) },
+        uIntensity: { value: 0.42 },
       },
       vertexShader: `
         varying vec3 vNormalView;
@@ -429,7 +524,7 @@ export function RealisticEarth3D({
         varying vec3 vNormalView;
         varying vec3 vViewPos;
         void main() {
-          float rim = pow(clamp(0.60 - dot(normalize(vNormalView), normalize(vViewPos)), 0.0, 1.0), 4.6);
+          float rim = pow(clamp(0.56 - dot(normalize(vNormalView), normalize(vViewPos)), 0.0, 1.0), 5.6);
           gl_FragColor = vec4(uGlowColor, rim * uIntensity);
         }
       `,
@@ -442,13 +537,13 @@ export function RealisticEarth3D({
     outerAtmo.renderOrder = 0;
     earthGroup.add(outerAtmo);
 
-    // 6. Delicate Tilted Orbital Defense Ring (composite modern security framing)
+    // 6. Delicate Tilted Orbital Defense Ring
     const orbitGroup = new THREE.Group();
-    const orbitGeo = new THREE.TorusGeometry(EARTH_RADIUS * 1.24, 0.0042, 6, 128);
+    const orbitGeo = new THREE.TorusGeometry(EARTH_RADIUS * 1.24, 0.0038, 6, 128);
     const orbitMat = new THREE.MeshBasicMaterial({
       color: 0x38bdf8,
       transparent: true,
-      opacity: propsRef.current.surfaceStyle === 'satellite' ? 0.16 : 0.34,
+      opacity: propsRef.current.surfaceStyle === 'satellite' ? 0.1 : 0.28,
       depthWrite: false,
     });
     const orbitRing = new THREE.Mesh(orbitGeo, orbitMat);
@@ -469,6 +564,12 @@ export function RealisticEarth3D({
     }
 
     let activePackets: ActivePacket[] = [];
+    interface RippleRing {
+      mesh: THREE.Mesh;
+      mat: THREE.MeshBasicMaterial;
+      phaseOffset: number;
+    }
+    let activeRipples: RippleRing[] = [];
     const pickableMarkers: THREE.Object3D[] = [];
     const disposableOverlayGeos: THREE.BufferGeometry[] = [];
     const disposableOverlayMats: THREE.Material[] = [];
@@ -483,20 +584,22 @@ export function RealisticEarth3D({
       disposableOverlayMats.length = 0;
       pickableMarkers.length = 0;
       activePackets = [];
+      activeRipples = [];
     };
 
     const rebuildOverlay = () => {
       clearOverlay();
-      const { nodes: curNodes, arcs: curArcs } = propsRef.current;
+      const { nodes: curNodes, arcs: curArcs, monsoonRipples: ripplesOn } = propsRef.current;
 
       const pinHeadGeo = new THREE.SphereGeometry(0.032, 12, 10);
       const hubHeadGeo = new THREE.SphereGeometry(0.042, 14, 12);
       const ringGeo = new THREE.RingGeometry(0.05, 0.072, 24);
+      const rippleGeo = new THREE.RingGeometry(0.058, 0.076, 32);
       const packetGeo = new THREE.SphereGeometry(0.024, 10, 8);
       const packetHotGeo = new THREE.SphereGeometry(0.033, 12, 10);
-      disposableOverlayGeos.push(pinHeadGeo, hubHeadGeo, ringGeo, packetGeo, packetHotGeo);
+      disposableOverlayGeos.push(pinHeadGeo, hubHeadGeo, ringGeo, rippleGeo, packetGeo, packetHotGeo);
 
-      for (const node of curNodes) {
+      curNodes.forEach((node, nIdx) => {
         const pos = latLonToVector3Coords(node.lat, node.lon, EARTH_RADIUS * 1.008);
         const surfNormal = _vec3.set(pos.x, pos.y, pos.z).normalize().clone();
 
@@ -541,8 +644,29 @@ export function RealisticEarth3D({
           pin.position.copy(surfNormal).multiplyScalar(EARTH_RADIUS + pinLen * 0.5);
           pin.quaternion.setFromUnitVectors(_up, surfNormal);
           overlayGroup.add(pin);
+
+          // Expanding radar-pulse ripple on hubs (strongest in Monsoon mode)
+          if (ripplesOn || node.id === 'hub-pnh') {
+            const rippleMat = new THREE.MeshBasicMaterial({
+              color: node.color,
+              transparent: true,
+              opacity: 0.55,
+              side: THREE.DoubleSide,
+              depthWrite: false,
+            });
+            disposableOverlayMats.push(rippleMat);
+            const ripple = new THREE.Mesh(rippleGeo, rippleMat);
+            ripple.position.copy(surfNormal).multiplyScalar(EARTH_RADIUS * 1.012);
+            ripple.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), surfNormal);
+            overlayGroup.add(ripple);
+            activeRipples.push({
+              mesh: ripple,
+              mat: rippleMat,
+              phaseOffset: (nIdx * 0.27) % 1,
+            });
+          }
         }
-      }
+      });
 
       curArcs.forEach((arc, idx) => {
         const samples = sampleGreatCircleLatLon(arc.fromLat, arc.fromLon, arc.toLat, arc.toLon, 44);
@@ -584,21 +708,33 @@ export function RealisticEarth3D({
     };
 
     const applySurfaceStyle = () => {
-      const sat = propsRef.current.surfaceStyle === 'satellite';
-      earthMat.map = sat ? satAlbedoTex : tacAlbedoTex;
-      earthMat.bumpScale = sat ? 0.048 : 0.022;
-      earthMat.roughness = sat ? 0.96 : 0.85;
+      const style = propsRef.current.surfaceStyle;
+      const sat = style === 'satellite';
+      const dm = style === 'darkmatter';
+      earthMat.map = sat ? satAlbedoTex : dm ? dmAlbedoTex : tacAlbedoTex;
+      earthMat.roughnessMap = sat ? roughTex : null;
+      earthMat.normalScale.set(sat ? 1.4 : dm ? 0.45 : 0.6, sat ? 1.4 : dm ? 0.45 : 0.6);
+      earthMat.bumpScale = sat ? 0.025 : 0.01;
+      earthMat.roughness = sat ? 1.0 : 0.96;
+      earthMat.metalness = sat ? 0.02 : 0.0;
+      earthMat.reflectivity = sat ? 0.22 : 0.0;
+      earthMat.envMapIntensity = sat ? 0.06 : 0.0;
       earthMat.needsUpdate = true;
 
-      nightMat.uniforms.uStrength.value = sat ? 1.25 : 0.78;
-      cloudMat.opacity = sat ? 0.72 : 0.12;
-      innerAtmoMat.uniforms.uColor.value.setHex(sat ? 0x66c4ff : 0x38bdf8);
-      innerAtmoMat.uniforms.uIntensity.value = sat ? 0.42 : 0.3;
-      outerAtmoMat.uniforms.uGlowColor.value.setHex(sat ? 0x3da9fc : 0x0ea5e9);
-      outerAtmoMat.uniforms.uIntensity.value = sat ? 0.62 : 0.46;
-      orbitMat.opacity = sat ? 0.12 : 0.32;
-      sunLight.intensity = sat ? 3.05 : 2.15;
-      hemiLight.intensity = sat ? 0.4 : 0.95;
+      graticuleMat.opacity = sat ? 0.04 : dm ? 0.16 : 0.14;
+      nightMat.uniforms.uStrength.value = sat ? 1.25 : dm ? 0.65 : 0.85;
+      cloudShadowMat.opacity = sat ? 0.16 : 0.0;
+      cloudMat.opacity = sat ? 0.56 : dm ? 0.03 : 0.06;
+      const seasonAccent = propsRef.current.accentColor;
+      const defaultGlow = sat ? 0x74b9f6 : dm ? 0x22d3ee : 0x38bdf8;
+      innerAtmoMat.uniforms.uColor.value.set(sat ? 0x74b9f6 : seasonAccent ?? defaultGlow);
+      innerAtmoMat.uniforms.uIntensity.value = sat ? 0.36 : dm ? 0.32 : 0.28;
+      outerAtmoMat.uniforms.uGlowColor.value.set(sat ? 0x76b8f5 : seasonAccent ?? defaultGlow);
+      outerAtmoMat.uniforms.uIntensity.value = sat ? 0.42 : dm ? 0.42 : 0.34;
+      orbitMat.color.set(sat ? 0x7dd3fc : seasonAccent ?? 0x38bdf8);
+      orbitMat.opacity = sat ? 0.14 : dm ? 0.28 : 0.32;
+      sunLight.intensity = sat ? 2.55 : dm ? 1.55 : 1.65;
+      hemiLight.intensity = sat ? 0.36 : dm ? 0.96 : 0.88;
     };
 
     syncDataRef.current = rebuildOverlay;
@@ -613,11 +749,19 @@ export function RealisticEarth3D({
     const handleResize = () => {
       const rect = container.getBoundingClientRect();
       width = Math.max(260, Math.floor(rect.width));
-      height = heightPx;
+      height = propsRef.current.fullViewport ? Math.max(260, Math.floor(rect.height)) : heightPx;
       camera.aspect = width / Math.max(1, height);
+      const shiftX = propsRef.current.cameraShiftX ?? 0;
+      if (Math.abs(shiftX) > 0.001 && width >= 900) {
+        // Negative xOffset shifts the rendered Earth visually to the right
+        camera.setViewOffset(width, height, -width * shiftX, 0, width, height);
+      } else {
+        camera.clearViewOffset();
+      }
       camera.updateProjectionMatrix();
       renderer.setSize(width, height, false);
     };
+    syncResizeRef.current = handleResize;
     handleResize();
 
     if (!isSoftwareGl) {
@@ -663,14 +807,22 @@ export function RealisticEarth3D({
         dist * cosP * Math.sin(yaw)
       );
       camera.lookAt(0, 0, 0);
-      // Offset sun ~68 deg east of camera so both sunlit continents and twilight city lights shine
-      const sunYaw = yaw - 1.18;
-      const sunPitch = 0.22;
-      _sunDir.set(
-        Math.cos(sunPitch) * Math.cos(sunYaw),
-        Math.sin(sunPitch),
-        Math.cos(sunPitch) * Math.sin(sunYaw)
-      ).normalize();
+
+      if (propsRef.current.useLiveSun) {
+        // Real-time astronomical subsolar illumination
+        const sub = computeSubsolarPoint(new Date());
+        const sunPos = latLonToVector3Coords(sub.lat, sub.lon, 1);
+        _sunDir.set(sunPos.x, sunPos.y, sunPos.z).normalize();
+      } else {
+        // Studio angle: offset sun ~68 deg east of camera so day & twilight city lights shine
+        const sunYaw = yaw - 1.18;
+        const sunPitch = 0.22;
+        _sunDir.set(
+          Math.cos(sunPitch) * Math.cos(sunYaw),
+          Math.sin(sunPitch),
+          Math.cos(sunPitch) * Math.sin(sunYaw)
+        ).normalize();
+      }
       sunLight.position.copy(_sunDir).multiplyScalar(12);
       nightMat.uniforms.uSunDir.value.copy(_sunDir);
       innerAtmoMat.uniforms.uSunDir.value.copy(_sunDir);
@@ -740,6 +892,7 @@ export function RealisticEarth3D({
       // Drift cloud sphere gently for natural living-planet feel
       if (propsRef.current.autoRotate && !reducedMotion) {
         cloudMesh.rotation.y += dt * 0.022;
+        cloudShadowMesh.rotation.y = cloudMesh.rotation.y - 0.008;
         packetClock += dt;
       } else if (c.dragging || c.glidingToTarget) {
         packetClock += dt * 0.25;
@@ -748,6 +901,13 @@ export function RealisticEarth3D({
       for (const pkt of activePackets) {
         const t = (pkt.phaseOffset + packetClock * pkt.speed) % 1;
         pkt.curve.getPoint(t, pkt.mesh.position);
+      }
+
+      for (const rp of activeRipples) {
+        const phase = (rp.phaseOffset + packetClock * 0.42) % 1;
+        const scale = 1 + phase * 3.1;
+        rp.mesh.scale.setScalar(scale);
+        rp.mat.opacity = (1 - phase) * 0.65;
       }
 
       stars.rotation.y = c.yaw * 0.08;
@@ -877,8 +1037,12 @@ export function RealisticEarth3D({
       starMat.dispose();
       earthGeo.dispose();
       earthMat.dispose();
+      graticuleGeo.dispose();
+      graticuleMat.dispose();
       nightGeo.dispose();
       nightMat.dispose();
+      cloudShadowGeo.dispose();
+      cloudShadowMat.dispose();
       cloudGeo.dispose();
       cloudMat.dispose();
       innerAtmoGeo.dispose();
@@ -890,8 +1054,10 @@ export function RealisticEarth3D({
 
       satAlbedoTex.dispose();
       tacAlbedoTex.dispose();
+      dmAlbedoTex.dispose();
       nightTex.dispose();
       bumpTex.dispose();
+      normalTex.dispose();
       roughTex.dispose();
       cloudTex.dispose();
       envTex.dispose();
@@ -901,13 +1067,21 @@ export function RealisticEarth3D({
         host.removeChild(domCanvas);
       }
     };
-  }, [heightPx, ariaLabel]);
+  }, [heightPx, fullViewport, ariaLabel]);
+
+  // Keep atmosphere, orbit ring, ripples & camera offset synced
+  useEffect(() => {
+    syncStyleRef.current();
+    syncDataRef.current();
+    syncResizeRef.current();
+    requestWakeRef.current();
+  }, [accentColor, monsoonRipples, surfaceStyle, nodes, arcs, cameraShiftX]);
 
   return (
     <div
       ref={containerRef}
-      style={{ height: `${heightPx}px` }}
-      className="relative w-full overflow-hidden bg-[#050A16]"
+      style={fullViewport ? undefined : { height: `${heightPx}px` }}
+      className={`relative w-full overflow-hidden bg-transparent ${fullViewport ? 'h-full' : ''}`}
       data-testid="realistic-earth-3d"
     >
       <div ref={canvasHostRef} className="h-full w-full" />

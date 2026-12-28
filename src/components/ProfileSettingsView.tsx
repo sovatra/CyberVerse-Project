@@ -170,7 +170,7 @@ export function ProfileSettingsView({
   return (
     <div className="space-y-6">
       {/* Profile Hero Header */}
-      <section className="lg-glass rounded-[24px] p-5 sm:p-6">
+      <section className="rounded-2xl border border-slate-800 bg-[#0E131B] p-5 sm:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 items-center gap-4">
             <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-sky-400/35 bg-sky-500/15 font-display text-lg font-bold text-sky-300 sm:h-16 sm:w-16 sm:text-xl">
@@ -215,7 +215,7 @@ export function ProfileSettingsView({
             <button
               type="button"
               onClick={onSignOut}
-              className="lg-glass-button inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-medium text-slate-200 hover:text-red-300 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-[#090C12] px-4 py-2 text-xs font-medium text-slate-200 transition-colors hover:border-slate-500 hover:bg-slate-800 hover:text-red-300 whitespace-nowrap"
             >
               <LogOut className="h-3.5 w-3.5" />
               <span>{km ? 'ចាកចេញពីគណនី' : 'Sign Out'}</span>
@@ -228,7 +228,7 @@ export function ProfileSettingsView({
         {/* Left Column: Profile Details + Password & Forgot Password */}
         <div className="space-y-6 xl:col-span-7">
           {/* Edit Profile */}
-          <section className="lg-glass rounded-[22px] p-5 sm:p-6">
+          <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-5 sm:p-6">
             <div className="flex items-center gap-2.5">
               <User className="h-4 w-4 text-sky-400" />
               <h3 className="font-display text-base font-semibold text-slate-100">
@@ -247,7 +247,7 @@ export function ProfileSettingsView({
                       type="text"
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
-                      className="lg-glass-input mt-1 w-full rounded-xl px-3.5 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-400/45"
+                      className="mt-1 w-full rounded-xl border border-slate-700 bg-[#090C12] px-3.5 py-2 text-sm text-slate-100 focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/40"
                     />
                   </div>
                   <div>
@@ -260,7 +260,7 @@ export function ProfileSettingsView({
                       disabled={isCloudAccount}
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      className="lg-glass-input mt-1 w-full rounded-xl px-3.5 py-2 text-sm text-slate-100 disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-sky-400/45"
+                      className="mt-1 w-full rounded-xl border border-slate-700 bg-[#090C12] px-3.5 py-2 text-sm text-slate-100 disabled:opacity-60 focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/40"
                     />
                   </div>
                 </div>
@@ -297,7 +297,7 @@ export function ProfileSettingsView({
           </section>
 
           {/* Security: Change Password & Forgot Password */}
-          <section className="lg-glass rounded-[22px] p-5 sm:p-6">
+          <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-5 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
                 <Lock className="h-4 w-4 text-sky-400" />
@@ -318,7 +318,7 @@ export function ProfileSettingsView({
             </div>
 
             {isCloudAccount ? (
-              <div className="mt-4 lg-glass-subtle rounded-2xl p-4 text-xs leading-relaxed text-slate-300">
+              <div className="mt-4 rounded-xl border border-slate-800 bg-[#090C12] p-4 text-xs leading-relaxed text-slate-300">
                 <p className="font-semibold text-slate-100">
                   {km ? 'គ្រប់គ្រងដោយ Federated Identity Provider' : 'Managed by Federated Identity Provider'}
                 </p>
@@ -374,7 +374,7 @@ export function ProfileSettingsView({
                           value={currentPassword}
                           onChange={(e) => setCurrentPassword(e.target.value)}
                           autoComplete="current-password"
-                          className="lg-glass-input mt-1 w-full rounded-xl px-3.5 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-400/45"
+                          className="mt-1 w-full rounded-xl border border-slate-700 bg-[#090C12] px-3.5 py-2 text-sm text-slate-100 focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/40"
                         />
                       </div>
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -389,7 +389,7 @@ export function ProfileSettingsView({
                             onChange={(e) => setNewPassword(e.target.value)}
                             autoComplete="new-password"
                             placeholder="Min 6 chars"
-                            className="lg-glass-input mt-1 w-full rounded-xl px-3.5 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-400/45"
+                            className="mt-1 w-full rounded-xl border border-slate-700 bg-[#090C12] px-3.5 py-2 text-sm text-slate-100 focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/40"
                           />
                         </div>
                         <div>
@@ -402,7 +402,7 @@ export function ProfileSettingsView({
                             value={confirmPassword}
                             onChange={(e) => setConfirmPassword(e.target.value)}
                             autoComplete="new-password"
-                            className="lg-glass-input mt-1 w-full rounded-xl px-3.5 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-400/45"
+                            className="mt-1 w-full rounded-xl border border-slate-700 bg-[#090C12] px-3.5 py-2 text-sm text-slate-100 focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/40"
                           />
                         </div>
                       </div>
@@ -423,7 +423,7 @@ export function ProfileSettingsView({
                           type="email"
                           value={resetEmail}
                           onChange={(e) => setResetEmail(e.target.value)}
-                          className="lg-glass-input mt-1 w-full rounded-xl px-3.5 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-400/45"
+                          className="mt-1 w-full rounded-xl border border-slate-700 bg-[#090C12] px-3.5 py-2 text-sm text-slate-100 focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/40"
                         />
                       </div>
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -437,7 +437,7 @@ export function ProfileSettingsView({
                             value={resetNewPassword}
                             onChange={(e) => setResetNewPassword(e.target.value)}
                             placeholder="Min 6 chars"
-                            className="lg-glass-input mt-1 w-full rounded-xl px-3.5 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-400/45"
+                            className="mt-1 w-full rounded-xl border border-slate-700 bg-[#090C12] px-3.5 py-2 text-sm text-slate-100 focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/40"
                           />
                         </div>
                         <div>
@@ -449,7 +449,7 @@ export function ProfileSettingsView({
                             type={showPasswords ? 'text' : 'password'}
                             value={resetConfirmPassword}
                             onChange={(e) => setResetConfirmPassword(e.target.value)}
-                            className="lg-glass-input mt-1 w-full rounded-xl px-3.5 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-400/45"
+                            className="mt-1 w-full rounded-xl border border-slate-700 bg-[#090C12] px-3.5 py-2 text-sm text-slate-100 focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/40"
                           />
                         </div>
                       </div>
@@ -490,7 +490,7 @@ export function ProfileSettingsView({
 
         {/* Right Column: App Preferences + Privacy & Cache */}
         <div className="space-y-6 xl:col-span-5">
-          <section className="lg-glass rounded-[22px] p-5 sm:p-6 space-y-5">
+          <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-5 sm:p-6 space-y-5">
             <div className="flex items-center gap-2.5">
               <Monitor className="h-4 w-4 text-sky-400" />
               <h3 className="font-display text-base font-semibold text-slate-100">
@@ -568,7 +568,7 @@ export function ProfileSettingsView({
                       className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs transition-all ${
                         active
                           ? 'border-sky-400/55 bg-sky-500/18 text-slate-50'
-                          : 'lg-glass-subtle text-slate-300 hover:border-sky-400/30'
+                          : 'border-slate-800 bg-[#090C12] text-slate-300 hover:border-cyan-400/40'
                       }`}
                     >
                       <span
@@ -609,7 +609,7 @@ export function ProfileSettingsView({
                 type="button"
                 onClick={onToggleAlertSound}
                 aria-pressed={alertSoundEnabled}
-                className="lg-glass-subtle flex w-full items-center justify-between gap-3 rounded-2xl px-3.5 py-3 text-left text-xs"
+                className="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-800 bg-[#090C12] px-3.5 py-3 text-left text-xs transition-colors hover:border-slate-700"
               >
                 <span className="flex items-center gap-2.5">
                   {alertSoundEnabled ? (
@@ -635,7 +635,7 @@ export function ProfileSettingsView({
                 type="button"
                 onClick={onToggleStreamActive}
                 aria-pressed={streamActive}
-                className="lg-glass-subtle flex w-full items-center justify-between gap-3 rounded-2xl px-3.5 py-3 text-left text-xs"
+                className="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-800 bg-[#090C12] px-3.5 py-3 text-left text-xs transition-colors hover:border-slate-700"
               >
                 <span className="flex items-center gap-2.5">
                   {streamActive ? (
@@ -662,7 +662,7 @@ export function ProfileSettingsView({
           </section>
 
           {/* Storage & Privacy */}
-          <section className="lg-glass rounded-[22px] p-5 sm:p-6 space-y-3.5">
+          <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-5 sm:p-6 space-y-3.5">
             <div className="flex items-center gap-2.5">
               <HardDrive className="h-4 w-4 text-sky-400" />
               <h3 className="font-display text-base font-semibold text-slate-100">
@@ -689,7 +689,7 @@ export function ProfileSettingsView({
               <button
                 type="button"
                 onClick={() => setConfirmClear(true)}
-                className="lg-glass-button inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium text-slate-200 hover:text-amber-300"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-[#090C12] px-3.5 py-2 text-xs font-medium text-slate-200 transition-colors hover:border-amber-500/45 hover:bg-slate-800 hover:text-amber-300"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 <span>{km ? 'សម្អាត Cache / កំណត់ដើម' : 'Clear Local Cache'}</span>

@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  computeSubsolarPoint,
+  computeTerminatorCurve,
   equirectToMapXY,
   latLonToVector3Coords,
   mapXYToLatLon,
@@ -61,3 +63,43 @@ test('splitAntimeridianSegments splits Pacific crossings cleanly', () => {
   assert.equal(chunks[0].length, 2);
   assert.equal(chunks[1].length, 2);
 });
+
+test('computeSubsolarPoint and computeTerminatorCurve reflect UTC solar position', () => {
+  const decNoon = new Date('2026-12-21T12:00:00Z');
+  const subDec = computeSubsolarPoint(decNoon);
+  assert.ok(subDec.lat < -22 && subDec.lat >= -23.44);
+  assert.ok(Math.abs(subDec.lon) < 0.1);
+
+  const juneSix = new Date('2026-06-21T06:00:00Z');
+  const subJun = computeSubsolarPoint(juneSix);
+  assert.ok(subJun.lat > 22 && subJun.lat <= 23.44);
+  assert.ok(Math.abs(subJun.lon - 90) < 0.1);
+
+  const curve = computeTerminatorCurve(subDec.lat, subDec.lon, 36);
+  assert.equal(curve.length, 37);
+  assert.equal(curve[0].lon, -180);
+  assert.equal(curve[36].lon, 180);
+  assert.ok(curve.every((pt) => pt.lat >= -90 && pt.lat <= 90));
+});
+
+test('computeCubicBezierArc3D produces elevated curve above sphere surface without NaN', async () => {
+  const { computeCubicBezierArc3D } = await import('./worldGeoMath');
+  const radius = 1.6;
+  const arc = computeCubicBezierArc3D(39.04, -77.49, 11.5564, 104.9282, radius, 24);
+  assert.equal(arc.points.length, 25);
+
+  const startMag = Math.hypot(arc.start.x, arc.start.y, arc.start.z);
+  const endMag = Math.hypot(arc.end.x, arc.end.y, arc.end.z);
+  assert.ok(Math.abs(startMag - radius) < 1e-5);
+  assert.ok(Math.abs(endMag - radius) < 1e-5);
+
+  const mid = arc.points[12];
+  const midMag = Math.hypot(mid.x, mid.y, mid.z);
+  assert.ok(midMag > radius * 1.15);
+
+  // Antipodal coordinates should still stay finite and elevated
+  const anti = computeCubicBezierArc3D(0, 0, 0, 180, radius, 16);
+  assert.ok(anti.points.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z)));
+  assert.ok(Math.hypot(anti.points[8].x, anti.points[8].y, anti.points[8].z) > radius);
+});
+

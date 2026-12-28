@@ -168,13 +168,13 @@ export function LiveCveLookupCard({ onImportFindings, lang = 'en', onRecordScan 
   return (
     <section
       aria-label={km ? 'ពិនិត្យ CVE ផ្ទាល់ (OSV.dev)' : 'Live CVE database lookup'}
-      className="lg-glass rounded-2xl p-5"
+      className="rounded-xl border border-slate-800 bg-[#0E131B] p-5"
       data-testid="live-cve-lookup"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800/80 pb-4">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <ShieldAlert className="h-4 w-4 text-sky-400" />
+            <ShieldAlert className="h-4 w-4 text-cyan-400" />
             <h2 className="font-display text-base font-semibold text-slate-100">
               {km ? 'ពិនិត្យ CVE ផ្ទាល់ (OSV.dev)' : 'Live CVE Advisory Lookup (OSV.dev)'}
             </h2>
@@ -189,12 +189,14 @@ export function LiveCveLookupCard({ onImportFindings, lang = 'en', onRecordScan 
           </p>
         </div>
 
-        <div className="inline-flex rounded-xl border border-white/10 bg-slate-950/45 p-0.5 text-xs">
+        <div className="inline-flex rounded-lg border border-slate-800 bg-[#090C12] p-0.5 text-xs">
           <button
             type="button"
             onClick={() => setMode('single')}
-            className={`rounded-lg px-3 py-1 font-medium transition-colors ${
-              mode === 'single' ? 'bg-sky-500/20 text-sky-200' : 'text-slate-400 hover:text-slate-200'
+            className={`rounded-md px-3 py-1.5 font-medium transition-colors ${
+              mode === 'single'
+                ? 'bg-[#172130] text-slate-50 ring-1 ring-inset ring-cyan-400/40'
+                : 'text-slate-400 hover:text-slate-200'
             }`}
           >
             {km ? 'កញ្ចប់ទោល' : 'Single Package'}
@@ -202,8 +204,10 @@ export function LiveCveLookupCard({ onImportFindings, lang = 'en', onRecordScan 
           <button
             type="button"
             onClick={() => setMode('batch')}
-            className={`rounded-lg px-3 py-1 font-medium transition-colors ${
-              mode === 'batch' ? 'bg-sky-500/20 text-sky-200' : 'text-slate-400 hover:text-slate-200'
+            className={`rounded-md px-3 py-1.5 font-medium transition-colors ${
+              mode === 'batch'
+                ? 'bg-[#172130] text-slate-50 ring-1 ring-inset ring-cyan-400/40'
+                : 'text-slate-400 hover:text-slate-200'
             }`}
           >
             {km ? 'Upload ឯកសារ Manifest' : 'Bulk Manifest Scan'}
@@ -221,10 +225,10 @@ export function LiveCveLookupCard({ onImportFindings, lang = 'en', onRecordScan 
               id="cve-eco"
               value={ecosystem}
               onChange={(e) => setEcosystem(e.target.value as OsvEcosystem)}
-              className="lg-glass-input mt-1 w-full rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-400/40"
+              className="mt-1 w-full rounded-lg border border-slate-700 bg-[#090C12] px-3 py-2 text-xs text-slate-100 focus:border-cyan-400 focus:outline-none"
             >
               {OSV_ECOSYSTEMS.map((eco) => (
-                <option key={eco} value={eco} className="bg-slate-900">
+                <option key={eco} value={eco}>
                   {eco}
                 </option>
               ))}
@@ -241,7 +245,7 @@ export function LiveCveLookupCard({ onImportFindings, lang = 'en', onRecordScan 
               onChange={(e) => setPackageName(e.target.value)}
               placeholder="lodash"
               spellCheck={false}
-              className="lg-glass-input mt-1 w-full rounded-xl px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-400/40"
+              className="mt-1 w-full rounded-lg border border-slate-700 bg-[#090C12] px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
             />
           </div>
           <div className="sm:col-span-2">
@@ -255,14 +259,14 @@ export function LiveCveLookupCard({ onImportFindings, lang = 'en', onRecordScan 
               onChange={(e) => setVersion(e.target.value)}
               placeholder="4.17.19"
               spellCheck={false}
-              className="lg-glass-input mt-1 w-full rounded-xl px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-400/40"
+              className="mt-1 w-full rounded-lg border border-slate-700 bg-[#090C12] px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
             />
           </div>
           <div className="flex items-end sm:col-span-2">
             <button
               type="submit"
               disabled={loading}
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-sky-500 px-3 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400 disabled:opacity-55"
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-sky-500 px-3 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400 disabled:opacity-55"
             >
               {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               <span>{loading ? (km ? 'កំពុងពិនិត្យ' : 'Checking') : km ? 'ពិនិត្យ CVE' : 'Check CVEs'}</span>
@@ -270,7 +274,7 @@ export function LiveCveLookupCard({ onImportFindings, lang = 'en', onRecordScan 
           </div>
         </form>
       ) : (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-sky-500/35 bg-slate-950/35 px-4 py-4">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-slate-700 bg-[#090C12] px-4 py-4">
           <div className="space-y-0.5 text-xs">
             <p className="font-medium text-slate-100">
               {km
@@ -287,7 +291,7 @@ export function LiveCveLookupCard({ onImportFindings, lang = 'en', onRecordScan 
             type="button"
             disabled={loading}
             onClick={() => fileRef.current?.click()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400 disabled:opacity-55"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400 disabled:opacity-55"
           >
             {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileUp className="h-3.5 w-3.5" />}
             <span>{km ? 'ជ្រើសឯកសារ & ស្កេន' : 'Upload & Scan'}</span>
@@ -310,7 +314,7 @@ export function LiveCveLookupCard({ onImportFindings, lang = 'en', onRecordScan 
 
       {mode === 'single' && result && (
         <div className="mt-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-slate-950/35 px-3.5 py-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-[#090C12] px-3.5 py-2.5 text-xs">
             <span className="inline-flex items-center gap-2 text-slate-200">
               {result.totalFound === 0 ? (
                 <ShieldCheck className="h-4 w-4 text-emerald-400" />
@@ -329,7 +333,7 @@ export function LiveCveLookupCard({ onImportFindings, lang = 'en', onRecordScan 
               <button
                 type="button"
                 onClick={handleImportSingle}
-                className="lg-glass-button inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-medium text-sky-300"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#0E131B] px-2.5 py-1 text-[11px] font-medium text-cyan-300 hover:bg-slate-800"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>
@@ -346,12 +350,12 @@ export function LiveCveLookupCard({ onImportFindings, lang = 'en', onRecordScan 
           </div>
 
           {result.vulnerabilities.length > 0 && (
-            <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+            <div className="max-h-72 divide-y divide-slate-800/70 overflow-y-auto rounded-lg border border-slate-800 bg-[#090C12]">
               {result.vulnerabilities.map((v) => (
-                <div key={v.id} className="rounded-xl border border-white/10 bg-slate-950/40 px-3.5 py-2.5 text-xs">
+                <div key={v.id} className="px-3.5 py-2.5 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono font-semibold text-sky-300">{v.cve}</span>
+                      <span className="font-mono font-semibold text-cyan-400">{v.cve}</span>
                       <SeverityText severity={v.severity} />
                       {v.fixedVersion && (
                         <span className="font-mono text-[10px] text-emerald-400">
@@ -364,7 +368,7 @@ export function LiveCveLookupCard({ onImportFindings, lang = 'en', onRecordScan 
                         href={v.referenceUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-sky-300"
+                        className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-cyan-300"
                       >
                         <span>{km ? 'ឯកសារ' : 'Advisory'}</span>
                         <ExternalLink className="h-3 w-3" />
@@ -381,7 +385,7 @@ export function LiveCveLookupCard({ onImportFindings, lang = 'en', onRecordScan 
 
       {mode === 'batch' && batchResult && (
         <div className="mt-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-slate-950/35 px-3.5 py-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-[#090C12] px-3.5 py-2.5 text-xs">
             <span className="text-slate-200">
               {km
                 ? `បានស្កេន ${batchResult.scannedCount} packages — រកឃើញ ${batchResult.uniqueAdvisoriesFound} CVE`
@@ -391,7 +395,7 @@ export function LiveCveLookupCard({ onImportFindings, lang = 'en', onRecordScan 
               <button
                 type="button"
                 onClick={handleImportBatch}
-                className="lg-glass-button inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-medium text-sky-300"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#0E131B] px-2.5 py-1 text-[11px] font-medium text-cyan-300 hover:bg-slate-800"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>
@@ -407,12 +411,12 @@ export function LiveCveLookupCard({ onImportFindings, lang = 'en', onRecordScan 
             )}
           </div>
           {batchResult.matches.length > 0 && (
-            <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+            <div className="max-h-72 divide-y divide-slate-800/70 overflow-y-auto rounded-lg border border-slate-800 bg-[#090C12]">
               {batchResult.matches.map((m) => (
-                <div key={m.advisory.id} className="rounded-xl border border-white/10 bg-slate-950/40 px-3.5 py-2.5 text-xs">
+                <div key={m.advisory.id} className="px-3.5 py-2.5 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono font-semibold text-sky-300">{m.advisory.cve}</span>
+                      <span className="font-mono font-semibold text-cyan-400">{m.advisory.cve}</span>
                       <SeverityText severity={m.advisory.severity} />
                       <span className="font-mono text-[10px] text-slate-400">
                         {m.affectedPackages.map((p) => `${p.name}@${p.version}`).join(', ')}

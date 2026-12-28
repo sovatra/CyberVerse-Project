@@ -225,7 +225,15 @@ export interface GeoAttackVector {
   targetCity: string;
   targetLat: number;
   targetLon: number;
-  vectorType: 'SYN Flood' | 'SQLi Probe' | 'TLS Downgrade' | 'SSH Brute Force' | 'Redis Scan' | 'Credential Stuffing';
+  vectorType:
+    | 'SYN Flood'
+    | 'SQLi Probe'
+    | 'TLS Downgrade'
+    | 'SSH Brute Force'
+    | 'Redis Scan'
+    | 'Credential Stuffing'
+    | 'Botnet C2'
+    | 'Sensor Scan';
   protocol: string;
   severity: Severity;
   action: 'Blocked' | 'Rate-Limited' | 'Quarantined' | 'Alerted';

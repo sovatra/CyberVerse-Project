@@ -227,7 +227,7 @@ export function RealDeviceHubCard({
   return (
     <section
       aria-label={isKm ? 'មជ្ឈមណ្ឌលឧបករណ៍ពិត & ស្កេន' : 'Live Device & Real Security Tools'}
-      className="rounded-xl border border-slate-800/90 bg-[#111827] p-4 sm:p-5"
+      className="rounded-xl border border-slate-800 bg-[#0E131B] p-4 sm:p-5"
     >
       <div className="flex flex-col gap-3 border-b border-slate-800/80 pb-3.5 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 items-center gap-3">
@@ -270,7 +270,7 @@ export function RealDeviceHubCard({
                 className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                   active
                     ? 'bg-sky-500 text-slate-950 font-semibold'
-                    : 'border border-slate-800 bg-[#0B1120] text-slate-300 hover:border-slate-700 hover:text-slate-100'
+                    : 'border border-slate-800 bg-[#090C12] text-slate-300 hover:border-slate-700 hover:text-slate-100'
                 }`}
               >
                 <Icon className="h-3.5 w-3.5 shrink-0" />
@@ -291,7 +291,7 @@ export function RealDeviceHubCard({
                   compact ? 'sm:grid-cols-3 lg:grid-cols-4' : 'sm:grid-cols-3 xl:grid-cols-6'
                 }`}
               >
-                <div className="rounded-lg border border-slate-800/80 bg-[#0B1120] p-3">
+                <div className="rounded-lg border border-slate-800 bg-[#090C12] p-3">
                   <p className="text-[11px] text-slate-400">{isKm ? 'ប្រព័ន្ធ OS' : 'OS & Arch'}</p>
                   <p className="mt-1 truncate font-mono text-xs font-semibold text-slate-100">
                     {profile.osLabel} {profile.osVersion}
@@ -301,7 +301,7 @@ export function RealDeviceHubCard({
                   </p>
                 </div>
 
-                <div className="rounded-lg border border-slate-800/80 bg-[#0B1120] p-3">
+                <div className="rounded-lg border border-slate-800 bg-[#090C12] p-3">
                   <p className="text-[11px] text-slate-400">{isKm ? 'អេក្រង់ & Browser' : 'Screen & Browser'}</p>
                   <p className="mt-1 truncate font-mono text-xs font-semibold text-slate-100">
                     {profile.screenLabel}
@@ -311,7 +311,7 @@ export function RealDeviceHubCard({
                   </p>
                 </div>
 
-                <div className="rounded-lg border border-slate-800/80 bg-[#0B1120] p-3">
+                <div className="rounded-lg border border-slate-800 bg-[#090C12] p-3">
                   <p className="text-[11px] text-slate-400">{isKm ? 'CPU & RAM' : 'CPU & Memory'}</p>
                   <p className="mt-1 font-mono text-xs font-semibold text-slate-100">
                     {profile.cpuCores ? `${profile.cpuCores} Cores` : 'N/A'}
@@ -322,7 +322,7 @@ export function RealDeviceHubCard({
                   </p>
                 </div>
 
-                <div className="rounded-lg border border-slate-800/80 bg-[#0B1120] p-3">
+                <div className="rounded-lg border border-slate-800 bg-[#090C12] p-3">
                   <p className="flex items-center gap-1 text-[11px] text-slate-400">
                     <Wifi className="h-3 w-3" />
                     <span>{isKm ? 'បណ្តាញ' : 'Network'}</span>
@@ -339,7 +339,7 @@ export function RealDeviceHubCard({
                   </p>
                 </div>
 
-                <div className="rounded-lg border border-slate-800/80 bg-[#0B1120] p-3">
+                <div className="rounded-lg border border-slate-800 bg-[#090C12] p-3">
                   <p className="flex items-center gap-1 text-[11px] text-slate-400">
                     <BatteryCharging className="h-3 w-3" />
                     <span>{isKm ? 'ថ្ម & ទំហំផ្ទុក' : 'Battery & Storage'}</span>
@@ -356,7 +356,7 @@ export function RealDeviceHubCard({
                   </p>
                 </div>
 
-                <div className="rounded-lg border border-slate-800/80 bg-[#0B1120] p-3">
+                <div className="rounded-lg border border-slate-800 bg-[#090C12] p-3">
                   <p className="flex items-center gap-1 text-[11px] text-slate-400">
                     <Globe className="h-3 w-3" />
                     <span>{isKm ? 'របៀបដំឡើង' : 'Runtime Mode'}</span>
@@ -391,7 +391,7 @@ export function RealDeviceHubCard({
                   type="button"
                   onClick={() => void runDetect()}
                   disabled={detecting}
-                  className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#0B1120] px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
+                  className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#090C12] px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
                 >
                   <RefreshCw className={`h-3 w-3 ${detecting ? 'animate-spin' : ''}`} />
                   <span>{isKm ? 'អាប់ដេតព័ត៌មាន' : 'Refresh Device'}</span>
@@ -440,7 +440,7 @@ export function RealDeviceHubCard({
                 type="button"
                 disabled={scanning}
                 onClick={() => void handleScanDirectory()}
-                className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#0B1120] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#090C12] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
               >
                 <FolderSearch className="h-3.5 w-3.5 text-sky-400" />
                 <span>{isKm ? 'ស្កេនថត (Read-Only)' : 'Scan Folder'}</span>
@@ -464,9 +464,9 @@ export function RealDeviceHubCard({
           )}
 
           {scanResults.length > 0 && (
-            <div className="max-h-64 overflow-auto rounded-lg border border-slate-800 bg-[#0B1120]">
+            <div className="max-h-64 overflow-auto rounded-lg border border-slate-800 bg-[#090C12]">
               <table className="w-full text-left text-xs">
-                <thead className="sticky top-0 border-b border-slate-800 bg-[#0E1626] text-slate-400">
+                <thead className="sticky top-0 border-b border-slate-800 bg-[#0E131B] text-slate-400">
                   <tr>
                     <th className="px-3 py-2">{isKm ? 'ឯកសារ' : 'File'}</th>
                     <th className="px-3 py-2">{isKm ? 'ប្រភេទពិត' : 'Magic Type'}</th>
@@ -523,7 +523,7 @@ export function RealDeviceHubCard({
               onChange={(e) => setPwInput(e.target.value)}
               placeholder={isKm ? 'វាយពាក្យសម្ងាត់ដើម្បីពិនិត្យ Breach...' : 'Enter a password to check exposure…'}
               autoComplete="off"
-              className="w-full max-w-sm rounded-md border border-slate-700 bg-[#0B1120] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
+              className="w-full max-w-sm rounded-md border border-slate-700 bg-[#090C12] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
             />
             <button
               type="submit"

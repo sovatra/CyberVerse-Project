@@ -30,6 +30,7 @@ import { PcRepairLabPanel } from './PcRepairLabPanel';
 import { LocalDiagnosticsCard } from './LocalDiagnosticsCard';
 import { RealDeviceHubCard } from './RealDeviceHubCard';
 import { RealDevicePermissionsPanel } from './RealDevicePermissionsPanel';
+import { WorkspaceSectionHeader } from './WorkspaceSectionHeader';
 import { getCyberVerseCopy } from '../lib/cyberverseCopy';
 import {
   OS_FORENSIC_COMMANDS,
@@ -224,7 +225,7 @@ export function EndpointSecurityView({
       const data = (await resp.json()) as {
         hostname?: string;
         platform?: string;
-        release?: string;
+        osRelease?: string;
         arch?: string;
         interfaces?: Array<{ address?: string; family?: string }>;
       };
@@ -239,9 +240,9 @@ export function EndpointSecurityView({
       const firstIpv4 = data.interfaces?.find((i) => i.family === 'IPv4' && i.address)?.address || '127.0.0.1';
       const created: EndpointDevice = {
         id: `LOCAL-${(data.hostname || 'host').replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 32)}`,
-        name: (data.hostname || 'Local Machine').slice(0, 80),
+        name: (data.hostname || 'Web Runtime Host').slice(0, 80),
         osFamily,
-        osVersion: `${data.platform || osFamily} ${data.release || ''}`.trim().slice(0, 80),
+        osVersion: `${data.platform || osFamily} ${data.osRelease || ''}`.trim().slice(0, 80),
         architecture: (data.arch || 'x64').slice(0, 40),
         ip: firstIpv4.slice(0, 64),
         user: 'local-host',
@@ -414,8 +415,57 @@ export function EndpointSecurityView({
 
   const isDeclined = device ? declinedDeviceIds.includes(device.id) : false;
 
+  const km = lang === 'km';
+
   return (
     <div className="space-y-6">
+      <WorkspaceSectionHeader
+        kicker={km ? 'សន្តិសុខឧបករណ៍ និង ជួសជុលប្រព័ន្ធ' : 'ENDPOINT SHIELD & FORENSICS'}
+        title={copy.deviceSelectorTitle}
+        subtitle={copy.deviceSelectorSub}
+        icon={ShieldCheck}
+        stats={[
+          { label: km ? 'ប្រព័ន្ធ' : 'systems', value: devices.length, tone: 'cyan' },
+          { label: km ? 'ពិន្ទុសុខភាព' : 'health score', value: `${summary.healthScore}/100`, tone: 'emerald' },
+          { label: km ? 'ការរកឃើញសកម្ម' : 'active findings', value: summary.active, tone: summary.active > 0 ? 'amber' : 'neutral' },
+          { label: km ? 'បន្ទប់隔離 (Quarantine)' : 'quarantined', value: summary.quarantined, tone: 'neutral' },
+        ]}
+        actions={
+          <>
+            <button
+              type="button"
+              disabled={addingLocal}
+              onClick={() => void handleAddLocalMachine()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#090C12] px-3 py-2 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
+            >
+              <Monitor className="h-3.5 w-3.5 text-cyan-400" />
+              <span>
+                {addingLocal
+                  ? km ? 'កំពុងអាន...' : 'Reading…'
+                  : km ? 'បន្ថែមម៉ាស៊ីននេះ' : 'Add This Local Host'}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setAddFormOpen((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-700/60 bg-emerald-950/35 px-3 py-2 text-xs font-semibold text-emerald-300 transition-colors hover:bg-emerald-900/45 whitespace-nowrap"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>{km ? 'បន្ថែមឧបករណ៍ពិត' : 'Add Real Device'}</span>
+            </button>
+            <button
+              type="button"
+              disabled={!device}
+              onClick={handleExportEndpointCsv}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-400 px-3.5 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-cyan-300 disabled:opacity-40 whitespace-nowrap"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>Export CSV</span>
+            </button>
+          </>
+        }
+      />
+
       {/* Live Auto-Detected Real Device + Multi-File Malware Scanner + Breach Check */}
       <RealDeviceHubCard lang={lang} />
 
@@ -425,44 +475,18 @@ export function EndpointSecurityView({
       {/* Multi-OS Computer Device Selector */}
       <section
         aria-label={copy.deviceSelectorTitle}
-        className="rounded-lg border border-slate-800/90 bg-[#111827] p-5"
+        className="rounded-xl border border-slate-800 bg-[#0E131B] p-5"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-3.5">
           <div>
-            <h2 className="font-display text-base font-semibold text-slate-100">
-              {copy.deviceSelectorTitle}
-            </h2>
-            <p className="mt-0.5 text-xs text-slate-400">{copy.deviceSelectorSub}</p>
+            <h3 className="font-display text-sm font-semibold text-slate-100">
+              {km ? 'ឧបករណ៍កុំព្យូទ័រដែលបានចុះឈ្មោះ' : 'Registered Workstations & Servers'}
+            </h3>
+            <p className="mt-0.5 text-xs text-slate-400">
+              {km ? 'ជ្រើសរើសម៉ាស៊ីនដើម្បីបើកសិទ្ធិពិត ជួសជុល ឬស្កេនឯកសារ' : 'Select an endpoint to inspect real hardware access, repair tools, or file findings'}
+            </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-            <span className="font-mono text-xs tabular-nums text-slate-400">
-              {devices.length} systems
-            </span>
-            <button
-              type="button"
-              onClick={() => setAddFormOpen((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 rounded-md border border-emerald-700/60 bg-emerald-950/35 px-3 py-1.5 text-xs font-semibold text-emerald-300 transition-colors hover:bg-emerald-900/45 whitespace-nowrap"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>{lang === 'km' ? 'បន្ថែមឧបករណ៍ពិត' : 'Add Real Device'}</span>
-            </button>
-            <button
-              type="button"
-              disabled={addingLocal}
-              onClick={() => void handleAddLocalMachine()}
-              className="inline-flex items-center gap-1.5 rounded-md border border-sky-700/50 bg-sky-950/30 px-3 py-1.5 text-xs font-semibold text-sky-300 transition-colors hover:bg-sky-900/40 disabled:opacity-50 whitespace-nowrap"
-            >
-              <Monitor className="h-3.5 w-3.5" />
-              <span>
-                {addingLocal
-                  ? lang === 'km'
-                    ? 'កំពុងអាន...'
-                    : 'Reading…'
-                  : lang === 'km'
-                    ? 'បន្ថែមម៉ាស៊ីននេះ'
-                    : 'Add This Local Host'}
-              </span>
-            </button>
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => {
@@ -474,10 +498,10 @@ export function EndpointSecurityView({
                   setStandaloneRepairOpen(false);
                 }
               }}
-              className="inline-flex items-center gap-1.5 rounded-md border border-sky-700/50 bg-sky-950/30 px-3 py-1.5 text-xs font-semibold text-sky-300 transition-colors hover:bg-sky-900/40 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#090C12] px-3 py-1.5 text-xs font-medium text-cyan-300 transition-colors hover:bg-slate-800 whitespace-nowrap"
             >
               <ShieldCheck className="h-3.5 w-3.5" />
-              <span>{lang === 'km' ? 'សិទ្ធិឧបករណ៍ពិត' : 'Real Access & Firewall'}</span>
+              <span>{km ? 'សិទ្ធិឧបករណ៍ពិត' : 'Real Access & Firewall'}</span>
             </button>
             <button
               type="button"
@@ -490,19 +514,10 @@ export function EndpointSecurityView({
                   setStandalonePermissionsOpen(false);
                 }
               }}
-              className="inline-flex items-center gap-1.5 rounded-md bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#090C12] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800 whitespace-nowrap"
             >
-              <Wrench className="h-3.5 w-3.5" />
-              <span>{lang === 'km' ? 'ជួសជុលកុំព្យូទ័រ' : 'PC Repair Lab'}</span>
-            </button>
-            <button
-              type="button"
-              disabled={!device}
-              onClick={handleExportEndpointCsv}
-              className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#0B1120] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
-            >
-              <Download className="h-3.5 w-3.5 text-sky-400" />
-              <span>Export CSV</span>
+              <Wrench className="h-3.5 w-3.5 text-sky-400" />
+              <span>{km ? 'ជួសជុលកុំព្យូទ័រ' : 'PC Repair Lab'}</span>
             </button>
           </div>
         </div>
@@ -510,19 +525,19 @@ export function EndpointSecurityView({
         {addFormOpen && (
           <form
             onSubmit={handleSubmitNewDevice}
-            className="mt-4 grid grid-cols-1 gap-3 rounded-lg border border-slate-800 bg-[#0B1120] p-4 sm:grid-cols-2 lg:grid-cols-6"
+            className="mt-4 grid grid-cols-1 gap-3 rounded-lg border border-slate-800 bg-[#090C12] p-4 sm:grid-cols-2 lg:grid-cols-6"
           >
             <input
               type="text"
               value={newDevName}
               onChange={(e) => setNewDevName(e.target.value)}
-              placeholder={lang === 'km' ? 'ឈ្មោះម៉ាស៊ីន (Hostname)' : 'Hostname (e.g. office-fedora)'}
-              className="rounded-md border border-slate-700 bg-[#111827] px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+              placeholder={km ? 'ឈ្មោះម៉ាស៊ីន (Hostname)' : 'Hostname (e.g. office-fedora)'}
+              className="rounded-lg border border-slate-800 bg-[#0E131B] px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
             />
             <select
               value={newDevOs}
               onChange={(e) => setNewDevOs(e.target.value as OsFamily)}
-              className="rounded-md border border-slate-700 bg-[#111827] px-3 py-1.5 text-xs text-slate-100 focus:border-sky-400 focus:outline-none"
+              className="rounded-lg border border-slate-800 bg-[#0E131B] px-3 py-1.5 text-xs text-slate-100 focus:border-cyan-400 focus:outline-none"
             >
               <option value="linux">Linux</option>
               <option value="windows">Windows</option>
@@ -534,21 +549,21 @@ export function EndpointSecurityView({
               value={newDevVersion}
               onChange={(e) => setNewDevVersion(e.target.value)}
               placeholder={lang === 'km' ? 'កំណែ OS (ឧ. Fedora 41)' : 'OS Version (e.g. Fedora 41)'}
-              className="rounded-md border border-slate-700 bg-[#111827] px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+              className="rounded-md border border-slate-700 bg-[#0E131B] px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
             />
             <input
               type="text"
               value={newDevIp}
               onChange={(e) => setNewDevIp(e.target.value)}
               placeholder={lang === 'km' ? 'IP Address' : 'IP (e.g. 192.168.1.25)'}
-              className="rounded-md border border-slate-700 bg-[#111827] px-3 py-1.5 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+              className="rounded-md border border-slate-700 bg-[#0E131B] px-3 py-1.5 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
             />
             <input
               type="text"
               value={newDevUser}
               onChange={(e) => setNewDevUser(e.target.value)}
               placeholder={lang === 'km' ? 'អ្នកប្រើ (User)' : 'Owner / User'}
-              className="rounded-md border border-slate-700 bg-[#111827] px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+              className="rounded-md border border-slate-700 bg-[#0E131B] px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
             />
             <div className="flex items-center gap-2">
               <button
@@ -575,7 +590,7 @@ export function EndpointSecurityView({
         )}
 
         {devices.length === 0 ? (
-          <div className="mt-4 rounded-lg border border-dashed border-slate-800 bg-[#0B1120]/70 px-5 py-8 text-center">
+          <div className="mt-4 rounded-lg border border-dashed border-slate-800 bg-[#090C12]/70 px-5 py-8 text-center">
             <p className="text-sm font-medium text-slate-200">
               {lang === 'km'
                 ? 'មិនទាន់មានឧបករណ៍ផ្ទាល់ខ្លួនទេ (គ្មានទិន្នន័យសាកល្បង)'
@@ -601,7 +616,7 @@ export function EndpointSecurityView({
                   className={`relative rounded-lg border p-3.5 text-left transition-colors ${
                     selected
                       ? 'border-sky-400 bg-sky-500/10'
-                      : 'border-slate-800 bg-[#0B1120] hover:border-slate-700'
+                      : 'border-slate-800 bg-[#090C12] hover:border-slate-700'
                   }`}
                 >
                   <button
@@ -669,7 +684,7 @@ export function EndpointSecurityView({
       {!device ? null : !device.permissionGranted ? (
         <section
           aria-label={copy.permissionTitle}
-          className="rounded-lg border border-amber-700/60 bg-[#111827] p-6"
+          className="rounded-lg border border-amber-700/60 bg-[#0E131B] p-6"
         >
           <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
             <div className="max-w-2xl space-y-4">
@@ -692,7 +707,7 @@ export function EndpointSecurityView({
                 {copy.permissionScopes.map((scope) => (
                   <div
                     key={scope.title}
-                    className="rounded-md border border-slate-800 bg-[#0B1120] p-3.5"
+                    className="rounded-md border border-slate-800 bg-[#090C12] p-3.5"
                   >
                     <p className="text-xs font-semibold text-slate-100">{scope.title}</p>
                     <p className="mt-1 text-xs leading-relaxed text-slate-400">{scope.desc}</p>
@@ -728,7 +743,7 @@ export function EndpointSecurityView({
                     prev.includes(device.id) ? prev : [...prev, device.id]
                   )
                 }
-                className="inline-flex w-full items-center justify-center rounded-md border border-slate-700 bg-[#0B1120] px-4 py-2.5 text-xs font-medium text-slate-300 transition-colors hover:bg-slate-800 whitespace-nowrap"
+                className="inline-flex w-full items-center justify-center rounded-md border border-slate-700 bg-[#090C12] px-4 py-2.5 text-xs font-medium text-slate-300 transition-colors hover:bg-slate-800 whitespace-nowrap"
               >
                 {copy.declineBtn}
               </button>
@@ -739,7 +754,7 @@ export function EndpointSecurityView({
         /* Authorized Endpoint Security Workbench */
         <>
           {/* Health Summary Metrics Strip */}
-          <section className="grid grid-cols-2 divide-y divide-slate-800/80 rounded-lg border border-slate-800/90 bg-[#111827] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+          <section className="grid grid-cols-2 divide-y divide-slate-800/80 rounded-lg border border-slate-800/90 bg-[#0E131B] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
             <div className="p-4">
               <p className="text-xs text-slate-400">{copy.healthScoreLabel}</p>
               <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-slate-50">
@@ -777,7 +792,7 @@ export function EndpointSecurityView({
           <div
             role="tablist"
             aria-label="Endpoint security modules"
-            className="flex flex-wrap gap-1 rounded-lg border border-slate-800/90 bg-[#0E1626] p-1"
+            className="flex flex-wrap gap-1 rounded-lg border border-slate-800/90 bg-[#0E131B] p-1"
           >
             {[
               { id: 'scanner' as const, label: copy.tabScanner, icon: ScanSearch },
@@ -844,14 +859,14 @@ export function EndpointSecurityView({
 
           {/* Tab 1: Deep Malware & Risk-Ranked File Scanner */}
           {activeTab === 'scanner' && (
-            <section className="space-y-4 rounded-lg border border-slate-800/90 bg-[#111827] p-5">
+            <section className="space-y-4 rounded-lg border border-slate-800/90 bg-[#0E131B] p-5">
               <div className="flex flex-col gap-3 border-b border-slate-800/80 pb-4 lg:flex-row lg:items-center lg:justify-between">
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     disabled={scanningDepth !== null}
                     onClick={() => handleTriggerScan('quick')}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#0B1120] px-3.5 py-2 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#090C12] px-3.5 py-2 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
                   >
                     <ScanSearch className="h-3.5 w-3.5 text-sky-400" />
                     <span>{copy.quickScanBtn}</span>
@@ -880,7 +895,7 @@ export function EndpointSecurityView({
                 </div>
 
                 {/* Risk Filter Bar */}
-                <div className="flex flex-wrap items-center gap-1 rounded-md border border-slate-800 bg-[#0B1120] p-1">
+                <div className="flex flex-wrap items-center gap-1 rounded-md border border-slate-800 bg-[#090C12] p-1">
                   {(['all', 'critical', 'high', 'medium', 'low'] as const).map((lvl) => (
                     <button
                       key={lvl}
@@ -964,7 +979,7 @@ export function EndpointSecurityView({
                               <button
                                 type="button"
                                 onClick={() => onQuarantineFile(file.id)}
-                                className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-[#0B1120] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 whitespace-nowrap"
+                                className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-[#090C12] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 whitespace-nowrap"
                               >
                                 <span>{copy.quarantineBtn}</span>
                               </button>
@@ -989,7 +1004,7 @@ export function EndpointSecurityView({
 
           {/* Tab 2: REAL Browser-Local SHA-256 & Entropy File Inspector */}
           {activeTab === 'localfile' && (
-            <section className="rounded-lg border border-slate-800/90 bg-[#111827] p-6">
+            <section className="rounded-lg border border-slate-800/90 bg-[#0E131B] p-6">
               <h3 className="font-display text-base font-semibold text-slate-100">
                 {copy.localFileTitle}
               </h3>
@@ -1024,7 +1039,7 @@ export function EndpointSecurityView({
               )}
 
               {localAnalysis && (
-                <div className="mt-6 space-y-3 rounded-lg border border-slate-800 bg-[#0B1120] p-5 text-xs">
+                <div className="mt-6 space-y-3 rounded-lg border border-slate-800 bg-[#090C12] p-5 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
                     <div>
                       <p className="font-mono text-sm font-semibold text-slate-100">
@@ -1071,14 +1086,14 @@ export function EndpointSecurityView({
           {/* Tab 3: System Hardening & Persistence Auditor */}
           {activeTab === 'hardening' && (
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-              <section className="rounded-lg border border-slate-800/90 bg-[#111827] p-5 lg:col-span-5">
+              <section className="rounded-lg border border-slate-800/90 bg-[#0E131B] p-5 lg:col-span-5">
                 <h3 className="font-display text-sm font-semibold text-slate-100">
                   {copy.hardeningTitle}
                 </h3>
                 <p className="mt-0.5 text-xs text-slate-400">{copy.hardeningSub}</p>
 
                 <div className="mt-4 space-y-3">
-                  <div className="flex items-center justify-between gap-3 rounded-md border border-slate-800 bg-[#0B1120] p-3.5">
+                  <div className="flex items-center justify-between gap-3 rounded-md border border-slate-800 bg-[#090C12] p-3.5">
                     <div>
                       <p className="text-xs font-semibold text-slate-100">Host Firewall</p>
                       <p className="text-[11px] text-slate-400">
@@ -1103,7 +1118,7 @@ export function EndpointSecurityView({
                     </button>
                   </div>
 
-                  <div className="flex items-center justify-between gap-3 rounded-md border border-slate-800 bg-[#0B1120] p-3.5">
+                  <div className="flex items-center justify-between gap-3 rounded-md border border-slate-800 bg-[#090C12] p-3.5">
                     <div>
                       <p className="text-xs font-semibold text-slate-100">Real-Time Malware Guard</p>
                       <p className="text-[11px] text-slate-400">
@@ -1128,7 +1143,7 @@ export function EndpointSecurityView({
                     </button>
                   </div>
 
-                  <div className="flex items-center justify-between gap-3 rounded-md border border-slate-800 bg-[#0B1120] p-3.5 text-xs">
+                  <div className="flex items-center justify-between gap-3 rounded-md border border-slate-800 bg-[#090C12] p-3.5 text-xs">
                     <div>
                       <p className="font-semibold text-slate-100">Disk Encryption & Kernel</p>
                       <p className="text-[11px] text-slate-400">
@@ -1146,7 +1161,7 @@ export function EndpointSecurityView({
                 </div>
               </section>
 
-              <section className="rounded-lg border border-slate-800/90 bg-[#111827] p-5 lg:col-span-7">
+              <section className="rounded-lg border border-slate-800/90 bg-[#0E131B] p-5 lg:col-span-7">
                 <h3 className="font-display text-sm font-semibold text-slate-100">
                   {copy.persistenceTitle}
                 </h3>
@@ -1192,7 +1207,7 @@ export function EndpointSecurityView({
                               onTogglePersistence(entry.id)
                             )
                           }
-                          className="rounded-md border border-slate-700 bg-[#0B1120] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 whitespace-nowrap shrink-0"
+                          className="rounded-md border border-slate-700 bg-[#090C12] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 whitespace-nowrap shrink-0"
                         >
                           {entry.enabled ? copy.disableEntryBtn : copy.enableEntryBtn}
                         </button>
@@ -1207,7 +1222,7 @@ export function EndpointSecurityView({
           {/* Tab 4: Running Processes & Quarantine Vault */}
           {activeTab === 'vault' && (
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-              <section className="rounded-lg border border-slate-800/90 bg-[#111827] p-5 lg:col-span-6">
+              <section className="rounded-lg border border-slate-800/90 bg-[#0E131B] p-5 lg:col-span-6">
                 <div className="flex items-center gap-2">
                   <Cpu className="h-4 w-4 text-sky-400" />
                   <h3 className="font-display text-sm font-semibold text-slate-100">
@@ -1257,7 +1272,7 @@ export function EndpointSecurityView({
                 </div>
               </section>
 
-              <section className="rounded-lg border border-slate-800/90 bg-[#111827] p-5 lg:col-span-6">
+              <section className="rounded-lg border border-slate-800/90 bg-[#0E131B] p-5 lg:col-span-6">
                 <div className="flex items-center gap-2">
                   <Archive className="h-4 w-4 text-amber-400" />
                   <h3 className="font-display text-sm font-semibold text-slate-100">
@@ -1289,7 +1304,7 @@ export function EndpointSecurityView({
                                 onRestoreFile(file.id)
                               )
                             }
-                            className="rounded-md border border-slate-700 bg-[#0B1120] px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-slate-800 whitespace-nowrap"
+                            className="rounded-md border border-slate-700 bg-[#090C12] px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-slate-800 whitespace-nowrap"
                           >
                             {copy.restoreBtn}
                           </button>
@@ -1315,7 +1330,7 @@ export function EndpointSecurityView({
 
           {/* Tab: Live Network Interfaces & Port Inspection */}
           {activeTab === 'sockets' && (
-            <section className="rounded-lg border border-slate-800/90 bg-[#111827] p-5">
+            <section className="rounded-lg border border-slate-800/90 bg-[#0E131B] p-5">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 pb-4">
                 <div>
                   <h3 className="font-display text-base font-semibold text-slate-100">
@@ -1349,7 +1364,7 @@ export function EndpointSecurityView({
               </div>
 
               {liveInterfaces.length === 0 ? (
-                <div className="mt-4 rounded-lg border border-dashed border-slate-800 bg-[#0B1120] p-6 text-center text-xs text-slate-400">
+                <div className="mt-4 rounded-lg border border-dashed border-slate-800 bg-[#090C12] p-6 text-center text-xs text-slate-400">
                   {lang === 'km'
                     ? 'ចុច “អាន Interfaces ពិត” ដើម្បីទាញយក IPv4/IPv6 & MAC Address ពិតពីម៉ាស៊ីន Host ឬប្រើ ss -tulpn ក្នុង Forensic Commands។'
                     : 'Click “Scan Live Interfaces” to inspect real IPv4/IPv6 & MAC addresses on this host, or run OS socket commands in Forensic Commands.'}
@@ -1389,7 +1404,7 @@ export function EndpointSecurityView({
 
           {/* Tab: Real Hardware & Browser Integrity Telemetry */}
           {activeTab === 'hardware' && (
-            <section className="rounded-lg border border-slate-800/90 bg-[#111827] p-5">
+            <section className="rounded-lg border border-slate-800/90 bg-[#0E131B] p-5">
               <div className="border-b border-slate-800/80 pb-4">
                 <h3 className="font-display text-base font-semibold text-slate-100">
                   {lang === 'km'
@@ -1404,26 +1419,26 @@ export function EndpointSecurityView({
               </div>
 
               <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <div className="rounded-md border border-slate-800 bg-[#0B1120] p-3.5">
+                <div className="rounded-md border border-slate-800 bg-[#090C12] p-3.5">
                   <p className="text-[11px] text-slate-400">Detected OS / Arch</p>
                   <p className="mt-1 font-mono text-xs font-semibold text-slate-100">
                     {browserHardware.platform} · {device.architecture}
                   </p>
                 </div>
-                <div className="rounded-md border border-slate-800 bg-[#0B1120] p-3.5">
+                <div className="rounded-md border border-slate-800 bg-[#090C12] p-3.5">
                   <p className="text-[11px] text-slate-400">CPU Threads / RAM</p>
                   <p className="mt-1 font-mono text-xs font-semibold text-sky-400">
                     {browserHardware.cpuCores ?? '—'} cores ·{' '}
                     {browserHardware.memoryGb ? `${browserHardware.memoryGb} GB` : 'OS Protected'}
                   </p>
                 </div>
-                <div className="rounded-md border border-slate-800 bg-[#0B1120] p-3.5">
+                <div className="rounded-md border border-slate-800 bg-[#090C12] p-3.5">
                   <p className="text-[11px] text-slate-400">Display & Touch</p>
                   <p className="mt-1 font-mono text-xs font-semibold text-slate-100">
                     {browserHardware.screenSpec} · {browserHardware.touchPoints} pts
                   </p>
                 </div>
-                <div className="rounded-md border border-slate-800 bg-[#0B1120] p-3.5">
+                <div className="rounded-md border border-slate-800 bg-[#090C12] p-3.5">
                   <p className="text-[11px] text-slate-400">Connection / Online</p>
                   <p className="mt-1 font-mono text-xs font-semibold text-emerald-400">
                     {browserHardware.online ? 'Online' : 'Offline'} · {browserHardware.connectionType}
@@ -1435,7 +1450,7 @@ export function EndpointSecurityView({
 
           {/* Tab: Copy-Ready OS Forensic Commands */}
           {activeTab === 'commands' && (
-            <section className="rounded-lg border border-slate-800/90 bg-[#111827] p-5">
+            <section className="rounded-lg border border-slate-800/90 bg-[#0E131B] p-5">
               <div className="border-b border-slate-800/80 pb-4">
                 <h3 className="font-display text-base font-semibold text-slate-100">
                   {lang === 'km'
@@ -1449,7 +1464,7 @@ export function EndpointSecurityView({
                 </p>
               </div>
 
-              <div className="mt-4 divide-y divide-slate-800/70 rounded-lg border border-slate-800 bg-[#0B1120]">
+              <div className="mt-4 divide-y divide-slate-800/70 rounded-lg border border-slate-800 bg-[#090C12]">
                 {deviceCommands.map((cmd) => (
                   <div
                     key={cmd.id}
@@ -1468,7 +1483,7 @@ export function EndpointSecurityView({
                           {cmd.risk}
                         </span>
                       </div>
-                      <code className="mt-1.5 block overflow-x-auto rounded border border-slate-800 bg-[#111827] px-3 py-2 font-mono text-xs text-sky-300">
+                      <code className="mt-1.5 block overflow-x-auto rounded border border-slate-800 bg-[#0E131B] px-3 py-2 font-mono text-xs text-sky-300">
                         {cmd.command}
                       </code>
                       <p className="mt-1 text-[11px] text-slate-400">
@@ -1478,7 +1493,7 @@ export function EndpointSecurityView({
                     <button
                       type="button"
                       onClick={() => void handleCopyCommand(cmd.id, cmd.command)}
-                      className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md border border-slate-700 bg-[#111827] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 whitespace-nowrap"
+                      className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md border border-slate-700 bg-[#0E131B] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 whitespace-nowrap"
                     >
                       {copiedCmdId === cmd.id ? (
                         <>
@@ -1508,7 +1523,7 @@ export function EndpointSecurityView({
           aria-modal="true"
           aria-labelledby="delete-confirm-title"
         >
-          <div className="w-full max-w-lg rounded-xl border border-red-800/70 bg-[#0E1626] p-6">
+          <div className="w-full max-w-lg rounded-xl border border-red-800/70 bg-[#0E131B] p-6">
             <div className="flex items-start gap-3">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-red-700/50 bg-red-950/40">
                 <AlertTriangle className="h-5 w-5 text-red-400" />
@@ -1526,7 +1541,7 @@ export function EndpointSecurityView({
               </div>
             </div>
 
-            <ul className="mt-4 max-h-56 space-y-2 overflow-y-auto rounded-md border border-slate-800 bg-[#0B1120] p-3 text-xs">
+            <ul className="mt-4 max-h-56 space-y-2 overflow-y-auto rounded-md border border-slate-800 bg-[#090C12] p-3 text-xs">
               {pendingDeleteItems.map((item) => (
                 <li key={item.id} className="border-b border-slate-800/70 pb-2 last:border-b-0 last:pb-0">
                   <div className="flex items-center justify-between gap-2">
@@ -1546,7 +1561,7 @@ export function EndpointSecurityView({
               <button
                 type="button"
                 onClick={() => setPendingDeleteIds(null)}
-                className="rounded-md border border-slate-700 bg-[#0B1120] px-4 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 whitespace-nowrap"
+                className="rounded-md border border-slate-700 bg-[#090C12] px-4 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 whitespace-nowrap"
               >
                 {copy.cancelBtn}
               </button>

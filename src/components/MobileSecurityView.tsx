@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowLeft,
   BatteryCharging,
   Check,
   CheckCircle2,
@@ -25,11 +26,13 @@ import {
   Volume2,
   Wifi,
   Wrench,
+  X,
 } from 'lucide-react';
 import { RealDeviceHubCard } from './RealDeviceHubCard';
 import { RealDevicePermissionsPanel } from './RealDevicePermissionsPanel';
 import { UniversalMobileRepairPanel } from './UniversalMobileRepairPanel';
 import { UsbDeviceDiagnosticsPanel } from './UsbDeviceDiagnosticsPanel';
+import { WorkspaceSectionHeader } from './WorkspaceSectionHeader';
 import {
   MOBILE_DIAGNOSTIC_CODES,
   readBrowserDeviceTelemetry,
@@ -52,7 +55,16 @@ import {
 } from '../lib/mobileEngine';
 import { generateMobileRepairPdf } from '../lib/pdfExporter';
 import { detectCurrentRealDevice } from '../lib/realDeviceDetector';
-import type { Language } from '../lib/types';
+import { SOC_DEFENSE_HUBS } from '../lib/geoTelemetry';
+import { SEASON_CATALOG, type SeasonThemeSpec } from '../lib/seasonEngine';
+import type { LiveThreatIntelPayload } from '../lib/threatIntelLive';
+import type { GeoAttackVector, Language } from '../lib/types';
+import { MobileSpatialConsole } from './MobileSpatialConsole';
+import {
+  RealisticEarth3D,
+  type GlobeArcLink,
+  type GlobeNodeMarker,
+} from './RealisticEarth3D';
 
 interface MobileSecurityViewProps {
   devices: MobileDeviceProfile[];
@@ -60,6 +72,10 @@ interface MobileSecurityViewProps {
   completedRepairSteps: string[];
   completedHardeningIds: string[];
   lang: Language;
+  activeSeason?: SeasonThemeSpec;
+  liveIntel?: LiveThreatIntelPayload | null;
+  geoVectors?: GeoAttackVector[];
+  onClose?: () => void;
   onAuthorizeDevice: (deviceId: string) => void;
   onAddDevice?: (device: MobileDeviceProfile) => void;
   onRemoveDevice?: (deviceId: string) => void;
@@ -96,6 +112,10 @@ export function MobileSecurityView({
   completedRepairSteps,
   completedHardeningIds,
   lang,
+  activeSeason = SEASON_CATALOG['kh-cool'],
+  liveIntel = null,
+  geoVectors = [],
+  onClose,
   onAuthorizeDevice,
   onAddDevice,
   onRemoveDevice,
@@ -104,6 +124,7 @@ export function MobileSecurityView({
   onToggleHardeningItem,
   onOpenSavedWifi,
 }: MobileSecurityViewProps) {
+  const [viewMode, setViewMode] = useState<'spatial' | 'lab'>('spatial');
   const [activeTab, setActiveTab] = useState<MobileTab>('usb');
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>(devices[0]?.id ?? '');
   const [consentChecked, setConsentChecked] = useState(false);
@@ -395,31 +416,195 @@ export function MobileSecurityView({
       ? SAFE_ADB_COMMANDS
       : SAFE_ADB_COMMANDS.filter((c) => c.category === adbCategory);
 
-  return (
-    <div className="space-y-6">
-      {/* Live Auto-Detected Device Summary & Real Local File Scanner */}
-      <RealDeviceHubCard lang={lang} compact />
+  const globeNodes = useMemo<GlobeNodeMarker[]>(() => {
+    const hubs: GlobeNodeMarker[] = SOC_DEFENSE_HUBS.map((h) => ({
+      id: h.id,
+      label: h.city,
+      lat: h.lat,
+      lon: h.lon,
+      color: h.id === 'hub-pnh' ? activeSeason.accentHex : activeSeason.arcSecondaryHex,
+      size: h.id === 'hub-pnh' ? 1.3 : 0.95,
+      isHub: true,
+    }));
+    const origins: GlobeNodeMarker[] = geoVectors.slice(0, 12).map((vec) => ({
+      id: vec.id,
+      label: `${vec.originCity} (${vec.sourceIp})`,
+      lat: vec.sourceLat,
+      lon: vec.sourceLon,
+      color: vec.severity === 'critical' ? '#FF2E63' : activeSeason.accentHex,
+      size: 1.0,
+      isHub: false,
+    }));
+    return [...hubs, ...origins];
+  }, [geoVectors, activeSeason.accentHex, activeSeason.arcSecondaryHex]);
 
-      {/* Device OS Selector & Top Controls */}
-      <section className="rounded-lg border border-slate-800/90 bg-[#111827] p-4 sm:p-5">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="font-display text-base font-semibold text-slate-100">
-              {lang === 'km'
-                ? 'មជ្ឈមណ្ឌលការពារ និងជួសជុលទូរស័ព្ទ & iPad (គ្រប់ម៉ូដែល)'
-                : 'Cross-OS Mobile & iPad Shield & Repair Hub'}
-            </h2>
-            <p className="mt-0.5 text-xs text-slate-400">
-              {lang === 'km'
-                ? 'ឧបករណ៍ពិនិត្យក្នុង Browser ពិតប្រាកដ (SHA-256, QR/SMS) និងជួសជុល iPhone, iPad, Android & Other OS គ្រប់ម៉ូដែល។'
-                : 'Consent-first diagnostics, universal iPhone/iPad/Android repair directory, local APK/profile inspection, QR checks, and safe ADB commands.'}
-            </p>
-          </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+  const globeArcs = useMemo<GlobeArcLink[]>(() => {
+    const liveArcs = geoVectors.slice(0, 12).map((vec) => ({
+      id: vec.id,
+      fromLat: vec.sourceLat,
+      fromLon: vec.sourceLon,
+      toLat: vec.targetLat,
+      toLon: vec.targetLon,
+      color: vec.severity === 'critical' ? '#FF2E63' : activeSeason.accentHex,
+      highlighted: vec.severity === 'critical',
+    }));
+    if (liveArcs.length > 0) return liveArcs;
+
+    const pnh = SOC_DEFENSE_HUBS.find((h) => h.id === 'hub-pnh') ?? SOC_DEFENSE_HUBS[0];
+    return SOC_DEFENSE_HUBS.filter((h) => h.id !== pnh.id).map((h) => ({
+      id: `backbone-${h.id}`,
+      fromLat: h.lat,
+      fromLon: h.lon,
+      toLat: pnh.lat,
+      toLon: pnh.lon,
+      color: activeSeason.arcSecondaryHex,
+      highlighted: false,
+    }));
+  }, [geoVectors, activeSeason.accentHex, activeSeason.arcSecondaryHex]);
+
+  return (
+    <div
+      data-keep-dark="true"
+      className="relative h-[100dvh] w-full overflow-hidden text-slate-100"
+      style={{ backgroundColor: activeSeason.backgroundHex }}
+    >
+      {/* Persistent Live 3D Dark-Matter Globe Atmosphere */}
+      <div
+        data-globe-viewport="true"
+        className="pointer-events-none absolute inset-0 h-full w-full"
+      >
+        <div
+          aria-hidden="true"
+          className="absolute inset-0"
+          style={{
+            background: `radial-gradient(ellipse 70% 62% at 50% 48%, ${activeSeason.glowSoftRgba}, transparent 70%)`,
+          }}
+        />
+        <RealisticEarth3D
+          nodes={globeNodes}
+          arcs={globeArcs}
+          surfaceStyle="darkmatter"
+          autoRotate={true}
+          useLiveSun={false}
+          fullViewport={true}
+          cameraShiftX={0}
+          accentColor={activeSeason.accentHex}
+          monsoonRipples={activeSeason.monsoonRipples}
+          initialLon={96}
+          initialLat={16}
+          ariaLabel="Live 3D Dark-Matter Globe behind Mobile Shield console"
+        />
+        {/* Subtle scrim so floating obsidian glass console stays crisp & readable while globe shines through */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-b from-[#040814]/28 via-[#040814]/14 to-[#040814]/42"
+        />
+      </div>
+
+      {/* Floating Spatial Hardware Diagnostic Drawer */}
+      <div className="relative z-10 flex h-full w-full items-center justify-center px-3 pb-24 pt-16 sm:px-5 lg:px-7">
+        <div
+          data-snow-surface="mobile-shield-console"
+          className="relative flex h-full max-h-[760px] w-full max-w-[1300px] flex-col overflow-hidden rounded-[22px] border border-white/15 border-t-white/25 bg-[#070B16]/66 backdrop-blur-2xl transition-shadow duration-500"
+          style={{
+            boxShadow: `0 28px 80px -24px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255,255,255,0.04) inset, 0 0 54px -26px ${activeSeason.accentHex}`,
+          }}
+        >
+          {/* Subtle top specular accent hairline */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none h-px w-full opacity-80"
+            style={{
+              background: `linear-gradient(90deg, transparent 0%, ${activeSeason.accentHex} 50%, transparent 100%)`,
+            }}
+          />
+
+          {viewMode === 'spatial' ? (
+            <MobileSpatialConsole
+              lang={lang}
+              accentHex={activeSeason.accentHex}
+              accentRgb={activeSeason.accentRgb}
+              devices={devices}
+              findings={findings}
+              completedHardeningIds={completedHardeningIds}
+              liveIntel={liveIntel}
+              onAddConnectedDevice={
+                onAddDevice
+                  ? (device) => {
+                      onAddDevice(device);
+                      setSelectedDeviceId(device.id);
+                    }
+                  : undefined
+              }
+              onOpenLabTools={(preferredTab) => {
+                if (preferredTab) setActiveTab(preferredTab);
+                setViewMode('lab');
+              }}
+              onClose={onClose}
+            />
+          ) : (
+            <div className="flex h-full flex-col overflow-hidden">
+              {/* Compact Return Bar for Full Lab Tools */}
+              <div className="flex items-center justify-between gap-2 border-b border-white/10 bg-black/25 px-4 py-2.5 sm:px-5">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('spatial')}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1 font-mono text-[10.5px] font-medium text-slate-200 transition hover:border-white/30 hover:bg-white/10"
+                >
+                  <ArrowLeft className="h-3 w-3" style={{ color: activeSeason.accentHex }} />
+                  <span>{lang === 'km' ? 'ត្រឡប់ទៅផ្ទាំង Spatial WebUSB' : 'Back to Spatial WebUSB Console'}</span>
+                </button>
+                <div className="flex items-center gap-2">
+                  <span className="hidden font-mono text-[10px] uppercase tracking-[0.14em] text-slate-400 sm:inline">
+                    MOBILE SHIELD // DEEP LAB TOOLS
+                  </span>
+                  {onClose && (
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      aria-label="Close Mobile Shield console"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-white/15 bg-white/5 text-slate-300 transition hover:border-white/30 hover:text-white"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
+                <div className="space-y-6">
+      <WorkspaceSectionHeader
+        kicker={lang === 'km' ? 'ការពារ និងជួសជុលទូរស័ព្ទ / iPAD' : 'MOBILE, IPAD & USB REPAIR HUB'}
+        title={
+          lang === 'km'
+            ? 'មជ្ឈមណ្ឌលការពារ និងជួសជុលទូរស័ព្ទ & iPad (គ្រប់ម៉ូដែល)'
+            : 'Cross-OS Mobile & iPad Shield & Repair Hub'
+        }
+        subtitle={
+          lang === 'km'
+            ? 'ឧបករណ៍ពិនិត្យក្នុង Browser ពិតប្រាកដ (SHA-256, QR/SMS) និងជួសជុល iPhone, iPad, Android & Other OS គ្រប់ម៉ូដែល។'
+            : 'Consent-first USB diagnostics, universal iPhone/iPad/Android repair playbooks, local APK/profile inspection, QR checks, and safe ADB commands.'
+        }
+        icon={Smartphone}
+        stats={[
+          { label: lang === 'km' ? 'ឧបករណ៍' : 'devices', value: devices.length, tone: 'cyan' },
+          { label: lang === 'km' ? 'ការរកឃើញ' : 'findings', value: findings.length, tone: findings.length > 0 ? 'amber' : 'neutral' },
+          { label: lang === 'km' ? 'ពិន្ទុពង្រឹង' : 'hardening', value: `${hardeningSummary.score}%`, tone: 'emerald' },
+        ]}
+        tabs={tabs.map((tab) => ({
+          id: tab.id,
+          label: lang === 'km' ? tab.labelKm : tab.labelEn,
+          icon: tab.icon,
+        }))}
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        tabAriaLabel="Mobile Shield tools"
+        actions={
+          <>
             <button
               type="button"
               onClick={handleExportCsv}
-              className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#0B1120] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#090C12] px-3 py-2 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800 whitespace-nowrap"
             >
               <Download className="h-3.5 w-3.5" />
               <span>Export CSV</span>
@@ -427,43 +612,17 @@ export function MobileSecurityView({
             <button
               type="button"
               onClick={handleExportPdf}
-              className="inline-flex items-center gap-1.5 rounded-md bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-400 px-3.5 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-cyan-300 whitespace-nowrap"
             >
               <FileDown className="h-3.5 w-3.5" />
               <span>Export PDF</span>
             </button>
-          </div>
-        </div>
+          </>
+        }
+      />
 
-        {/* Clean Segmented Sub-Tool Bar */}
-        <div
-          role="tablist"
-          aria-label="Mobile Shield tools"
-          className="mt-4 flex flex-wrap gap-1.5 border-t border-slate-800/80 pt-4"
-        >
-          {tabs.map((tab) => {
-            const Icon = tab.icon;
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setActiveTab(tab.id)}
-                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
-                  active
-                    ? 'bg-sky-500/15 text-sky-300 ring-1 ring-inset ring-sky-500/40'
-                    : 'bg-[#0B1120] text-slate-400 hover:bg-slate-800 hover:text-slate-100'
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5 shrink-0" />
-                <span>{lang === 'km' ? tab.labelKm : tab.labelEn}</span>
-              </button>
-            );
-          })}
-        </div>
-      </section>
+      {/* Live Auto-Detected Device Summary & Real Local File Scanner */}
+      <RealDeviceHubCard lang={lang} compact />
 
       {/* TAB: Real USB / iPhone / iPad / Android Hardware Connection */}
       {activeTab === 'usb' && (
@@ -585,7 +744,7 @@ export function MobileSecurityView({
                       className={`relative rounded-lg border p-4 text-left transition-colors ${
                         selected
                           ? 'border-sky-500/60 bg-[#142036]'
-                          : 'border-slate-800/90 bg-[#111827] hover:border-slate-700'
+                          : 'border-slate-800/90 bg-[#0E131B] hover:border-slate-700'
                       }`}
                     >
                       <button
@@ -651,7 +810,7 @@ export function MobileSecurityView({
                       type="checkbox"
                       checked={consentChecked}
                       onChange={(e) => setConsentChecked(e.target.checked)}
-                      className="h-4 w-4 rounded border-slate-600 bg-[#0B1120] accent-sky-500"
+                      className="h-4 w-4 rounded border-slate-600 bg-[#090C12] accent-sky-500"
                     />
                     <span>
                       {lang === 'km'
@@ -674,7 +833,7 @@ export function MobileSecurityView({
             <>
               {/* Health Metrics Row */}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                <div className="rounded-lg border border-slate-800/90 bg-[#111827] p-4">
+                <div className="rounded-lg border border-slate-800/90 bg-[#0E131B] p-4">
                   <p className="text-xs text-slate-400">
                     {lang === 'km' ? 'ភាពយឺតយ៉ាវ Security Patch' : 'Security Patch Lag'}
                   </p>
@@ -698,7 +857,7 @@ export function MobileSecurityView({
                   </p>
                 </div>
 
-                <div className="rounded-lg border border-slate-800/90 bg-[#111827] p-4">
+                <div className="rounded-lg border border-slate-800/90 bg-[#0E131B] p-4">
                   <div className="flex items-center justify-between">
                     <p className="text-xs text-slate-400">
                       {lang === 'km' ? 'សុខភាពថ្ម' : 'Battery Level / Health'}
@@ -721,7 +880,7 @@ export function MobileSecurityView({
                   </p>
                 </div>
 
-                <div className="rounded-lg border border-slate-800/90 bg-[#111827] p-4">
+                <div className="rounded-lg border border-slate-800/90 bg-[#0E131B] p-4">
                   <div className="flex items-center justify-between">
                     <p className="text-xs text-slate-400">
                       {lang === 'km' ? 'ទំហំផ្ទុក' : 'Storage Pressure'}
@@ -744,7 +903,7 @@ export function MobileSecurityView({
                   </p>
                 </div>
 
-                <div className="rounded-lg border border-slate-800/90 bg-[#111827] p-4">
+                <div className="rounded-lg border border-slate-800/90 bg-[#0E131B] p-4">
                   <p className="text-xs text-slate-400">
                     {lang === 'km' ? 'ស្ថានភាពសុវត្ថិភាព OS' : 'Integrity Flags'}
                   </p>
@@ -771,7 +930,7 @@ export function MobileSecurityView({
               </div>
 
               {/* Spyware, Stalkerware & Risky Permission Table */}
-              <section className="rounded-lg border border-slate-800/90 bg-[#111827]">
+              <section className="rounded-lg border border-slate-800/90 bg-[#0E131B]">
                 <div className="border-b border-slate-800/80 px-5 py-4">
                   <h3 className="font-display text-sm font-semibold text-slate-100">
                     {lang === 'km'
@@ -813,7 +972,7 @@ export function MobileSecurityView({
                               <button
                                 type="button"
                                 onClick={() => onUpdateFindingStatus(f.id, 'revoked')}
-                                className="rounded-md border border-slate-700 bg-[#0B1120] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 whitespace-nowrap"
+                                className="rounded-md border border-slate-700 bg-[#090C12] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 whitespace-nowrap"
                               >
                                 {lang === 'km' ? 'ដកសិទ្ធិ' : 'Revoke Access'}
                               </button>
@@ -846,7 +1005,7 @@ export function MobileSecurityView({
 
       {/* TAB 2: Real Local APK / IPA / Mobileconfig Inspector */}
       {activeTab === 'inspector' && (
-        <section className="rounded-lg border border-slate-800/90 bg-[#111827] p-5">
+        <section className="rounded-lg border border-slate-800/90 bg-[#0E131B] p-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h3 className="font-display text-base font-semibold text-slate-100">
@@ -870,13 +1029,13 @@ export function MobileSecurityView({
                 });
                 void handleInspectFile(file);
               }}
-              className="rounded-md border border-slate-700 bg-[#0B1120] px-3 py-1.5 text-xs font-medium text-sky-400 hover:bg-slate-800 whitespace-nowrap"
+              className="rounded-md border border-slate-700 bg-[#090C12] px-3 py-1.5 text-xs font-medium text-sky-400 hover:bg-slate-800 whitespace-nowrap"
             >
               {lang === 'km' ? 'សាកល្បងគំរូ Profile' : 'Load Sample .mobileconfig'}
             </button>
           </div>
 
-          <label className="mt-4 flex cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-slate-700 bg-[#0B1120] px-6 py-10 text-center transition-colors hover:border-sky-500/60">
+          <label className="mt-4 flex cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-slate-700 bg-[#090C12] px-6 py-10 text-center transition-colors hover:border-sky-500/60">
             <Upload className="h-6 w-6 text-sky-400" />
             <span className="mt-2 text-sm font-medium text-slate-200">
               {fileBusy
@@ -901,7 +1060,7 @@ export function MobileSecurityView({
           {fileInspection && (
             <div className="mt-5 space-y-4 border-t border-slate-800/80 pt-5">
               <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                <div className="rounded-md border border-slate-800 bg-[#0B1120] p-4">
+                <div className="rounded-md border border-slate-800 bg-[#090C12] p-4">
                   <p className="text-xs text-slate-400">Verdict & File</p>
                   <p className={`mt-1 text-sm font-semibold uppercase ${riskColor(fileInspection.verdict)}`}>
                     {fileInspection.verdict}
@@ -910,14 +1069,14 @@ export function MobileSecurityView({
                     {fileInspection.fileName} ({(fileInspection.sizeBytes / 1024).toFixed(1)} KB)
                   </p>
                 </div>
-                <div className="rounded-md border border-slate-800 bg-[#0B1120] p-4">
+                <div className="rounded-md border border-slate-800 bg-[#090C12] p-4">
                   <p className="text-xs text-slate-400">Byte Entropy</p>
                   <p className="mt-1 font-mono text-xl font-semibold tabular-nums text-slate-100">
                     {fileInspection.entropy} <span className="text-xs font-normal text-slate-500">/ 8.0</span>
                   </p>
                   <p className="mt-0.5 text-xs text-slate-500">Extension: {fileInspection.extension}</p>
                 </div>
-                <div className="rounded-md border border-slate-800 bg-[#0B1120] p-4">
+                <div className="rounded-md border border-slate-800 bg-[#090C12] p-4">
                   <p className="text-xs text-slate-400">Indicators Found</p>
                   <p className="mt-1 font-mono text-xl font-semibold tabular-nums text-slate-100">
                     {fileInspection.riskIndicators.length}
@@ -928,13 +1087,13 @@ export function MobileSecurityView({
                 </div>
               </div>
 
-              <div className="rounded-md border border-slate-800 bg-[#0B1120] p-3">
+              <div className="rounded-md border border-slate-800 bg-[#090C12] p-3">
                 <p className="text-[11px] font-medium text-slate-400">Real SHA-256 Digest</p>
                 <p className="mt-1 break-all font-mono text-xs text-sky-300">{fileHash}</p>
               </div>
 
               {fileInspection.riskIndicators.length > 0 && (
-                <ul className="divide-y divide-slate-800/70 rounded-md border border-slate-800 bg-[#0B1120]">
+                <ul className="divide-y divide-slate-800/70 rounded-md border border-slate-800 bg-[#090C12]">
                   {fileInspection.riskIndicators.map((ind) => (
                     <li key={ind.label} className="p-3.5 text-xs">
                       <span className={`font-semibold uppercase ${riskColor(ind.severity)}`}>
@@ -948,7 +1107,7 @@ export function MobileSecurityView({
               )}
 
               {fileInspection.extractedUrls.length > 0 && (
-                <div className="rounded-md border border-slate-800 bg-[#0B1120] p-3.5">
+                <div className="rounded-md border border-slate-800 bg-[#090C12] p-3.5">
                   <p className="text-xs font-medium text-slate-300">Extracted Embedded URLs</p>
                   <ul className="mt-2 space-y-1 font-mono text-xs text-slate-400">
                     {fileInspection.extractedUrls.map((u) => (
@@ -965,7 +1124,7 @@ export function MobileSecurityView({
       {/* TAB 3: Guided Repair & Recovery Playbooks */}
       {activeTab === 'playbooks' && (
         <div className="space-y-4">
-          <div className="flex items-center gap-1.5 rounded-lg border border-slate-800/90 bg-[#111827] p-2 w-fit">
+          <div className="flex items-center gap-1.5 rounded-lg border border-slate-800/90 bg-[#0E131B] p-2 w-fit">
             {(['ios', 'android', 'other'] as MobileOsFamily[]).map((os) => (
               <button
                 key={os}
@@ -988,7 +1147,7 @@ export function MobileSecurityView({
               return (
                 <section
                   key={pb.id}
-                  className="rounded-lg border border-slate-800/90 bg-[#111827] p-5"
+                  className="rounded-lg border border-slate-800/90 bg-[#0E131B] p-5"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div>
@@ -1014,7 +1173,7 @@ export function MobileSecurityView({
                               type="checkbox"
                               checked={checked}
                               onChange={() => onToggleRepairStep(step.id)}
-                              className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-600 bg-[#0B1120] accent-sky-500"
+                              className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-600 bg-[#090C12] accent-sky-500"
                             />
                             <span className="min-w-0">
                               <span
@@ -1042,7 +1201,7 @@ export function MobileSecurityView({
 
       {/* TAB 4: Safe Fix Command Generator (ADB) */}
       {activeTab === 'adb' && (
-        <section className="rounded-lg border border-slate-800/90 bg-[#111827] p-5">
+        <section className="rounded-lg border border-slate-800/90 bg-[#0E131B] p-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h3 className="font-display text-base font-semibold text-slate-100">
@@ -1074,7 +1233,7 @@ export function MobileSecurityView({
             </div>
           </div>
 
-          <div className="mt-4 divide-y divide-slate-800/70 rounded-lg border border-slate-800 bg-[#0B1120]">
+          <div className="mt-4 divide-y divide-slate-800/70 rounded-lg border border-slate-800 bg-[#090C12]">
             {filteredAdb.map((cmd) => (
               <div key={cmd.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
@@ -1090,7 +1249,7 @@ export function MobileSecurityView({
                       {cmd.risk}
                     </span>
                   </div>
-                  <code className="mt-1.5 block overflow-x-auto rounded border border-slate-800 bg-[#111827] px-3 py-1.5 font-mono text-xs text-sky-300">
+                  <code className="mt-1.5 block overflow-x-auto rounded border border-slate-800 bg-[#0E131B] px-3 py-1.5 font-mono text-xs text-sky-300">
                     {cmd.command}
                   </code>
                   <p className="mt-1 text-[11px] text-slate-500">
@@ -1100,7 +1259,7 @@ export function MobileSecurityView({
                 <button
                   type="button"
                   onClick={() => void handleCopyCommand(cmd.id, cmd.command)}
-                  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md border border-slate-700 bg-[#111827] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 whitespace-nowrap"
+                  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md border border-slate-700 bg-[#0E131B] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 whitespace-nowrap"
                 >
                   {copiedCmdId === cmd.id ? (
                     <>
@@ -1122,7 +1281,7 @@ export function MobileSecurityView({
 
       {/* TAB 5: Malicious QR Code & SMS / Phishing Link Scanner */}
       {activeTab === 'scanner' && (
-        <section className="rounded-lg border border-slate-800/90 bg-[#111827] p-5">
+        <section className="rounded-lg border border-slate-800/90 bg-[#0E131B] p-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h3 className="font-display text-base font-semibold text-slate-100">
@@ -1145,11 +1304,11 @@ export function MobileSecurityView({
                   setScanInput(sample);
                   setLinkResult(analyzeMobileMessageOrUrl(sample));
                 }}
-                className="rounded-md border border-slate-700 bg-[#0B1120] px-3 py-1.5 text-xs font-medium text-sky-400 hover:bg-slate-800 whitespace-nowrap"
+                className="rounded-md border border-slate-700 bg-[#090C12] px-3 py-1.5 text-xs font-medium text-sky-400 hover:bg-slate-800 whitespace-nowrap"
               >
                 Load Phishing Sample
               </button>
-              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-700 bg-[#0B1120] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 whitespace-nowrap">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-700 bg-[#090C12] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 whitespace-nowrap">
                 <QrCode className="h-3.5 w-3.5 text-sky-400" />
                 <span>Upload QR Image</span>
                 <input
@@ -1170,7 +1329,7 @@ export function MobileSecurityView({
             onChange={(e) => setScanInput(e.target.value)}
             rows={4}
             placeholder="Paste SMS text, QR payload, or suspicious URL here..."
-            className="mt-4 w-full rounded-md border border-slate-700 bg-[#0B1120] p-3 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+            className="mt-4 w-full rounded-md border border-slate-700 bg-[#090C12] p-3 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
           />
 
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
@@ -1186,7 +1345,7 @@ export function MobileSecurityView({
 
           {linkResult && (
             <div className="mt-5 space-y-3 border-t border-slate-800/80 pt-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-800 bg-[#0B1120] p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-800 bg-[#090C12] p-4">
                 <div>
                   <p className="text-xs text-slate-400">Risk Assessment</p>
                   <p className={`mt-0.5 text-base font-semibold uppercase ${riskColor(linkResult.verdict)}`}>
@@ -1197,7 +1356,7 @@ export function MobileSecurityView({
               </div>
 
               {linkResult.signals.length > 0 && (
-                <ul className="divide-y divide-slate-800/70 rounded-md border border-slate-800 bg-[#0B1120]">
+                <ul className="divide-y divide-slate-800/70 rounded-md border border-slate-800 bg-[#090C12]">
                   {linkResult.signals.map((s, idx) => (
                     <li key={`${s.severity}-${idx}`} className="flex items-start gap-2.5 p-3 text-xs">
                       <span className={`font-semibold uppercase shrink-0 ${riskColor(s.severity)}`}>
@@ -1215,7 +1374,7 @@ export function MobileSecurityView({
 
       {/* TAB 6: OS Hardening Scorecard & Export */}
       {activeTab === 'hardening' && (
-        <section className="rounded-lg border border-slate-800/90 bg-[#111827] p-5">
+        <section className="rounded-lg border border-slate-800/90 bg-[#0E131B] p-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h3 className="font-display text-base font-semibold text-slate-100">
@@ -1228,7 +1387,7 @@ export function MobileSecurityView({
                 <span className="font-mono font-semibold text-sky-400">{hardeningSummary.score}%</span>
               </p>
             </div>
-            <div className="flex items-center gap-1 rounded-md border border-slate-800 bg-[#0B1120] p-1">
+            <div className="flex items-center gap-1 rounded-md border border-slate-800 bg-[#090C12] p-1">
               {(['ios', 'android', 'other'] as MobileOsFamily[]).map((os) => (
                 <button
                   key={os}
@@ -1259,7 +1418,7 @@ export function MobileSecurityView({
             />
           </div>
 
-          <ul className="mt-4 divide-y divide-slate-800/70 rounded-lg border border-slate-800 bg-[#0B1120]">
+          <ul className="mt-4 divide-y divide-slate-800/70 rounded-lg border border-slate-800 bg-[#090C12]">
             {MOBILE_HARDENING_CHECKLIST.filter((i) => i.osFamily === hardeningOs).map((item) => {
               const checked = completedHardeningIds.includes(item.id);
               return (
@@ -1270,7 +1429,7 @@ export function MobileSecurityView({
                         type="checkbox"
                         checked={checked}
                         onChange={() => onToggleHardeningItem(item.id)}
-                        className="h-4 w-4 shrink-0 rounded border-slate-600 bg-[#111827] accent-sky-500"
+                        className="h-4 w-4 shrink-0 rounded border-slate-600 bg-[#0E131B] accent-sky-500"
                       />
                       <span className={checked ? 'text-slate-500 line-through' : 'text-slate-200'}>
                         {lang === 'km' ? item.labelKm : item.labelEn}
@@ -1290,7 +1449,7 @@ export function MobileSecurityView({
       {/* TAB: Live Browser Device Telemetry & Hardware Quick Test Lab */}
       {activeTab === 'live' && (
         <div className="space-y-5">
-          <section className="rounded-lg border border-slate-800/90 bg-[#111827] p-5">
+          <section className="rounded-lg border border-slate-800/90 bg-[#0E131B] p-5">
             <h3 className="font-display text-base font-semibold text-slate-100">
               {lang === 'km'
                 ? 'ព័ត៌មានឧបករណ៍ផ្ទាល់ពី Browser នេះ'
@@ -1303,26 +1462,26 @@ export function MobileSecurityView({
             </p>
 
             <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-              <div className="rounded-md border border-slate-800 bg-[#0B1120] p-3.5">
+              <div className="rounded-md border border-slate-800 bg-[#090C12] p-3.5">
                 <p className="text-[11px] text-slate-400">Detected OS</p>
                 <p className="mt-1 font-display text-sm font-semibold text-sky-400">
                   {liveTelemetry.platform}
                 </p>
               </div>
-              <div className="rounded-md border border-slate-800 bg-[#0B1120] p-3.5">
+              <div className="rounded-md border border-slate-800 bg-[#090C12] p-3.5">
                 <p className="text-[11px] text-slate-400">Screen & DPR</p>
                 <p className="mt-1 font-mono text-sm font-semibold text-slate-100">
                   {liveTelemetry.screenSpec}
                 </p>
               </div>
-              <div className="rounded-md border border-slate-800 bg-[#0B1120] p-3.5">
+              <div className="rounded-md border border-slate-800 bg-[#090C12] p-3.5">
                 <p className="text-[11px] text-slate-400">CPU / Memory</p>
                 <p className="mt-1 font-mono text-sm font-semibold text-slate-100">
                   {liveTelemetry.cpuCores ?? '—'} cores ·{' '}
                   {liveTelemetry.memoryGb ? `${liveTelemetry.memoryGb} GB` : 'Hidden'}
                 </p>
               </div>
-              <div className="rounded-md border border-slate-800 bg-[#0B1120] p-3.5">
+              <div className="rounded-md border border-slate-800 bg-[#090C12] p-3.5">
                 <p className="text-[11px] text-slate-400">Connection / Touch</p>
                 <p className="mt-1 font-mono text-sm font-semibold text-emerald-400">
                   {liveTelemetry.online ? 'Online' : 'Offline'} · {liveTelemetry.touchPoints} pts
@@ -1334,7 +1493,7 @@ export function MobileSecurityView({
             </p>
           </section>
 
-          <section className="rounded-lg border border-slate-800/90 bg-[#111827] p-5">
+          <section className="rounded-lg border border-slate-800/90 bg-[#0E131B] p-5">
             <h3 className="font-display text-base font-semibold text-slate-100">
               {lang === 'km'
                 ? 'មន្ទីរពិសោធន៍តេស្ត Hardware រហ័ស'
@@ -1348,7 +1507,7 @@ export function MobileSecurityView({
 
             <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
               {/* Screen Dead-Pixel Test */}
-              <div className="rounded-md border border-slate-800 bg-[#0B1120] p-4 space-y-3">
+              <div className="rounded-md border border-slate-800 bg-[#090C12] p-4 space-y-3">
                 <p className="text-xs font-semibold text-slate-100">1. Dead-Pixel Color Cycle</p>
                 <div className="flex flex-wrap gap-1.5">
                   {pixelColors.map((col, idx) => (
@@ -1372,7 +1531,7 @@ export function MobileSecurityView({
               </div>
 
               {/* Speaker & Haptics Test */}
-              <div className="rounded-md border border-slate-800 bg-[#0B1120] p-4 space-y-3">
+              <div className="rounded-md border border-slate-800 bg-[#090C12] p-4 space-y-3">
                 <p className="text-xs font-semibold text-slate-100">2. Speaker & Vibration Motor</p>
                 <div className="flex flex-wrap gap-2">
                   <button
@@ -1386,7 +1545,7 @@ export function MobileSecurityView({
                   <button
                     type="button"
                     onClick={handleVibrateTest}
-                    className="rounded-md border border-slate-700 bg-[#111827] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
+                    className="rounded-md border border-slate-700 bg-[#0E131B] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
                   >
                     Test Vibrate
                   </button>
@@ -1399,7 +1558,7 @@ export function MobileSecurityView({
               </div>
 
               {/* Multi-Touch Test Pad */}
-              <div className="rounded-md border border-slate-800 bg-[#0B1120] p-4 space-y-2">
+              <div className="rounded-md border border-slate-800 bg-[#090C12] p-4 space-y-2">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-semibold text-slate-100">3. Touch & Multi-Touch Pad</span>
                   <span className="font-mono text-sky-400">
@@ -1423,7 +1582,7 @@ export function MobileSecurityView({
                     setMaxTouchSeen((m) => Math.max(m, 1));
                   }}
                   onPointerUp={() => setTouchCount(0)}
-                  className="flex h-20 select-none items-center justify-center rounded border border-dashed border-slate-700 bg-[#111827] text-xs text-slate-400 touch-none"
+                  className="flex h-20 select-none items-center justify-center rounded border border-dashed border-slate-700 bg-[#0E131B] text-xs text-slate-400 touch-none"
                 >
                   Tap or touch here with 1–5 fingers
                 </div>
@@ -1454,7 +1613,7 @@ export function MobileSecurityView({
 
       {/* TAB: Hidden Dialer / Secret Diagnostic Codes */}
       {activeTab === 'codes' && (
-        <section className="rounded-lg border border-slate-800/90 bg-[#111827] p-5">
+        <section className="rounded-lg border border-slate-800/90 bg-[#0E131B] p-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h3 className="font-display text-base font-semibold text-slate-100">
@@ -1468,7 +1627,7 @@ export function MobileSecurityView({
                   : 'Safe dialer codes to inspect IMEI, cellular dBm field test, Samsung hardware tests, and OTP call-forwarding checks.'}
               </p>
             </div>
-            <div className="flex flex-wrap gap-1 rounded-md border border-slate-800 bg-[#0B1120] p-1">
+            <div className="flex flex-wrap gap-1 rounded-md border border-slate-800 bg-[#090C12] p-1">
               {(['all', 'ios', 'android', 'other'] as const).map((os) => (
                 <button
                   key={os}
@@ -1486,7 +1645,7 @@ export function MobileSecurityView({
             </div>
           </div>
 
-          <div className="mt-4 divide-y divide-slate-800/70 rounded-lg border border-slate-800 bg-[#0B1120]">
+          <div className="mt-4 divide-y divide-slate-800/70 rounded-lg border border-slate-800 bg-[#090C12]">
             {MOBILE_DIAGNOSTIC_CODES.filter(
               (c) => codeOsFilter === 'all' || c.osFamily === codeOsFilter
             ).map((item) => (
@@ -1518,7 +1677,7 @@ export function MobileSecurityView({
                 <button
                   type="button"
                   onClick={() => void handleCopyCommand(item.id, item.code)}
-                  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md border border-slate-700 bg-[#111827] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 whitespace-nowrap"
+                  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md border border-slate-700 bg-[#0E131B] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 whitespace-nowrap"
                 >
                   {copiedCmdId === item.id ? (
                     <>
@@ -1541,7 +1700,7 @@ export function MobileSecurityView({
       {/* TAB: SIM-Swap Protection & Saved Wi-Fi Shortcut */}
       {activeTab === 'simnet' && (
         <div className="space-y-5">
-          <section className="rounded-lg border border-slate-800/90 bg-[#111827] p-5">
+          <section className="rounded-lg border border-slate-800/90 bg-[#0E131B] p-5">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h3 className="font-display text-base font-semibold text-slate-100">
@@ -1567,7 +1726,7 @@ export function MobileSecurityView({
               )}
             </div>
 
-            <ul className="mt-4 divide-y divide-slate-800/70 rounded-lg border border-slate-800 bg-[#0B1120]">
+            <ul className="mt-4 divide-y divide-slate-800/70 rounded-lg border border-slate-800 bg-[#090C12]">
               {SIM_NETWORK_SECURITY_CHECKS.map((item) => {
                 const checked = simCheckedIds.includes(item.id);
                 return (
@@ -1577,7 +1736,7 @@ export function MobileSecurityView({
                         type="checkbox"
                         checked={checked}
                         onChange={() => handleToggleSimCheck(item.id)}
-                        className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-600 bg-[#111827] accent-sky-500"
+                        className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-600 bg-[#0E131B] accent-sky-500"
                       />
                       <span>
                         <span
@@ -1599,6 +1758,12 @@ export function MobileSecurityView({
           </section>
         </div>
       )}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

@@ -182,7 +182,7 @@ export function LocalDiagnosticsCard({ lang = 'en' }: LocalDiagnosticsCardProps)
   return (
     <section
       aria-label={km ? 'វិភាគម៉ាស៊ីនផ្ទាល់ (Read-Only Localhost)' : 'Safe Local OS Diagnostics'}
-      className="lg-glass rounded-2xl p-5"
+      className="rounded-xl border border-slate-800 bg-[#0E131B] p-5 sm:p-6"
       data-testid="local-os-diagnostics"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -210,7 +210,7 @@ export function LocalDiagnosticsCard({ lang = 'en' }: LocalDiagnosticsCardProps)
             <button
               type="button"
               onClick={handleExportSnapshot}
-              className="lg-glass-button inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium text-slate-200"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#090C12] hover:bg-slate-800/80 px-3 py-2 text-xs font-medium text-slate-200 transition-colors"
             >
               <Download className="h-3.5 w-3.5 text-sky-400" />
               <span>{km ? 'នាំចេញ JSON' : 'Export JSON'}</span>
@@ -220,7 +220,7 @@ export function LocalDiagnosticsCard({ lang = 'en' }: LocalDiagnosticsCardProps)
             type="button"
             disabled={!consent || loading}
             onClick={() => void handleRun()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-emerald-400 disabled:opacity-45"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-emerald-400 disabled:opacity-45"
           >
             {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShieldCheck className="h-3.5 w-3.5" />}
             <span>{km ? 'ពិនិត្យម៉ាស៊ីននេះ' : 'Run Local Read-Only Check'}</span>
@@ -263,31 +263,31 @@ export function LocalDiagnosticsCard({ lang = 'en' }: LocalDiagnosticsCardProps)
       )}
 
       {data && (
-        <div className="mt-4 space-y-4 rounded-xl border border-emerald-500/25 bg-slate-950/40 p-4 text-xs">
+        <div className="mt-4 space-y-4 rounded-xl border border-emerald-500/25 bg-[#090C12] p-4 text-xs">
           {/* Primary Hardware & Distro Grid */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-lg border border-white/10 bg-slate-900/45 p-3">
+            <div className="rounded-lg border border-slate-800 bg-[#0E131B] p-3">
               <p className="text-[11px] text-slate-400">{km ? 'ប្រព័ន្ធ / Distro' : 'Host / Distro'}</p>
               <p className="mt-0.5 font-mono font-semibold text-slate-100">{data.distroName || data.platform}</p>
               <p className="mt-0.5 font-mono text-[10px] text-sky-400">
                 {data.hostname} · {data.arch || data.platform}
               </p>
             </div>
-            <div className="rounded-lg border border-white/10 bg-slate-900/45 p-3">
+            <div className="rounded-lg border border-slate-800 bg-[#0E131B] p-3">
               <p className="text-[11px] text-slate-400">{km ? 'Kernel & Package Manager' : 'Kernel / Pkg Mgr'}</p>
               <p className="mt-0.5 font-mono font-semibold text-slate-100">{data.packageManager || '—'}</p>
               <p className="mt-0.5 truncate font-mono text-[10px] text-slate-400">
                 {data.kernel || '—'} · {data.initSystem || 'init'}
               </p>
             </div>
-            <div className="rounded-lg border border-white/10 bg-slate-900/45 p-3">
+            <div className="rounded-lg border border-slate-800 bg-[#0E131B] p-3">
               <p className="text-[11px] text-slate-400">{km ? 'ស្ថានភាព Firewall' : 'Firewall Status'}</p>
               <p className="mt-0.5 font-mono font-semibold text-emerald-300">{data.firewallStatus}</p>
               {data.macStatus && (
                 <p className="mt-0.5 truncate font-mono text-[10px] text-slate-400">{data.macStatus}</p>
               )}
             </div>
-            <div className="rounded-lg border border-white/10 bg-slate-900/45 p-3">
+            <div className="rounded-lg border border-slate-800 bg-[#0E131B] p-3">
               <p className="text-[11px] text-slate-400">DNS Servers</p>
               <p className="mt-0.5 font-mono font-semibold text-sky-300">
                 {data.dnsServers.length > 0 ? data.dnsServers.join(', ') : 'Default'}
@@ -304,7 +304,7 @@ export function LocalDiagnosticsCard({ lang = 'en' }: LocalDiagnosticsCardProps)
           {/* Memory / Disk / Services / Users */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {data.memorySummary && (
-              <div className="rounded-lg border border-white/10 bg-slate-900/35 p-3">
+              <div className="rounded-lg border border-slate-800 bg-[#0E131B] p-3">
                 <p className="text-[11px] text-slate-400">{km ? 'អង្គចងចាំ RAM' : 'Memory (RAM)'}</p>
                 <p className="mt-0.5 font-mono font-semibold text-slate-100">
                   {data.memorySummary.usedPercent}% {km ? 'ប្រើប្រាស់' : 'used'}
@@ -315,7 +315,7 @@ export function LocalDiagnosticsCard({ lang = 'en' }: LocalDiagnosticsCardProps)
               </div>
             )}
             {data.diskSummary && (
-              <div className="rounded-lg border border-white/10 bg-slate-900/35 p-3">
+              <div className="rounded-lg border border-slate-800 bg-[#0E131B] p-3">
                 <p className="flex items-center gap-1 text-[11px] text-slate-400">
                   <HardDrive className="h-3 w-3" />
                   <span>{km ? 'ទំហំ Disk (/)' : 'Root Disk (/)'}</span>
@@ -328,7 +328,7 @@ export function LocalDiagnosticsCard({ lang = 'en' }: LocalDiagnosticsCardProps)
                 </p>
               </div>
             )}
-            <div className="rounded-lg border border-white/10 bg-slate-900/35 p-3">
+            <div className="rounded-lg border border-slate-800 bg-[#0E131B] p-3">
               <p className="text-[11px] text-slate-400">{km ? 'Services មានបញ្ហា' : 'Failed Services'}</p>
               <p
                 className={`mt-0.5 font-mono font-semibold ${
@@ -343,7 +343,7 @@ export function LocalDiagnosticsCard({ lang = 'en' }: LocalDiagnosticsCardProps)
                     : 'Healthy'}
               </p>
             </div>
-            <div className="rounded-lg border border-white/10 bg-slate-900/35 p-3">
+            <div className="rounded-lg border border-slate-800 bg-[#0E131B] p-3">
               <p className="text-[11px] text-slate-400">{km ? 'គណនីកំពុង Login' : 'Active Logins'}</p>
               <p className="mt-0.5 font-mono font-semibold text-slate-100">
                 {data.loggedUsers?.length ?? 0} {km ? 'សម័យ' : 'session(s)'}
@@ -355,7 +355,7 @@ export function LocalDiagnosticsCard({ lang = 'en' }: LocalDiagnosticsCardProps)
           </div>
 
           {/* Allowlisted Interactive Read-Only Check Runner */}
-          <div className="rounded-xl border border-white/10 bg-slate-950/55 p-3.5">
+          <div className="rounded-xl border border-slate-800 bg-[#0E131B] p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="flex items-center gap-1.5 font-display text-xs font-semibold text-slate-100">
                 <Terminal className="h-3.5 w-3.5 text-sky-400" />
@@ -383,7 +383,7 @@ export function LocalDiagnosticsCard({ lang = 'en' }: LocalDiagnosticsCardProps)
                     className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors disabled:opacity-50 ${
                       isActive
                         ? 'border-sky-400/50 bg-sky-500/20 text-sky-200'
-                        : 'border-white/10 bg-slate-900/60 text-slate-200 hover:border-sky-400/40 hover:text-sky-200'
+                        : 'border-slate-800 bg-[#090C12] text-slate-200 hover:border-sky-400/40 hover:text-sky-200'
                     }`}
                   >
                     {isRunning ? (
@@ -404,7 +404,7 @@ export function LocalDiagnosticsCard({ lang = 'en' }: LocalDiagnosticsCardProps)
             )}
 
             {checkResult && (
-              <div className="mt-3 rounded-lg border border-white/10 bg-slate-950 p-3">
+              <div className="mt-3 rounded-lg border border-slate-800 bg-[#090C12] p-3">
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-400">
                   <span className="font-mono text-emerald-300">
                     $ {checkResult.commandLabel} · {checkResult.durationMs}ms
@@ -426,9 +426,9 @@ export function LocalDiagnosticsCard({ lang = 'en' }: LocalDiagnosticsCardProps)
           </div>
 
           {data.listeningPorts.length > 0 && (
-            <div className="overflow-x-auto rounded-lg border border-white/10">
+            <div className="overflow-x-auto rounded-lg border border-slate-800">
               <table className="w-full text-left text-[11px]">
-                <thead className="border-b border-white/10 bg-slate-900/55 text-slate-400">
+                <thead className="border-b border-slate-800 bg-[#0E131B] text-slate-400">
                   <tr>
                     <th className="px-3 py-1.5">Proto</th>
                     <th className="px-3 py-1.5">Address</th>
@@ -436,7 +436,7 @@ export function LocalDiagnosticsCard({ lang = 'en' }: LocalDiagnosticsCardProps)
                     <th className="px-3 py-1.5">Process / PID</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/5 font-mono text-slate-200">
+                <tbody className="divide-y divide-slate-800 font-mono text-slate-200">
                   {data.listeningPorts.slice(0, 14).map((p, idx) => (
                     <tr key={`${p.address}-${p.port}-${idx}`}>
                       <td className="px-3 py-1.5 text-slate-400">{p.proto}</td>

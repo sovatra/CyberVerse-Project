@@ -117,7 +117,7 @@ export function WebhookAlertConfigCard({
   return (
     <section
       aria-label={isKm ? 'ការជូនដំណឹង Webhook ផ្ទាល់' : 'Outbound HTTPS Webhook Alerts'}
-      className="rounded-lg border border-slate-800/90 bg-[#111827] p-5"
+      className="rounded-xl border border-slate-800 bg-[#0E131B] p-5"
     >
       <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-800/80 pb-4">
         <div>
@@ -154,7 +154,7 @@ export function WebhookAlertConfigCard({
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               placeholder="https://hooks.slack.com/services/... or https://discord.com/api/webhooks/..."
-              className="mt-1.5 w-full rounded-md border border-slate-700 bg-[#0B1120] px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+              className="mt-1.5 w-full rounded-md border border-slate-700 bg-[#090C12] px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
             />
           </div>
           <div>
@@ -165,7 +165,7 @@ export function WebhookAlertConfigCard({
               id="cv-webhook-sev"
               value={minSeverity}
               onChange={(e) => setMinSeverity(e.target.value === 'high' ? 'high' : 'critical')}
-              className="mt-1.5 w-full rounded-md border border-slate-700 bg-[#0B1120] px-3 py-2 text-xs text-slate-100 focus:border-sky-400 focus:outline-none"
+              className="mt-1.5 w-full rounded-md border border-slate-700 bg-[#090C12] px-3 py-2 text-xs text-slate-100 focus:border-sky-400 focus:outline-none"
             >
               <option value="critical">{isKm ? 'Critical តែប៉ុណ្ណោះ' : 'Critical Only'}</option>
               <option value="high">{isKm ? 'High & Critical' : 'High & Critical'}</option>
@@ -180,7 +180,7 @@ export function WebhookAlertConfigCard({
                 type="checkbox"
                 checked={enabled}
                 onChange={(e) => setEnabled(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-600 bg-[#0B1120] text-sky-500"
+                className="h-4 w-4 rounded border-slate-600 bg-[#090C12] text-sky-500"
               />
               <span>{isKm ? 'បើកផ្ញើស្វ័យប្រវត្តិពេលមានហេតុការណ៍ថ្មី' : 'Auto-dispatch on new matching alerts'}</span>
             </label>
@@ -190,7 +190,7 @@ export function WebhookAlertConfigCard({
               onChange={(e) => setLabel(e.target.value)}
               aria-label={isKm ? 'ឈ្មោះ Channel' : 'Channel label'}
               placeholder="SOC Critical Alerts"
-              className="w-44 rounded-md border border-slate-700 bg-[#0B1120] px-2.5 py-1.5 text-xs text-slate-200 focus:border-sky-400 focus:outline-none"
+              className="w-44 rounded-md border border-slate-700 bg-[#090C12] px-2.5 py-1.5 text-xs text-slate-200 focus:border-sky-400 focus:outline-none"
             />
           </div>
 

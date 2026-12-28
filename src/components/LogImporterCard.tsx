@@ -66,10 +66,10 @@ export function LogImporterCard({ lang = 'en', onImportIncidents, onRecordScan }
   return (
     <section
       aria-label={km ? 'នាំចូល Log ម៉ាស៊ីន Server ពិត' : 'Import Real Server Security Logs'}
-      className="lg-glass rounded-2xl p-5"
+      className="rounded-xl border border-slate-800 bg-[#0E131B] p-5"
       data-testid="real-log-importer"
     >
-      <div className="flex flex-wrap items-start justify-between gap-2">
+      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-800/80 pb-3.5">
         <div>
           <div className="flex items-center gap-2">
             <FileWarning className="h-4 w-4 text-amber-400" />
@@ -87,7 +87,7 @@ export function LogImporterCard({ lang = 'en', onImportIncidents, onRecordScan }
         <button
           type="button"
           onClick={() => fileRef.current?.click()}
-          className="lg-glass-button inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-sky-300"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#090C12] px-3 py-1.5 text-xs font-medium text-cyan-300 hover:bg-slate-800"
         >
           <FileUp className="h-3.5 w-3.5" />
           <span>{km ? 'ជ្រើសឯកសារ Log' : 'Upload .log / .txt'}</span>
@@ -101,7 +101,7 @@ export function LogImporterCard({ lang = 'en', onImportIncidents, onRecordScan }
         />
       </div>
 
-      <div className="mt-3 space-y-2.5">
+      <div className="mt-3.5 space-y-2.5">
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           <div className="sm:col-span-1">
             <label htmlFor="log-host-label" className="block text-[11px] font-medium text-slate-300">
@@ -113,7 +113,7 @@ export function LogImporterCard({ lang = 'en', onImportIncidents, onRecordScan }
               value={hostLabel}
               onChange={(e) => setHostLabel(e.target.value)}
               placeholder="web-server-01"
-              className="lg-glass-input mt-1 w-full rounded-xl px-3 py-1.5 font-mono text-xs text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-400/40"
+              className="mt-1 w-full rounded-lg border border-slate-700 bg-[#090C12] px-3 py-1.5 font-mono text-xs text-slate-100 focus:border-cyan-400 focus:outline-none"
             />
           </div>
           <div className="flex items-end justify-end sm:col-span-2">
@@ -121,7 +121,7 @@ export function LogImporterCard({ lang = 'en', onImportIncidents, onRecordScan }
               type="button"
               disabled={!logText.trim()}
               onClick={() => processLogs(logText)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-1.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-amber-400 disabled:opacity-45"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-4 py-1.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-amber-400 disabled:opacity-45"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>{km ? 'វិភាគ & បញ្ចូលទៅ Feed' : 'Parse & Import to Feed'}</span>
@@ -143,7 +143,7 @@ export function LogImporterCard({ lang = 'en', onImportIncidents, onRecordScan }
               : 'Paste Nginx/Apache access.log, SSH /var/log/auth.log, or UFW/iptables BLOCK lines here...'
           }
           spellCheck={false}
-          className="lg-glass-input w-full rounded-xl px-3.5 py-2 font-mono text-[11px] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-400/40"
+          className="w-full rounded-lg border border-slate-700 bg-[#090C12] px-3.5 py-2 font-mono text-[11px] text-slate-100 placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
         />
       </div>
 

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { AdminDashboardView } from './components/AdminDashboardView';
 import { AegisZeroView } from './components/AegisZeroView';
@@ -34,6 +34,15 @@ import { SqliDetectorView } from './components/SqliDetectorView';
 import { ThreatFeedView } from './components/ThreatFeedView';
 import { TlsAnalyzerView } from './components/TlsAnalyzerView';
 import { VulnScannerView } from './components/VulnScannerView';
+import { SeasonalParticleCanvas } from './components/SeasonalParticleCanvas';
+import {
+  loadSeasonPreferences,
+  resolveActiveSeasonId,
+  resolveParticleMode,
+  saveSeasonPreferences,
+  SEASON_CATALOG,
+  type SeasonPreferences,
+} from './lib/seasonEngine';
 import {
   canRenderAdminDashboard,
   checkIsDelegatedAdmin,
@@ -85,6 +94,7 @@ import {
   type WebhookAlertConfig,
 } from './lib/realWorkspace';
 import { INITIAL_ALERT_RULES, TEAM_ANALYSTS } from './lib/seedData';
+import type { LiveThreatIntelPayload } from './lib/threatIntelLive';
 import {
   isFirebaseAuthProvider,
   type AlertRule,
@@ -244,7 +254,25 @@ export default function App() {
     const raw = loadStored<string>(STORAGE_KEYS.contrast, DEFAULT_UI_THEME);
     return normalizeUiThemePreset(raw);
   });
-  const [utilityInitialTab, setUtilityInitialTab] = useState<SecurityUtilityTab>('savedwifi');
+  const [seasonPrefs, setSeasonPrefs] = useState<SeasonPreferences>(() => loadSeasonPreferences());
+  const [clearSnowSignal, setClearSnowSignal] = useState(0);
+  const activeSeasonId = useMemo(() => resolveActiveSeasonId(seasonPrefs), [seasonPrefs]);
+  const activeSeason = SEASON_CATALOG[activeSeasonId];
+  const particleMode = useMemo(
+    () => resolveParticleMode(activeSeason, seasonPrefs),
+    [activeSeason, seasonPrefs]
+  );
+  const handleUpdateSeasonPrefs = useCallback((patch: Partial<SeasonPreferences>) => {
+    setSeasonPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      saveSeasonPreferences(next);
+      return next;
+    });
+  }, []);
+  const handleClearSnow = useCallback(() => {
+    setClearSnowSignal((prev) => prev + 1);
+  }, []);
+  const [utilityInitialTab, setUtilityInitialTab] = useState<SecurityUtilityTab>('speedtest');
   const [mobileDevices, setMobileDevices] = useState<MobileDeviceProfile[]>(() =>
     dedupeById(loadStored(STORAGE_KEYS.mobileDevices, [] as MobileDeviceProfile[]))
   );
@@ -271,6 +299,10 @@ export default function App() {
   }, [lang]);
 
   useEffect(() => {
+    document.documentElement.dataset.season = activeSeasonId;
+  }, [activeSeasonId]);
+
+  useEffect(() => {
     document.documentElement.dataset.contrast = contrastPreset;
     document.documentElement.classList.toggle('dark', !isLightUiTheme(contrastPreset));
     try {
@@ -293,12 +325,49 @@ export default function App() {
   }, [mobileDevices, mobileFindings, completedRepairSteps, completedHardeningIds, wifiCheckedIds]);
 
   const [geoVectors, setGeoVectors] = useState<GeoAttackVector[]>([]);
+  const [liveIntel, setLiveIntel] = useState<LiveThreatIntelPayload | null>(null);
+  const [liveIntelLoading, setLiveIntelLoading] = useState(false);
+  const [liveIntelError, setLiveIntelError] = useState('');
   const [bandwidthTick, setBandwidthTick] = useState(0);
   const [alertSoundEnabled, setAlertSoundEnabled] = useState(false);
 
   const [selectedThreatId, setSelectedThreatId] = useState<string | null>(null);
   const [streamActive, setStreamActive] = useState(false);
   const [latestSqliResult, setLatestSqliResult] = useState<SqliAnalysisResult | null>(null);
+
+  const refreshLiveIntel = useCallback(async (forceRefresh = false) => {
+    setLiveIntelLoading(true);
+    setLiveIntelError('');
+    try {
+      const resp = await fetch(`/api/threat-intel/live${forceRefresh ? '?refresh=1' : ''}`, {
+        cache: forceRefresh ? 'no-store' : 'default',
+      });
+      if (!resp.ok) {
+        setLiveIntelError(`Feed unavailable (HTTP ${resp.status})`);
+        return;
+      }
+      const data = (await resp.json()) as LiveThreatIntelPayload;
+      setLiveIntel(data);
+    } catch {
+      setLiveIntelError('Unable to reach /api/threat-intel/live right now.');
+    } finally {
+      setLiveIntelLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshLiveIntel(false);
+  }, [refreshLiveIntel]);
+
+  const combinedGeoVectors = useMemo(() => {
+    const merged = [...geoVectors, ...(liveIntel?.vectors ?? [])];
+    const seen = new Set<string>();
+    return merged.filter((v) => {
+      if (seen.has(v.id)) return false;
+      seen.add(v.id);
+      return true;
+    });
+  }, [geoVectors, liveIntel]);
 
   const threatsRef = useRef(threats);
   threatsRef.current = threats;
@@ -634,7 +703,7 @@ export default function App() {
       void saveIncidentStateCloud(cloudUid, {
         incidentId: id,
         status,
-        assignee: target?.assignee ?? session?.name ?? 'Elena Vance',
+        assignee: target?.assignee ?? session?.name ?? 'Security Analyst',
         completedSteps: completedStepsByIncident[id] ?? [],
       }).catch((err) => console.error(err));
     }
@@ -664,7 +733,7 @@ export default function App() {
       void saveIncidentStateCloud(cloudUid, {
         incidentId,
         status: target?.status ?? 'open',
-        assignee: target?.assignee ?? session?.name ?? 'Elena Vance',
+        assignee: target?.assignee ?? session?.name ?? 'Security Analyst',
         completedSteps: nextSteps,
       }).catch((err) => console.error(err));
     }
@@ -847,7 +916,7 @@ export default function App() {
     const analyst = TEAM_ANALYSTS.find((a) => a.name === author);
     const newNote: CollaborationNote = {
       id: `NOTE-${Date.now().toString(36).toUpperCase()}`,
-      author: session?.name || author,
+      author: author || session?.name || 'Security Analyst',
       role: analyst?.role ?? session?.role ?? 'SOC Analyst',
       timestamp: new Date().toISOString(),
       relatedRef,
@@ -857,6 +926,10 @@ export default function App() {
     if (cloudUid) {
       void saveNoteCloud(cloudUid, newNote).catch((err) => console.error(err));
     }
+  };
+
+  const handleDeleteNote = (noteId: string) => {
+    setNotes((prev) => prev.filter((n) => n.id !== noteId));
   };
 
   // Endpoint Shield handlers
@@ -955,6 +1028,20 @@ export default function App() {
           onChangeLanguage={setLang}
           onOpenLogin={() => openLoginModal(undefined, 'signin')}
           onOpenRegister={() => openLoginModal(undefined, 'register')}
+          liveIntel={liveIntel}
+          activeSeason={activeSeason}
+          seasonPrefs={seasonPrefs}
+          onUpdateSeasonPrefs={handleUpdateSeasonPrefs}
+          onClearSnow={handleClearSnow}
+        />
+        <SeasonalParticleCanvas
+          mode={particleMode}
+          accentRgb={activeSeason.accentRgb}
+          isLightTheme={false}
+          density={seasonPrefs.particleDensity}
+          windDrift={seasonPrefs.windDrift}
+          snowAccumulation={seasonPrefs.snowAccumulation}
+          clearSignal={clearSnowSignal}
         />
         <AuthGateModal
           open={authModalState.open}
@@ -974,8 +1061,8 @@ export default function App() {
   // Enforce suspended user block (never blocks owner/admin)
   if (userSuspendedReason && !isAppAdmin) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#0B1120] p-6 text-slate-100">
-        <div className="max-w-md rounded-2xl border border-red-800/70 bg-[#111827] p-6 text-center">
+      <div className="flex min-h-screen items-center justify-center bg-[#090C12] p-6 text-slate-100">
+        <div className="max-w-md rounded-xl border border-red-800/70 bg-[#0E131B] p-6 text-center">
           <h1 className="font-display text-lg font-semibold text-red-300">
             {lang === 'km' ? 'គណនីត្រូវបានផ្អាកបណ្តោះអាសន្ន' : 'Account Suspended'}
           </h1>
@@ -996,8 +1083,8 @@ export default function App() {
   if (appConfig.maintenanceMode && !isAppAdmin) {
     return (
       <>
-        <div className="flex min-h-screen items-center justify-center bg-[#0B1120] p-6 text-slate-100">
-          <div className="max-w-md rounded-2xl border border-amber-700/60 bg-[#111827] p-6 text-center">
+        <div className="flex min-h-screen items-center justify-center bg-[#090C12] p-6 text-slate-100">
+          <div className="max-w-md rounded-xl border border-amber-700/60 bg-[#0E131B] p-6 text-center">
             <h1 className="font-display text-lg font-semibold text-amber-300">
               {lang === 'km' ? 'កំពុងថែទាំប្រព័ន្ធ' : 'Scheduled Maintenance'}
             </h1>
@@ -1015,7 +1102,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleSignOut}
-                className="rounded-md border border-slate-700 bg-[#0B1120] px-4 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800"
+                className="rounded-md border border-slate-700 bg-[#090C12] px-4 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800"
               >
                 {lang === 'km' ? 'ចាកចេញ' : 'Back'}
               </button>
@@ -1060,6 +1147,10 @@ export default function App() {
         onChangeLanguage={setLang}
         contrastPreset={contrastPreset}
         onChangeContrastPreset={setContrastPreset}
+        activeSeason={activeSeason}
+        seasonPrefs={seasonPrefs}
+        onUpdateSeasonPrefs={handleUpdateSeasonPrefs}
+        onClearSnow={handleClearSnow}
         headerAlerts={
           <CriticalAlertCenter
             alerts={criticalAlerts}
@@ -1075,6 +1166,7 @@ export default function App() {
             lang={lang}
             open={alertsDrawerOpen}
             onOpenChange={setAlertsDrawerOpen}
+            hideTrigger
           />
         }
       >
@@ -1088,7 +1180,13 @@ export default function App() {
         )}
 
         {activeSection === 'aegis' && (
-          <AegisZeroView lang={lang} onRecordScan={handleRecordUnifiedScan} />
+          <AegisZeroView
+            lang={lang}
+            onRecordScan={handleRecordUnifiedScan}
+            liveIntel={liveIntel}
+            liveIntelLoading={liveIntelLoading}
+            onRefreshLiveIntel={() => void refreshLiveIntel(true)}
+          />
         )}
 
         {activeSection === 'packager' && (
@@ -1097,7 +1195,7 @@ export default function App() {
 
         {activeSection === 'endpoint' &&
           (!appConfig.endpointShieldEnabled && !verifiedAdminAccess ? (
-            <div className="rounded-xl border border-amber-700/50 bg-[#111827] p-8 text-center text-sm text-amber-200">
+            <div className="rounded-xl border border-amber-700/50 bg-[#0E131B] p-8 text-center text-sm text-amber-200">
               {lang === 'km'
                 ? 'មុខងារការពារកុំព្យូទ័រត្រូវបានផ្អាកបណ្តោះអាសន្នដើម្បីថែទាំប្រព័ន្ធ។'
                 : 'Endpoint Shield is temporarily paused for maintenance.'}
@@ -1123,7 +1221,7 @@ export default function App() {
 
         {activeSection === 'mobile' &&
           (!appConfig.mobileRepairEnabled && !verifiedAdminAccess ? (
-            <div className="rounded-xl border border-amber-700/50 bg-[#111827] p-8 text-center text-sm text-amber-200">
+            <div className="rounded-xl border border-amber-700/50 bg-[#0E131B] p-8 text-center text-sm text-amber-200">
               {lang === 'km'
                 ? 'មុខងារជួសជុលទូរស័ព្ទត្រូវបានផ្អាកបណ្តោះអាសន្នដើម្បីថែទាំប្រព័ន្ធ។'
                 : 'Mobile & iPad Repair Hub is temporarily paused for maintenance.'}
@@ -1135,6 +1233,10 @@ export default function App() {
               completedRepairSteps={completedRepairSteps}
               completedHardeningIds={completedHardeningIds}
               lang={lang}
+              activeSeason={activeSeason}
+              liveIntel={liveIntel}
+              geoVectors={combinedGeoVectors}
+              onClose={() => setActiveSection('overview')}
               onAuthorizeDevice={(deviceId) =>
                 setMobileDevices((prev) =>
                   prev.map((d) =>
@@ -1210,7 +1312,10 @@ export default function App() {
             rules={rules}
             devices={devices}
             endpointFindings={endpointFindings}
-            geoVectors={geoVectors}
+            geoVectors={combinedGeoVectors}
+            liveIntel={liveIntel}
+            liveIntelLoading={liveIntelLoading}
+            onRefreshLiveIntel={() => void refreshLiveIntel(true)}
             streamActive={streamActive}
             onToggleStream={() => setStreamActive((prev) => !prev)}
             onNavigate={setActiveSection}
@@ -1220,6 +1325,7 @@ export default function App() {
             unifiedScans={unifiedScans}
             isCloudSynced={Boolean(cloudUid)}
             onClearScanHistory={() => setUnifiedScans([])}
+            activeSeason={activeSeason}
           />
         )}
 
@@ -1236,6 +1342,33 @@ export default function App() {
             onToggleStream={() => setStreamActive((prev) => !prev)}
             notes={notes}
             onAddNote={handleAddNote}
+            liveIntel={liveIntel}
+            liveIntelLoading={liveIntelLoading}
+            onRefreshLiveIntel={() => void refreshLiveIntel(true)}
+            onTriageLiveVector={(vec) => {
+              const id = `INT-${vec.sourceIp.replace(/\./g, '')}`.slice(0, 16);
+              const existing = threats.find((t) => t.id === id);
+              if (existing) {
+                setSelectedThreatId(existing.id);
+                return;
+              }
+              const incident: ThreatEvent = {
+                id,
+                timestamp: vec.timestamp || new Date().toISOString(),
+                severity: vec.severity,
+                category: vec.vectorType === 'Botnet C2' ? 'Brute Force' : 'Port Exposure',
+                title: `${vec.vectorType}: ${vec.sourceIp} (${vec.originCountry})`,
+                sourceIp: vec.sourceIp,
+                targetAsset: vec.targetHost,
+                sensor: vec.vectorType === 'Botnet C2' ? 'abuse.ch Feodo' : 'SANS DShield',
+                status: 'investigating',
+                assignee: session.name || 'Analyst',
+                summary: `${vec.originCity} · ${vec.asn} · ${vec.protocol} · Throughput ${vec.throughputMbps} Mbps.`,
+                recommendedAction: 'Block source indicator in perimeter firewall / WAF and audit outbound connections.',
+              };
+              setThreats((prev) => dedupeById([incident, ...prev]));
+              setSelectedThreatId(id);
+            }}
             onLogRealIpIncident={(result: LiveGeoIpResult) => {
               const id = `LIVE-${Date.now().toString().slice(-5)}`;
               const loc = [result.city, result.country].filter(Boolean).join(', ');
@@ -1290,6 +1423,7 @@ export default function App() {
               }
             }}
             onRecordScan={handleRecordUnifiedScan}
+            currentUserName={session.name || 'Security Analyst'}
             lang={lang}
           />
         )}
@@ -1302,14 +1436,21 @@ export default function App() {
             onToggleFindingStatus={handleToggleFindingStatus}
             lang={lang}
             onRecordScan={handleRecordUnifiedScan}
+            liveIntel={liveIntel}
+            liveIntelLoading={liveIntelLoading}
+            onRefreshLiveIntel={() => void refreshLiveIntel(true)}
           />
         )}
 
         {activeSection === 'network' && (
           <NetworkPortsView
             nodes={realNodes}
-            geoVectors={geoVectors}
+            geoVectors={combinedGeoVectors}
             threats={threats}
+            liveIntel={liveIntel}
+            liveIntelLoading={liveIntelLoading}
+            liveIntelError={liveIntelError}
+            onRefreshLiveIntel={() => void refreshLiveIntel(true)}
             onInspectThreat={handleInspectThreat}
             lang={lang}
             onRecordScan={handleRecordUnifiedScan}
@@ -1335,6 +1476,7 @@ export default function App() {
             lang={lang}
             wifiCheckedIds={wifiCheckedIds}
             initialTab={utilityInitialTab}
+            onRecordScan={handleRecordUnifiedScan}
             onToggleWifiCheck={(id) =>
               setWifiCheckedIds((prev) =>
                 prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
@@ -1366,9 +1508,12 @@ export default function App() {
             sqliResult={latestSqliResult}
             notes={notes}
             onAddNote={handleAddNote}
+            onDeleteNote={handleDeleteNote}
+            currentUserName={session.name || 'Security Analyst'}
             lang={lang}
             unifiedScans={unifiedScans}
             isCloudSynced={Boolean(cloudUid)}
+            liveIntel={liveIntel}
           />
         )}
 
@@ -1416,6 +1561,16 @@ export default function App() {
         onClose={() => setAuthModalState({ open: false })}
         onAuthenticated={handleAuthenticated}
         onPasswordReset={setAccounts}
+      />
+
+      <SeasonalParticleCanvas
+        mode={particleMode}
+        accentRgb={activeSeason.accentRgb}
+        isLightTheme={activeSection !== 'overview' && isLightUiTheme(contrastPreset)}
+        density={seasonPrefs.particleDensity}
+        windDrift={seasonPrefs.windDrift}
+        snowAccumulation={seasonPrefs.snowAccumulation}
+        clearSignal={clearSnowSignal}
       />
     </>
   );

@@ -1,3 +1,4 @@
+import type { LiveThreatIntelPayload } from './threatIntelLive';
 import type { UnifiedScanEntry } from './realWorkspace';
 import type {
   AlertRule,
@@ -21,6 +22,11 @@ export interface OverviewMetricsSummary {
   incomingRatioPct: number;
   blockedRatioPct: number;
   pathsRatioPct: number;
+  liveKevTotal: number;
+  liveNewsCount: number;
+  liveVectorsCount: number;
+  liveCriticalVectorsCount: number;
+  liveSourcesOnline: number;
 }
 
 export interface ActivityBucketPoint {
@@ -48,6 +54,7 @@ export function computeOverviewMetrics(params: {
   endpointFindings: EndpointFileFinding[];
   geoVectors: GeoAttackVector[];
   unifiedScans: UnifiedScanEntry[];
+  liveIntel?: LiveThreatIntelPayload | null;
 }): OverviewMetricsSummary {
   const {
     postureScore,
@@ -57,6 +64,7 @@ export function computeOverviewMetrics(params: {
     endpointFindings,
     geoVectors,
     unifiedScans,
+    liveIntel = null,
   } = params;
 
   const criticalOpenThreats = threats.filter(
@@ -107,6 +115,12 @@ export function computeOverviewMetrics(params: {
   const blockedRatioPct = Math.round((blockedMitigatedCount / activityTotal) * 100);
   const pathsRatioPct = Math.max(0, 100 - incomingRatioPct - blockedRatioPct);
 
+  const liveVectors = liveIntel?.vectors ?? [];
+  const liveCriticalVectorsCount = liveVectors.filter(
+    (v) => v.severity === 'critical' || v.severity === 'high'
+  ).length;
+  const liveSourcesOnline = (liveIntel?.sources ?? []).filter((s) => s.status === 'ok').length;
+
   return {
     postureScore: Math.max(0, Math.min(100, Math.round(postureScore))),
     activeProtectionsCount,
@@ -120,16 +134,23 @@ export function computeOverviewMetrics(params: {
     incomingRatioPct,
     blockedRatioPct,
     pathsRatioPct,
+    liveKevTotal: liveIntel?.kevTotalCount ?? 0,
+    liveNewsCount: liveIntel?.news.length ?? 0,
+    liveVectorsCount: liveVectors.length,
+    liveCriticalVectorsCount,
+    liveSourcesOnline,
   };
 }
 
 export function buildThreatActivitySeries(params: {
   threats: ThreatEvent[];
   unifiedScans: UnifiedScanEntry[];
+  geoVectors?: GeoAttackVector[];
+  extraTimestamps?: string[];
   range: '7d' | '24h';
   nowMs?: number;
 }): ActivityBucketPoint[] {
-  const { threats, unifiedScans, range, nowMs = Date.now() } = params;
+  const { threats, unifiedScans, geoVectors = [], extraTimestamps = [], range, nowMs = Date.now() } = params;
   const timestamps: number[] = [];
 
   for (const t of threats) {
@@ -138,6 +159,14 @@ export function buildThreatActivitySeries(params: {
   }
   for (const s of unifiedScans) {
     const ms = Date.parse(s.createdAt);
+    if (Number.isFinite(ms)) timestamps.push(ms);
+  }
+  for (const v of geoVectors) {
+    const ms = Date.parse(v.timestamp);
+    if (Number.isFinite(ms)) timestamps.push(ms);
+  }
+  for (const rawTs of extraTimestamps) {
+    const ms = Date.parse(rawTs);
     if (Number.isFinite(ms)) timestamps.push(ms);
   }
 

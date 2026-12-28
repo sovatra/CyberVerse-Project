@@ -45,6 +45,7 @@ interface CriticalAlertCenterProps {
   lang: Language;
   open?: boolean;
   onOpenChange?: (next: boolean) => void;
+  hideTrigger?: boolean;
 }
 
 export function playCriticalAlertChime() {
@@ -88,6 +89,7 @@ export function CriticalAlertCenter({
   lang,
   open: controlledOpen,
   onOpenChange,
+  hideTrigger = false,
 }: CriticalAlertCenterProps) {
   const [internalOpen, setInternalOpen] = useState(false);
   const open = controlledOpen ?? internalOpen;
@@ -140,29 +142,30 @@ export function CriticalAlertCenter({
 
   return (
     <>
-      {/* Compact Top-Bar Notification Button */}
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        aria-expanded={open}
-        aria-haspopup="dialog"
-        aria-label={`${t.header.criticalAlertsLabel} (${unreadCount})`}
-        title={t.header.criticalAlertsLabel}
-        className={`relative inline-flex h-9 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${
-          unreadCount > 0
-            ? 'border-red-800/70 bg-red-950/30 text-red-200 hover:bg-red-950/55'
-            : 'border-slate-800 bg-[#0B1120] text-slate-300 hover:bg-slate-800 hover:text-slate-100'
-        }`}
-      >
-        <Bell
-          className={`h-4 w-4 shrink-0 ${unreadCount > 0 ? 'text-red-400' : 'text-slate-400'}`}
-        />
-        {unreadCount > 0 && (
-          <span className="font-mono text-xs font-semibold tabular-nums text-red-300">
-            {unreadCount}
-          </span>
-        )}
-      </button>
+      {!hideTrigger && (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-expanded={open}
+          aria-haspopup="dialog"
+          aria-label={`${t.header.criticalAlertsLabel} (${unreadCount})`}
+          title={t.header.criticalAlertsLabel}
+          className={`relative inline-flex h-9 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${
+            unreadCount > 0
+              ? 'border-red-800/70 bg-red-950/30 text-red-200 hover:bg-red-950/55'
+              : 'border-slate-800 bg-[#090C12] text-slate-300 hover:bg-slate-800 hover:text-slate-100'
+          }`}
+        >
+          <Bell
+            className={`h-4 w-4 shrink-0 ${unreadCount > 0 ? 'text-red-400' : 'text-slate-400'}`}
+          />
+          {unreadCount > 0 && (
+            <span className="font-mono text-xs font-semibold tabular-nums text-red-300">
+              {unreadCount}
+            </span>
+          )}
+        </button>
+      )}
 
       {/* Slide-Over Critical Alerts Drawer (portaled out of sticky backdrop-blur header) */}
       {open &&
@@ -179,7 +182,7 @@ export function CriticalAlertCenter({
               onClick={() => setOpen(false)}
             />
 
-            <aside className="relative z-10 flex h-full w-full max-w-md flex-col border-l border-slate-800 bg-[#0E1626] shadow-2xl">
+            <aside className="relative z-10 flex h-full w-full max-w-md flex-col border-l border-slate-800 bg-[#0E131B] shadow-2xl">
               {/* Drawer Header */}
               <div className="flex items-center justify-between gap-3 border-b border-slate-800/90 px-5 py-4">
                 <div className="min-w-0">
@@ -209,12 +212,12 @@ export function CriticalAlertCenter({
               </div>
 
               {/* Drawer Action Bar */}
-              <div className="flex flex-wrap items-center gap-2 border-b border-slate-800/80 bg-[#0B1120] px-5 py-3">
+              <div className="flex flex-wrap items-center gap-2 border-b border-slate-800/80 bg-[#090C12] px-5 py-3">
                 <button
                   type="button"
                   onClick={onToggleSound}
                   aria-pressed={soundEnabled}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#111827] px-2.5 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:bg-slate-800 whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#0E131B] px-2.5 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:bg-slate-800 whitespace-nowrap"
                 >
                   {soundEnabled ? (
                     <>
@@ -307,7 +310,7 @@ export function CriticalAlertCenter({
                               type="button"
                               onClick={() => onAcknowledge(alert.id)}
                               aria-label={`${t.criticalBanner.acknowledge} ${alert.incidentId}`}
-                              className="inline-flex items-center gap-1 rounded-md border border-red-800/75 bg-[#0B1120]/80 px-2.5 py-1.5 text-xs font-medium text-red-100 transition-colors hover:bg-red-950/60 whitespace-nowrap"
+                              className="inline-flex items-center gap-1 rounded-md border border-red-800/75 bg-[#090C12]/80 px-2.5 py-1.5 text-xs font-medium text-red-100 transition-colors hover:bg-red-950/60 whitespace-nowrap"
                             >
                               <Check className="h-3.5 w-3.5" />
                               <span>{t.criticalBanner.acknowledge}</span>
@@ -318,7 +321,7 @@ export function CriticalAlertCenter({
                                 setExpandedAlertId((prev) => (prev === alert.id ? null : alert.id))
                               }
                               aria-expanded={expanded}
-                              className="ml-auto inline-flex items-center gap-1 rounded-md border border-slate-700/80 bg-[#0B1120]/80 px-2 py-1.5 text-[11px] font-medium text-slate-300 hover:bg-slate-800 whitespace-nowrap"
+                              className="ml-auto inline-flex items-center gap-1 rounded-md border border-slate-700/80 bg-[#090C12]/80 px-2 py-1.5 text-[11px] font-medium text-slate-300 hover:bg-slate-800 whitespace-nowrap"
                             >
                               <span className="font-mono">
                                 {doneCount}/{checklist.length}
@@ -365,7 +368,7 @@ export function CriticalAlertCenter({
                                             onChange={() =>
                                               onToggleChecklistStep?.(incident.id, item.id)
                                             }
-                                            className="mt-0.5 h-3.5 w-3.5 rounded border-slate-600 bg-[#0B1120] accent-sky-500"
+                                            className="mt-0.5 h-3.5 w-3.5 rounded border-slate-600 bg-[#090C12] accent-sky-500"
                                           />
                                           <span className={checked ? 'line-through text-slate-500' : ''}>
                                             <span className="font-mono text-[10px] text-sky-400 mr-1">
@@ -392,7 +395,7 @@ export function CriticalAlertCenter({
                                       'text/csv;charset=utf-8'
                                     );
                                   }}
-                                  className="inline-flex items-center gap-1.5 rounded border border-slate-700 bg-[#0B1120] px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-800"
+                                  className="inline-flex items-center gap-1.5 rounded border border-slate-700 bg-[#090C12] px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-800"
                                 >
                                   <Download className="h-3 w-3 text-sky-400" />
                                   <span>Export CSV</span>
@@ -407,7 +410,7 @@ export function CriticalAlertCenter({
                                       notes
                                     )
                                   }
-                                  className="inline-flex items-center gap-1.5 rounded border border-slate-700 bg-[#0B1120] px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-800"
+                                  className="inline-flex items-center gap-1.5 rounded border border-slate-700 bg-[#090C12] px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-800"
                                 >
                                   <FileDown className="h-3 w-3 text-sky-400" />
                                   <span>Export PDF</span>

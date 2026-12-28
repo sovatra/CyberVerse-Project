@@ -1,5 +1,5 @@
 export type MapViewMode = 'globe3d' | 'worldmap';
-export type EarthSurfaceStyle = 'satellite' | 'tactical';
+export type EarthSurfaceStyle = 'satellite' | 'tactical' | 'darkmatter';
 
 export interface Vec3 {
   x: number;
@@ -251,3 +251,168 @@ export const WORLD_OCEAN_LABELS: Array<{ label: string; lat: number; lon: number
   { label: 'Atlantic Ocean', lat: 22, lon: -40 },
   { label: 'Indian Ocean', lat: -22, lon: 78 },
 ];
+
+/**
+ * Approximates the real-time subsolar point (latitude/longitude where the Sun is directly overhead)
+ * using Earth's 23.44° axial tilt and current UTC solar hour angle.
+ */
+export function computeSubsolarPoint(date: Date = new Date()): {
+  lat: number;
+  lon: number;
+} {
+  const startOfYearUtc = Date.UTC(date.getUTCFullYear(), 0, 1);
+  const dayOfYear = Math.floor((date.getTime() - startOfYearUtc) / 86_400_000) + 1;
+  // Solar declination approximation: -23.44° near Dec 21, +23.44° near Jun 21
+  const declRad = -23.44 * DEG_TO_RAD * Math.cos(((2 * Math.PI) / 365) * (dayOfYear + 10));
+  const lat = Math.max(-23.44, Math.min(23.44, declRad * RAD_TO_DEG));
+
+  const utcHours =
+    date.getUTCHours() + date.getUTCMinutes() / 60 + date.getUTCSeconds() / 3600;
+  // At 12:00 UTC the sun is near 0° longitude; moves west at 15°/hour
+  const rawLon = (12 - utcHours) * 15;
+  const lon = ((((rawLon + 180) % 360) + 360) % 360) - 180;
+  return { lat, lon };
+}
+
+/**
+ * Computes the solar day/night terminator latitude across longitudes from -180° to +180°.
+ * Returns ordered samples suitable for shading the night hemisphere on an equirectangular map.
+ */
+export function computeTerminatorCurve(
+  subsolarLatDeg: number,
+  subsolarLonDeg: number,
+  steps = 72
+): Array<{ lat: number; lon: number }> {
+  const safeLat =
+    Math.abs(subsolarLatDeg) < 0.05 ? (subsolarLatDeg >= 0 ? 0.05 : -0.05) : subsolarLatDeg;
+  const tanDecl = Math.tan(safeLat * DEG_TO_RAD);
+  const out: Array<{ lat: number; lon: number }> = [];
+
+  for (let i = 0; i <= steps; i += 1) {
+    const lon = -180 + (360 * i) / steps;
+    const hourAngleRad = (lon - subsolarLonDeg) * DEG_TO_RAD;
+    const lat = Math.atan(-Math.cos(hourAngleRad) / tanDecl) * RAD_TO_DEG;
+    out.push({ lat: Math.max(-89.9, Math.min(89.9, lat)), lon });
+  }
+  return out;
+}
+
+export interface CubicBezierArc3D {
+  start: Vec3;
+  control1: Vec3;
+  control2: Vec3;
+  end: Vec3;
+  points: Vec3[];
+  apexAltitudeScale: number;
+}
+
+function normalizeVec3(v: Vec3): Vec3 {
+  const len = Math.hypot(v.x, v.y, v.z) || 1;
+  return { x: v.x / len, y: v.y / len, z: v.z / len };
+}
+
+function slerpVec3(a: Vec3, b: Vec3, t: number): Vec3 {
+  const na = normalizeVec3(a);
+  const nb = normalizeVec3(b);
+  const dot = Math.max(-1, Math.min(1, na.x * nb.x + na.y * nb.y + na.z * nb.z));
+  const omega = Math.acos(dot);
+  if (omega < 1e-4) {
+    return na;
+  }
+  if (Math.PI - omega < 1e-4) {
+    // Antipodal safe fallback: bend via north pole tangent
+    const ortho = normalizeVec3({ x: -na.z, y: 1, z: na.x });
+    const s = Math.sin(Math.PI * t);
+    const c = Math.cos(Math.PI * t);
+    return normalizeVec3({
+      x: na.x * c + ortho.x * s,
+      y: na.y * c + ortho.y * s,
+      z: na.z * c + ortho.z * s,
+    });
+  }
+  const sinOmega = Math.sin(omega);
+  const wa = Math.sin((1 - t) * omega) / sinOmega;
+  const wb = Math.sin(t * omega) / sinOmega;
+  return normalizeVec3({
+    x: wa * na.x + wb * nb.x,
+    y: wa * na.y + wb * nb.y,
+    z: wa * na.z + wb * nb.z,
+  });
+}
+
+/**
+ * Computes elevated 3D cubic Bezier curve endpoints and control points around a sphere of `radius`.
+ * Control points follow spherical great-circle bearings at 28% and 72% arc span with lifted altitude
+ * so arcs smoothly arch high above the Earth without ever clipping into the globe surface.
+ */
+export function computeCubicBezierArc3D(
+  lat1Deg: number,
+  lon1Deg: number,
+  lat2Deg: number,
+  lon2Deg: number,
+  radius: number,
+  segments = 48
+): CubicBezierArc3D {
+  const start = latLonToVector3Coords(lat1Deg, lon1Deg, radius);
+  const end = latLonToVector3Coords(lat2Deg, lon2Deg, radius);
+
+  const u1 = normalizeVec3(start);
+  const u2 = normalizeVec3(end);
+  const dot = Math.max(-1, Math.min(1, u1.x * u2.x + u1.y * u2.y + u1.z * u2.z));
+  const omega = Math.acos(dot);
+
+  // Desired orbital arc peak radius above sphere surface (1.09R for local hops up to 1.48R transcontinental)
+  const liftFactor = 1.09 + Math.min(0.39, (omega / Math.PI) * 0.42);
+  const targetPeak = radius * liftFactor;
+  const c1Dir = slerpVec3(u1, u2, 0.28);
+  const c2Dir = slerpVec3(u1, u2, 0.72);
+  // Solve controlRadius so B(0.5) reaches targetPeak along the great-circle bisector
+  const chordMid = 0.25 * Math.cos(omega * 0.5) * radius;
+  const ctrlCos = Math.max(0.25, 0.75 * Math.cos(0.22 * omega));
+  const controlRadius = Math.max(radius * 1.18, (targetPeak - chordMid) / ctrlCos);
+
+  const control1: Vec3 = {
+    x: c1Dir.x * controlRadius,
+    y: c1Dir.y * controlRadius,
+    z: c1Dir.z * controlRadius,
+  };
+  const control2: Vec3 = {
+    x: c2Dir.x * controlRadius,
+    y: c2Dir.y * controlRadius,
+    z: c2Dir.z * controlRadius,
+  };
+
+  const points: Vec3[] = [];
+  const steps = Math.max(4, segments);
+  for (let i = 0; i <= steps; i += 1) {
+    const t = i / steps;
+    const omt = 1 - t;
+    const b0 = omt * omt * omt;
+    const b1 = 3 * omt * omt * t;
+    const b2 = 3 * omt * t * t;
+    const b3 = t * t * t;
+
+    const px = b0 * start.x + b1 * control1.x + b2 * control2.x + b3 * end.x;
+    const py = b0 * start.y + b1 * control1.y + b2 * control2.y + b3 * end.y;
+    const pz = b0 * start.z + b1 * control1.z + b2 * control2.z + b3 * end.z;
+
+    // Ensure interior points never dip closer than surface + tiny clearance
+    const minInteriorR = i === 0 || i === steps ? radius : radius * 1.015;
+    const dist = Math.hypot(px, py, pz) || minInteriorR;
+    if (dist < minInteriorR) {
+      const k = minInteriorR / dist;
+      points.push({ x: px * k, y: py * k, z: pz * k });
+    } else {
+      points.push({ x: px, y: py, z: pz });
+    }
+  }
+
+  return {
+    start,
+    control1,
+    control2,
+    end,
+    points,
+    apexAltitudeScale: liftFactor,
+  };
+}

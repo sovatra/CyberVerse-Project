@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  checkFeaturePolicyAllowed,
   classifyPermissionError,
   evaluateSecurityReadiness,
   FIREWALL_GUIDES,
@@ -88,4 +89,9 @@ test('firewall guides never tell users to disable OS firewalls', () => {
       assert.ok(!lower.includes('spctl --master-disable'));
     }
   }
+});
+
+test('checkFeaturePolicyAllowed returns null when document policy API is absent', () => {
+  assert.equal(checkFeaturePolicyAllowed('usb'), null);
+  assert.equal(checkFeaturePolicyAllowed('serial'), null);
 });

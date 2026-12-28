@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Check,
   Copy,
@@ -6,11 +6,14 @@ import {
   ExternalLink,
   FileCode2,
   GitBranch,
+  Globe,
   HardDrive,
   Info,
   Laptop,
   Monitor,
   Package,
+  RefreshCw,
+  ShieldCheck,
   Terminal,
 } from 'lucide-react';
 import {
@@ -32,6 +35,21 @@ import type { Language } from '../lib/types';
 import { CyberVerseBrandEmblem, useSelectedBrandLogoId } from './CyberVerseLogo';
 import { CrossPlatformInstallModal } from './CrossPlatformInstallModal';
 
+interface BackendCapabilities {
+  status: string;
+  mode: string;
+  nodeVersion: string;
+  platform: string;
+  arch: string;
+  compression: string;
+  securityHeaders?: boolean;
+  rateLimiter?: string;
+  legalAbuseLookup?: string;
+  turnstileConfigured?: boolean;
+  cachedFeeds?: Record<string, boolean>;
+  checkedAt?: string;
+}
+
 interface DesktopPackagerViewProps {
   lang: Language;
 }
@@ -44,8 +62,27 @@ export function DesktopPackagerView({ lang }: DesktopPackagerViewProps) {
   const [config, setConfig] = useState<DesktopPackagerConfig>(DEFAULT_PACKAGER_CONFIG);
   const [selectedFileId, setSelectedFileId] = useState<string>('electron-builder');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
-
   const [installModalOpen, setInstallModalOpen] = useState(false);
+  const [capabilities, setCapabilities] = useState<BackendCapabilities | null>(null);
+  const [capLoading, setCapLoading] = useState(false);
+
+  const loadCapabilities = useCallback(async () => {
+    setCapLoading(true);
+    try {
+      const res = await fetch('/api/system/capabilities', { cache: 'no-store' });
+      if (res.ok) {
+        setCapabilities((await res.json()) as BackendCapabilities);
+      }
+    } catch {
+      setCapabilities(null);
+    } finally {
+      setCapLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadCapabilities();
+  }, [loadCapabilities]);
 
   const normalized = useMemo(() => normalizePackagerConfig(config), [config]);
   const files = useMemo(() => generateAllPackagerFiles(config), [config]);
@@ -91,32 +128,89 @@ export function DesktopPackagerView({ lang }: DesktopPackagerViewProps) {
 
   return (
     <div className="space-y-6">
-      {/* Header Banner */}
-      <section className="lg-glass rounded-[24px] border border-sky-400/25 p-5 sm:p-6">
+      {/* Live Web App & Backend Status Banner */}
+      <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-5 sm:p-6">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-start gap-3.5">
             <CyberVerseBrandEmblem size={48} className="rounded-2xl" />
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-md border border-sky-400/35 bg-sky-500/15 px-2.5 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wider text-sky-300">
-                  <Package className="h-3.5 w-3.5 shrink-0" />
-                  Desktop App Packager
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-400/35 bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+                  <Globe className="h-3.5 w-3.5 shrink-0" />
+                  {isKm ? 'Web App ពេញលេញ' : 'Web App & Backend Hub'}
                 </span>
-                <span className="rounded-md border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[11px] text-emerald-300">
-                  .exe · .rpm · .AppImage · .deb · .dmg
+                <span className="rounded-md border border-sky-400/30 bg-sky-500/10 px-2 py-0.5 font-mono text-[11px] text-sky-300">
+                  {capabilities?.mode || 'web-app'}
                 </span>
               </div>
               <h2 className="mt-1.5 text-xl font-bold text-slate-50 sm:text-2xl">
                 {isKm
-                  ? 'ឧបករណ៍រៀបចំ Electron App (Windows, Fedora Linux & macOS)'
-                  : 'Standalone Native Desktop App Packager'}
+                  ? 'ស្ថានភាព Backend & ការដាក់ពង្រាយ Web App'
+                  : 'Live Web App Backend & Optional Self-Hosting'}
               </h2>
               <p className="mt-1 text-xs leading-relaxed text-slate-300 sm:text-sm">
                 {isKm
-                  ? 'កំណត់ការកសាង Electron builder, embedded local backend និង scripts សម្រាប់បង្កើតឯកសារដំឡើងពិត (.exe សម្រាប់ Windows, .rpm / .AppImage / .deb សម្រាប់ Fedora & Linux, និង .app / .dmg សម្រាប់ macOS)។'
-                  : 'Configure Electron builder targets, embedded local backend bundling, and CI/local build scripts to produce standalone native installers for Windows, Fedora/Linux, and macOS.'}
+                  ? 'CyberVerse ដំណើរការជា Web App 100% ជាមួយ Backend API ការពារស្របច្បាប់។ ពិនិត្យស្ថានភាព Security Headers, Rate Limiter, Gzip និង RDAP Abuse Lookup ខាងក្រោម។'
+                  : 'CyberVerse runs completely as a browser-first web application backed by defensive APIs. Inspect live runtime safeguards below; optional self-hosting templates remain available further down.'}
               </p>
             </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void loadCapabilities()}
+            disabled={capLoading}
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-4 py-2.5 text-xs font-semibold text-emerald-200 transition-colors hover:bg-emerald-500/25 disabled:opacity-55"
+          >
+            <RefreshCw className={`h-4 w-4 ${capLoading ? 'animate-spin' : ''}`} />
+            {isKm ? 'ពិនិត្យឡើងវិញ' : 'Refresh Status'}
+          </button>
+        </div>
+
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="rounded-xl border border-slate-800 bg-slate-950/55 p-3">
+            <p className="text-[11px] text-slate-400">API Runtime</p>
+            <p className="mt-1 font-mono text-xs font-semibold text-emerald-300">
+              {capabilities ? `${capabilities.nodeVersion} · ${capabilities.compression}` : 'Checking...'}
+            </p>
+          </div>
+          <div className="rounded-xl border border-slate-800 bg-slate-950/55 p-3">
+            <p className="text-[11px] text-slate-400">Security Headers</p>
+            <p className="mt-1 inline-flex items-center gap-1 font-mono text-xs font-semibold text-emerald-300">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              {capabilities?.securityHeaders ? 'Active (nosniff)' : 'Standard'}
+            </p>
+          </div>
+          <div className="rounded-xl border border-slate-800 bg-slate-950/55 p-3">
+            <p className="text-[11px] text-slate-400">Rate Limiter</p>
+            <p className="mt-1 font-mono text-xs font-semibold text-sky-300">
+              {capabilities?.rateLimiter ? 'Bounded Sliding' : 'Active'}
+            </p>
+          </div>
+          <div className="rounded-xl border border-slate-800 bg-slate-950/55 p-3">
+            <p className="text-[11px] text-slate-400">Lawful Abuse Lookup</p>
+            <p className="mt-1 font-mono text-xs font-semibold text-amber-300">
+              {capabilities?.legalAbuseLookup || 'rdap.arin.net (RIR)'}
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Optional Self-Hosted / Config Export Section */}
+      <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-5 sm:p-6">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-md border border-sky-400/35 bg-sky-500/15 px-2.5 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wider text-sky-300">
+                <Package className="h-3.5 w-3.5 shrink-0" />
+                {isKm ? 'ជម្រើសបន្ថែម' : 'Optional Self-Host Templates'}
+              </span>
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-slate-400">
+              {isKm
+                ? 'ទោះបីជា CyberVerse ជា Web App 100% ក៏ដោយ អ្នកអាចទាញយកឯកសារ config ទាំងនេះសម្រាប់ការដាក់ពង្រាយផ្ទាល់ខ្លួនក្នុងអង្គភាព។'
+                : 'No installation is needed to use CyberVerse. Optional packaging configs remain available below for organizations that choose to self-host.'}
+            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -126,7 +220,7 @@ export function DesktopPackagerView({ lang }: DesktopPackagerViewProps) {
               className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-sky-400/50 bg-sky-500/15 px-4 py-2.5 text-xs font-semibold text-sky-200 transition-colors hover:bg-sky-500/25"
             >
               <Package className="h-4 w-4" />
-              {isKm ? 'ការណែនាំដំឡើង DNF / PowerShell / macOS' : 'Interactive Install & Upgrade Guide'}
+              {isKm ? 'ការណែនាំ Self-Host' : 'Self-Host Guide'}
             </button>
             <button
               type="button"
@@ -139,13 +233,12 @@ export function DesktopPackagerView({ lang }: DesktopPackagerViewProps) {
           </div>
         </div>
 
-        {/* Honest Cloud Limitation Notice */}
         <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-amber-500/35 bg-amber-950/25 px-3.5 py-2.5 text-xs text-amber-100">
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
           <span>
             {isKm
-              ? 'ចំណាំ៖ ទំព័រ web នេះមិនអាច compile ឯកសារ .exe, .rpm ឬ .dmg ដោយផ្ទាល់នៅក្នុង browser បានទេ — ប៉ុន្តែវាផលិត config, GitHub Actions workflow និង script ពេញលេញ ដើម្បីឱ្យអ្នក compile ឯកសារពិតដោយចុចតែម្តងលើ GitHub Actions ឬលើ Fedora Workstation របស់អ្នកផ្ទាល់។'
-              : 'Note: Browsers cannot compile native .exe, .rpm, or .dmg binaries directly. Export these ready-made configs & scripts or trigger GitHub Actions to generate real standalone installers.'}
+              ? 'ចំណាំ៖ ការប្រើប្រាស់ទូទៅមិនតម្រូវឱ្យដំឡើងអ្វីទាំងអស់។ ប្រើ CyberVerse Web App ផ្ទាល់ក្នុង Browser។'
+              : 'Note: For everyday use, stay right inside the CyberVerse Web App—zero downloads or local builds are required.'}
           </span>
         </div>
       </section>
@@ -268,7 +361,7 @@ export function DesktopPackagerView({ lang }: DesktopPackagerViewProps) {
       </section>
 
       {/* Per-Target Packaging Download Options */}
-      <section className="lg-glass rounded-[22px] p-5">
+      <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-100 sm:text-base">
@@ -340,7 +433,7 @@ export function DesktopPackagerView({ lang }: DesktopPackagerViewProps) {
       <div className="grid gap-5 xl:grid-cols-12">
         {/* Left: Settings Form */}
         <div className="space-y-4 xl:col-span-5">
-          <div className="lg-glass rounded-2xl p-5 space-y-4">
+          <div className="rounded-xl border border-slate-800 bg-[#0E131B] p-5 space-y-4">
             <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-100">
               <HardDrive className="h-4 w-4 text-sky-400" />
               {isKm ? 'ព័ត៌មានកម្មវិធី & សុវត្ថិភាព' : 'Application Identity & Bundle'}
@@ -353,7 +446,7 @@ export function DesktopPackagerView({ lang }: DesktopPackagerViewProps) {
                   type="text"
                   value={config.productName}
                   onChange={(e) => setConfig((c) => ({ ...c, productName: e.target.value }))}
-                  className="w-full rounded-xl border border-slate-700/80 bg-slate-950/75 px-3 py-2 text-xs text-slate-100 focus:border-sky-400/60 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-700/80 bg-[#090C12] px-3 py-2 text-xs text-slate-100 focus:border-sky-400/60 focus:outline-none"
                 />
               </label>
               <label className="block space-y-1 text-xs">
@@ -362,7 +455,7 @@ export function DesktopPackagerView({ lang }: DesktopPackagerViewProps) {
                   type="text"
                   value={config.version}
                   onChange={(e) => setConfig((c) => ({ ...c, version: e.target.value }))}
-                  className="w-full rounded-xl border border-slate-700/80 bg-slate-950/75 px-3 py-2 font-mono text-xs text-slate-100 focus:border-sky-400/60 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-700/80 bg-[#090C12] px-3 py-2 font-mono text-xs text-slate-100 focus:border-sky-400/60 focus:outline-none"
                 />
               </label>
               <label className="block space-y-1 text-xs sm:col-span-2">
@@ -371,7 +464,7 @@ export function DesktopPackagerView({ lang }: DesktopPackagerViewProps) {
                   type="text"
                   value={config.appId}
                   onChange={(e) => setConfig((c) => ({ ...c, appId: e.target.value }))}
-                  className="w-full rounded-xl border border-slate-700/80 bg-slate-950/75 px-3 py-2 font-mono text-xs text-slate-100 focus:border-sky-400/60 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-700/80 bg-[#090C12] px-3 py-2 font-mono text-xs text-slate-100 focus:border-sky-400/60 focus:outline-none"
                 />
               </label>
               <label className="block space-y-1 text-xs">
@@ -380,7 +473,7 @@ export function DesktopPackagerView({ lang }: DesktopPackagerViewProps) {
                   type="text"
                   value={config.author}
                   onChange={(e) => setConfig((c) => ({ ...c, author: e.target.value }))}
-                  className="w-full rounded-xl border border-slate-700/80 bg-slate-950/75 px-3 py-2 text-xs text-slate-100 focus:border-sky-400/60 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-700/80 bg-[#090C12] px-3 py-2 text-xs text-slate-100 focus:border-sky-400/60 focus:outline-none"
                 />
               </label>
               <label className="block space-y-1 text-xs">
@@ -389,7 +482,7 @@ export function DesktopPackagerView({ lang }: DesktopPackagerViewProps) {
                   type="text"
                   value={config.executableName}
                   onChange={(e) => setConfig((c) => ({ ...c, executableName: e.target.value }))}
-                  className="w-full rounded-xl border border-slate-700/80 bg-slate-950/75 px-3 py-2 font-mono text-xs text-slate-100 focus:border-sky-400/60 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-700/80 bg-[#090C12] px-3 py-2 font-mono text-xs text-slate-100 focus:border-sky-400/60 focus:outline-none"
                 />
               </label>
               <label className="block space-y-1 text-xs sm:col-span-2">
@@ -398,7 +491,7 @@ export function DesktopPackagerView({ lang }: DesktopPackagerViewProps) {
                   type="text"
                   value={config.githubRepo}
                   onChange={(e) => setConfig((c) => ({ ...c, githubRepo: e.target.value }))}
-                  className="w-full rounded-xl border border-slate-700/80 bg-slate-950/75 px-3 py-2 font-mono text-xs text-slate-100 focus:border-sky-400/60 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-700/80 bg-[#090C12] px-3 py-2 font-mono text-xs text-slate-100 focus:border-sky-400/60 focus:outline-none"
                 />
               </label>
             </div>
@@ -434,7 +527,7 @@ export function DesktopPackagerView({ lang }: DesktopPackagerViewProps) {
           </div>
 
           {/* Target Format Selectors */}
-          <div className="lg-glass rounded-2xl p-5 space-y-4">
+          <div className="rounded-xl border border-slate-800 bg-[#0E131B] p-5 space-y-4">
             <h3 className="text-sm font-semibold text-slate-100">
               {isKm ? 'ជ្រើសទម្រង់ឯកសារដំឡើង (Targets)' : 'Installer Target Formats'}
             </h3>
@@ -455,7 +548,7 @@ export function DesktopPackagerView({ lang }: DesktopPackagerViewProps) {
                       className={`rounded-lg border px-3 py-1.5 font-mono text-xs transition-colors ${
                         active
                           ? 'border-emerald-400/55 bg-emerald-500/15 text-emerald-200'
-                          : 'border-slate-700 bg-slate-900/60 text-slate-400 hover:text-slate-200'
+                          : 'border-slate-700 bg-[#090C12] text-slate-400 hover:text-slate-200'
                       }`}
                     >
                       .{t} {t === 'rpm' ? '(Fedora)' : t === 'deb' ? '(Ubuntu)' : ''}
@@ -481,7 +574,7 @@ export function DesktopPackagerView({ lang }: DesktopPackagerViewProps) {
                       className={`rounded-lg border px-3 py-1.5 font-mono text-xs transition-colors ${
                         active
                           ? 'border-sky-400/55 bg-sky-500/15 text-sky-200'
-                          : 'border-slate-700 bg-slate-900/60 text-slate-400 hover:text-slate-200'
+                          : 'border-slate-700 bg-[#090C12] text-slate-400 hover:text-slate-200'
                       }`}
                     >
                       {t === 'nsis' ? 'NSIS Setup .exe' : 'Portable .exe'}
@@ -507,7 +600,7 @@ export function DesktopPackagerView({ lang }: DesktopPackagerViewProps) {
                       className={`rounded-lg border px-3 py-1.5 font-mono text-xs transition-colors ${
                         active
                           ? 'border-cyan-400/55 bg-cyan-500/15 text-cyan-200'
-                          : 'border-slate-700 bg-slate-900/60 text-slate-400 hover:text-slate-200'
+                          : 'border-slate-700 bg-[#090C12] text-slate-400 hover:text-slate-200'
                       }`}
                     >
                       .{t}
@@ -524,7 +617,7 @@ export function DesktopPackagerView({ lang }: DesktopPackagerViewProps) {
                       className={`rounded-lg border px-2.5 py-1.5 font-mono text-[11px] transition-colors ${
                         active
                           ? 'border-indigo-400/55 bg-indigo-500/15 text-indigo-200'
-                          : 'border-slate-700 bg-slate-900/60 text-slate-400 hover:text-slate-200'
+                          : 'border-slate-700 bg-[#090C12] text-slate-400 hover:text-slate-200'
                       }`}
                     >
                       {arch === 'arm64' ? 'arm64 (M1–M4)' : 'x64 (Intel)'}
@@ -537,7 +630,7 @@ export function DesktopPackagerView({ lang }: DesktopPackagerViewProps) {
         </div>
 
         {/* Right: Generated Config & Script Viewer */}
-        <div className="lg-glass flex flex-col rounded-2xl p-5 xl:col-span-7">
+        <div className="rounded-xl border border-slate-800 bg-[#0E131B] flex flex-col p-5 xl:col-span-7">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-100">
               <FileCode2 className="h-4 w-4 text-emerald-300" />

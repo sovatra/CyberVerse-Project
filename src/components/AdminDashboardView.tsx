@@ -217,10 +217,10 @@ export function AdminDashboardView({
     },
     {
       key: 'wifiRecoveryEnabled',
-      labelEn: 'Saved Wi-Fi Recovery Guides',
-      labelKm: 'មគ្គុទ្ទេសក៍ស្វែងរក Wi-Fi ដែលបានរក្សាទុក',
-      descEn: 'Show official OS commands for users to view their own saved Wi-Fi passwords.',
-      descKm: 'បង្ហាញពាក្យបញ្ជា OS ផ្លូវការសម្រាប់មើល Wi-Fi របស់អ្នកប្រើខ្លួនឯង។',
+      labelEn: 'Wi-Fi Encryption & Hygiene Guide',
+      labelKm: 'សវនកម្មសុវត្ថិភាព Wi-Fi & Encryption',
+      descEn: 'Enable read-only Wi-Fi encryption auditing (WPA3/WPA2/WEP) and router hardening checklists.',
+      descKm: 'បើកឧបករណ៍ត្រួតពិនិត្យកម្រិត Encryption Wi-Fi និងបញ្ជីការពារ Router ដោយសុវត្ថិភាព។',
     },
     {
       key: 'maintenanceMode',
@@ -257,7 +257,7 @@ export function AdminDashboardView({
             type="button"
             disabled={loading}
             onClick={() => void loadAll()}
-            className="inline-flex items-center gap-1.5 rounded-md border border-emerald-700/60 bg-[#0B1120] px-3 py-2 text-xs font-medium text-emerald-200 hover:bg-emerald-950/50 disabled:opacity-50 whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 rounded-md border border-emerald-700/60 bg-[#090C12] px-3 py-2 text-xs font-medium text-emerald-200 hover:bg-emerald-950/50 disabled:opacity-50 whitespace-nowrap"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>{isKm ? 'ផ្ទុកឡើងវិញ' : 'Refresh'}</span>
@@ -266,25 +266,25 @@ export function AdminDashboardView({
 
         {/* Summary KPIs */}
         <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className="rounded-lg border border-slate-800/80 bg-[#0B1120] p-3">
+          <div className="rounded-lg border border-slate-800/80 bg-[#090C12] p-3">
             <p className="text-[11px] text-slate-400">{isKm ? 'អ្នកប្រើប្រាស់សរុប' : 'Tracked Users'}</p>
             <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-slate-50">
               {users.length}
             </p>
           </div>
-          <div className="rounded-lg border border-slate-800/80 bg-[#0B1120] p-3">
+          <div className="rounded-lg border border-slate-800/80 bg-[#090C12] p-3">
             <p className="text-[11px] text-slate-400">{isKm ? 'គណនីត្រូវបានផ្អាក' : 'Suspended Accounts'}</p>
             <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-red-400">
               {suspendedCount}
             </p>
           </div>
-          <div className="rounded-lg border border-slate-800/80 bg-[#0B1120] p-3">
+          <div className="rounded-lg border border-slate-800/80 bg-[#090C12] p-3">
             <p className="text-[11px] text-slate-400">{isKm ? 'របាយការណ៍បំពានបើក' : 'Open Abuse Reports'}</p>
             <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-amber-400">
               {openReportsCount}
             </p>
           </div>
-          <div className="rounded-lg border border-slate-800/80 bg-[#0B1120] p-3">
+          <div className="rounded-lg border border-slate-800/80 bg-[#090C12] p-3">
             <p className="text-[11px] text-slate-400">{isKm ? 'ស្ថានភាពប្រព័ន្ធ' : 'System Mode'}</p>
             <p
               className={`mt-1.5 text-sm font-semibold ${
@@ -320,7 +320,7 @@ export function AdminDashboardView({
       <div
         role="tablist"
         aria-label="Admin sections"
-        className="flex flex-wrap gap-1 rounded-lg border border-slate-800/90 bg-[#0E1626] p-1"
+        className="flex flex-wrap gap-1 rounded-xl border border-slate-800 bg-[#0E131B] p-1"
       >
         {(
           [
@@ -352,7 +352,7 @@ export function AdminDashboardView({
 
       {/* TAB 1: Privacy-Respecting Users & Ban/Restore */}
       {tab === 'users' && (
-        <section className="rounded-xl border border-slate-800/90 bg-[#111827] p-5">
+        <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-5">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 pb-4">
             <div>
               <h3 className="font-display text-sm font-semibold text-slate-100">
@@ -369,7 +369,7 @@ export function AdminDashboardView({
               value={userSearch}
               onChange={(e) => setUserSearch(e.target.value)}
               placeholder={isKm ? 'ស្វែងរកអ្នកប្រើ...' : 'Filter users…'}
-              className="w-full max-w-xs rounded-md border border-slate-700 bg-[#0B1120] px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+              className="w-full max-w-xs rounded-md border border-slate-700 bg-[#090C12] px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
             />
           </div>
 
@@ -458,7 +458,7 @@ export function AdminDashboardView({
 
       {/* TAB 2: Global Feature Toggles & Maintenance Mode */}
       {tab === 'features' && (
-        <section className="rounded-xl border border-slate-800/90 bg-[#111827] p-5 space-y-4">
+        <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-5 space-y-4">
           <div className="divide-y divide-slate-800/70">
             {featureRows.map((row) => {
               const checked = draftConfig[row.key];
@@ -491,7 +491,7 @@ export function AdminDashboardView({
                         ? row.danger
                           ? 'border-amber-600/80 bg-amber-950/50 text-amber-200'
                           : 'border-emerald-700/80 bg-emerald-950/40 text-emerald-200'
-                        : 'border-slate-700 bg-[#0B1120] text-slate-400'
+                        : 'border-slate-700 bg-[#090C12] text-slate-400'
                     }`}
                   >
                     {checked ? (isKm ? 'បើក (ON)' : 'Enabled') : isKm ? 'បិទ (OFF)' : 'Disabled'}
@@ -516,7 +516,7 @@ export function AdminDashboardView({
               onChange={(e) =>
                 setDraftConfig((prev) => ({ ...prev, maintenanceMessage: e.target.value }))
               }
-              className="mt-1.5 w-full rounded-md border border-slate-700 bg-[#0B1120] px-3 py-2 text-xs text-slate-100 focus:border-emerald-500 focus:outline-none"
+              className="mt-1.5 w-full rounded-md border border-slate-700 bg-[#090C12] px-3 py-2 text-xs text-slate-100 focus:border-emerald-500 focus:outline-none"
             />
           </div>
 
@@ -536,7 +536,7 @@ export function AdminDashboardView({
 
       {/* TAB 3: Abuse Reports Triage */}
       {tab === 'reports' && (
-        <section className="rounded-xl border border-slate-800/90 bg-[#111827] p-5">
+        <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-5">
           {reports.length === 0 ? (
             <p className="py-10 text-center text-xs text-slate-400">
               {isKm ? 'មិនមានរបាយការណ៍បំពានទេ។' : 'No abuse or security violation reports submitted.'}
@@ -573,7 +573,7 @@ export function AdminDashboardView({
                     <button
                       type="button"
                       onClick={() => void handleTriageReport(rep.id, 'dismissed')}
-                      className="rounded-md border border-slate-700 bg-[#0B1120] px-2.5 py-1 text-xs font-medium text-slate-300 hover:bg-slate-800"
+                      className="rounded-md border border-slate-700 bg-[#090C12] px-2.5 py-1 text-xs font-medium text-slate-300 hover:bg-slate-800"
                     >
                       {isKm ? 'បិទចោល' : 'Dismiss'}
                     </button>
@@ -587,7 +587,7 @@ export function AdminDashboardView({
 
       {/* TAB 4: Immutable Audit Log */}
       {tab === 'audit' && (
-        <section className="rounded-xl border border-slate-800/90 bg-[#111827] p-5">
+        <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-5">
           {logs.length === 0 ? (
             <p className="py-10 text-center text-xs text-slate-400">
               {isKm ? 'មិនទាន់មានសកម្មភាព Admin ទេ។' : 'No admin audit actions recorded yet.'}
@@ -619,7 +619,7 @@ export function AdminDashboardView({
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-md rounded-xl border border-slate-700 bg-[#0E1626] p-5 shadow-2xl">
+          <div className="w-full max-w-md rounded-xl border border-slate-800 bg-[#0E131B] p-5 shadow-2xl">
             <h3 className="font-display text-base font-semibold text-slate-50">
               {pendingAction.nextStatus === 'suspended'
                 ? isKm
@@ -651,13 +651,13 @@ export function AdminDashboardView({
                   ? 'e.g. Repeated abuse / automated scraping'
                   : 'e.g. Issue resolved'
               }
-              className="mt-1 w-full rounded-md border border-slate-700 bg-[#0B1120] px-3 py-2 text-xs text-slate-100 focus:border-emerald-500 focus:outline-none"
+              className="mt-1 w-full rounded-md border border-slate-700 bg-[#090C12] px-3 py-2 text-xs text-slate-100 focus:border-emerald-500 focus:outline-none"
             />
             <div className="mt-5 flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setPendingAction(null)}
-                className="rounded-md border border-slate-700 bg-[#0B1120] px-3.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
+                className="rounded-md border border-slate-700 bg-[#090C12] px-3.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
               >
                 {isKm ? 'បោះបង់' : 'Cancel'}
               </button>

@@ -17,6 +17,7 @@ import {
   Usb,
 } from 'lucide-react';
 import {
+  checkFeaturePolicyAllowed,
   classifyPermissionError,
   requestRealSerialPort,
   requestRealUsbDevice,
@@ -105,6 +106,8 @@ export function UsbDeviceDiagnosticsPanel({
   const webSerialSupported =
     typeof navigator !== 'undefined' &&
     Boolean((navigator as unknown as { serial?: { requestPort?: unknown } }).serial?.requestPort);
+  const usbPolicyBlocked = webUsbSupported && checkFeaturePolicyAllowed('usb') === false;
+  const serialPolicyBlocked = webSerialSupported && checkFeaturePolicyAllowed('serial') === false;
   const isEmbeddedFrame = (() => {
     try {
       return typeof window !== 'undefined' && window.self !== window.top;
@@ -122,52 +125,114 @@ export function UsbDeviceDiagnosticsPanel({
     else setCmdOs('linux');
   }, []);
 
-  // Re-list already paired WebUSB devices if browser supports getDevices()
+  // Re-list already paired WebUSB devices & WebSerial ports and subscribe to live connect/disconnect events
   useEffect(() => {
     let active = true;
+    const nav = navigator as unknown as {
+      usb?: {
+        getDevices?: () => Promise<
+          Array<{
+            vendorId: number;
+            productId: number;
+            productName?: string;
+            manufacturerName?: string;
+          }>
+        >;
+        addEventListener?: (type: string, cb: () => void) => void;
+        removeEventListener?: (type: string, cb: () => void) => void;
+      };
+      serial?: {
+        getPorts?: () => Promise<
+          Array<{
+            getInfo?: () => { usbVendorId?: number; usbProductId?: number };
+          }>
+        >;
+        addEventListener?: (type: string, cb: () => void) => void;
+        removeEventListener?: (type: string, cb: () => void) => void;
+      };
+    };
+
     const loadPaired = async () => {
-      try {
-        const nav = navigator as unknown as {
-          usb?: {
-            getDevices?: () => Promise<
-              Array<{
-                vendorId: number;
-                productId: number;
-                productName?: string;
-                manufacturerName?: string;
-                serialNumber?: string;
-              }>
-            >;
-          };
-        };
-        if (!nav.usb?.getDevices) return;
-        const paired = await nav.usb.getDevices();
-        if (!active || paired.length === 0) return;
-        const mapped: RealConnectedDevice[] = paired.map((d, idx) => {
-          const cls = classifyUsbVidPid(d.vendorId, d.productId, d.productName);
-          const vidHex = `0x${d.vendorId.toString(16).padStart(4, '0').toUpperCase()}`;
-          const pidHex = `0x${d.productId.toString(16).padStart(4, '0').toUpperCase()}`;
-          return {
-            id: `webusb-${vidHex}-${pidHex}-${idx}`,
-            source: 'webusb',
-            vendorIdHex: vidHex,
-            productIdHex: pidHex,
-            vendorName: d.manufacturerName || cls.vendorName,
-            productName: d.productName || cls.deviceHint,
-            osFamily: cls.osFamily,
-            mode: cls.mode,
-            isPhoneOrTablet: cls.isPhoneOrTablet,
-            rawSummary: `WebUSB paired · ${vidHex}:${pidHex}`,
-          };
-        });
-        setWebDevices(mapped);
-      } catch {
-        // Browsers may restrict getDevices inside iframes; stay silent until user clicks.
+      const nextList: RealConnectedDevice[] = [];
+      if (nav.usb?.getDevices) {
+        try {
+          const paired = await nav.usb.getDevices();
+          for (let idx = 0; idx < paired.length; idx += 1) {
+            const d = paired[idx];
+            const cls = classifyUsbVidPid(d.vendorId, d.productId, d.productName);
+            const vidHex = `0x${d.vendorId.toString(16).padStart(4, '0').toUpperCase()}`;
+            const pidHex = `0x${d.productId.toString(16).padStart(4, '0').toUpperCase()}`;
+            nextList.push({
+              id: `webusb-${vidHex}-${pidHex}-${idx}`,
+              source: 'webusb',
+              vendorIdHex: vidHex,
+              productIdHex: pidHex,
+              vendorName: d.manufacturerName || cls.vendorName,
+              productName: d.productName || cls.deviceHint,
+              osFamily: cls.osFamily,
+              mode: cls.mode,
+              isPhoneOrTablet: cls.isPhoneOrTablet,
+              rawSummary: `WebUSB paired · ${vidHex}:${pidHex}`,
+            });
+          }
+        } catch {
+          // Browsers may restrict getDevices inside iframes; stay silent until user clicks.
+        }
+      }
+
+      if (nav.serial?.getPorts) {
+        try {
+          const ports = await nav.serial.getPorts();
+          for (let idx = 0; idx < ports.length; idx += 1) {
+            const info = typeof ports[idx].getInfo === 'function' ? ports[idx].getInfo!() : {};
+            const vidHex =
+              info.usbVendorId !== undefined
+                ? `0x${info.usbVendorId.toString(16).padStart(4, '0').toUpperCase()}`
+                : undefined;
+            const pidHex =
+              info.usbProductId !== undefined
+                ? `0x${info.usbProductId.toString(16).padStart(4, '0').toUpperCase()}`
+                : undefined;
+            const cls = classifyUsbVidPid(info.usbVendorId, info.usbProductId, 'Serial Port');
+            nextList.push({
+              id: `webserial-${vidHex || 'port'}-${pidHex || idx}-${idx}`,
+              source: 'webserial',
+              vendorIdHex: vidHex,
+              productIdHex: pidHex,
+              vendorName: cls.vendorName,
+              productName: vidHex ? `USB Serial (${vidHex}${pidHex ? `:${pidHex}` : ''})` : 'Authorized Serial Port',
+              osFamily: 'serial',
+              mode: 'serial',
+              isPhoneOrTablet: false,
+              rawSummary: `Web Serial paired${vidHex ? ` · ${vidHex}${pidHex ? `:${pidHex}` : ''}` : ''}`,
+            });
+          }
+        } catch {
+          // Ignore blocked contexts.
+        }
+      }
+
+      if (active) {
+        setWebDevices(nextList);
       }
     };
+
+    const handleDeviceChange = () => {
+      void loadPaired();
+    };
+
     void loadPaired();
+    nav.usb?.addEventListener?.('connect', handleDeviceChange);
+    nav.usb?.addEventListener?.('disconnect', handleDeviceChange);
+    nav.serial?.addEventListener?.('connect', handleDeviceChange);
+    nav.serial?.addEventListener?.('disconnect', handleDeviceChange);
+
     return () => {
       active = false;
+      nav.usb?.removeEventListener?.('connect', handleDeviceChange);
+      nav.usb?.removeEventListener?.('disconnect', handleDeviceChange);
+      nav.serial?.removeEventListener?.('connect', handleDeviceChange);
+      nav.serial?.removeEventListener?.('disconnect', handleDeviceChange);
     };
   }, []);
 
@@ -356,7 +421,7 @@ export function UsbDeviceDiagnosticsPanel({
   return (
     <div className="space-y-5">
       {/* Connection Actions */}
-      <section className="rounded-lg border border-slate-800/90 bg-[#111827] p-5">
+      <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-5">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="max-w-2xl">
             <div className="flex items-center gap-2 text-slate-100">
@@ -393,7 +458,7 @@ export function UsbDeviceDiagnosticsPanel({
               type="button"
               disabled={connectingSerial}
               onClick={() => void handleConnectSerial()}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-slate-700 bg-[#0B1120] px-3 py-2 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-slate-700 bg-[#090C12] px-3 py-2 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800 disabled:opacity-50"
             >
               <Cable className="h-3.5 w-3.5" />
               <span>{isKm ? 'ភ្ជាប់ Serial / COM' : 'Serial Port'}</span>
@@ -403,7 +468,7 @@ export function UsbDeviceDiagnosticsPanel({
               type="button"
               disabled={scanningHost}
               onClick={() => void handleScanHostUsb()}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-slate-700 bg-[#0B1120] px-3 py-2 text-xs font-medium text-slate-200 transition-colors hover:border-sky-500/50 hover:text-sky-300 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-slate-700 bg-[#090C12] px-3 py-2 text-xs font-medium text-slate-200 transition-colors hover:border-sky-500/50 hover:text-sky-300 disabled:opacity-50"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${scanningHost ? 'animate-spin' : ''}`} />
               <span>{isKm ? 'ស្កេន USB / ADB / iOS' : 'Scan Local USB / ADB'}</span>
@@ -415,15 +480,39 @@ export function UsbDeviceDiagnosticsPanel({
         <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-slate-800/80 pt-3 text-xs text-slate-400">
           <span>
             WebUSB:{' '}
-            <strong className={webUsbSupported ? 'text-emerald-400' : 'text-amber-400'}>
-              {webUsbSupported ? (isKm ? 'គាំទ្រ' : 'Ready') : isKm ? 'មិនគាំទ្រ' : 'Unavailable'}
+            <strong
+              className={
+                usbPolicyBlocked
+                  ? 'text-red-400'
+                  : webUsbSupported
+                    ? 'text-emerald-400'
+                    : 'text-amber-400'
+              }
+            >
+              {usbPolicyBlocked
+                ? isKm ? 'បិទដោយ Policy' : 'Policy Blocked'
+                : webUsbSupported
+                  ? isKm ? 'គាំទ្រ' : 'Ready'
+                  : isKm ? 'មិនគាំទ្រ' : 'Unavailable'}
             </strong>
           </span>
           <span aria-hidden="true" className="text-slate-700">·</span>
           <span>
             Web Serial:{' '}
-            <strong className={webSerialSupported ? 'text-emerald-400' : 'text-amber-400'}>
-              {webSerialSupported ? (isKm ? 'គាំទ្រ' : 'Ready') : isKm ? 'មិនគាំទ្រ' : 'Unavailable'}
+            <strong
+              className={
+                serialPolicyBlocked
+                  ? 'text-red-400'
+                  : webSerialSupported
+                    ? 'text-emerald-400'
+                    : 'text-amber-400'
+              }
+            >
+              {serialPolicyBlocked
+                ? isKm ? 'បិទដោយ Policy' : 'Policy Blocked'
+                : webSerialSupported
+                  ? isKm ? 'គាំទ្រ' : 'Ready'
+                  : isKm ? 'មិនគាំទ្រ' : 'Unavailable'}
             </strong>
           </span>
           {isEmbeddedFrame && (
@@ -490,7 +579,7 @@ export function UsbDeviceDiagnosticsPanel({
 
       {/* Detected Real Issues */}
       {issues.length > 0 && (
-        <section className="rounded-lg border border-slate-800/90 bg-[#111827] p-5">
+        <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-5">
           <div className="flex items-center gap-2 text-slate-100">
             <ShieldAlert className="h-4 w-4 text-amber-400" />
             <h4 className="font-display text-sm font-semibold">
@@ -529,14 +618,19 @@ export function UsbDeviceDiagnosticsPanel({
       )}
 
       {/* Connected Devices Table */}
-      <section className="rounded-lg border border-slate-800/90 bg-[#111827]">
+      <section className="rounded-xl border border-slate-800 bg-[#0E131B]">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 px-5 py-3.5">
           <h4 className="font-display text-sm font-semibold text-slate-100">
             {isKm ? `ឧបករណ៍ដែលបានភ្ជាប់ពិត (${allDevices.length})` : `Connected Hardware Devices (${allDevices.length})`}
           </h4>
           {toolsAvailable && (
             <span className="font-mono text-[11px] text-slate-500">
-              adb: {toolsAvailable.adb ? 'ok' : 'missing'} · idevice: {toolsAvailable.ideviceInfo ? 'ok' : 'missing'}
+              adb: {toolsAvailable.adb ? 'ok' : 'missing'}
+              {' · '}fastboot: {toolsAvailable.fastboot ? 'ok' : 'missing'}
+              {' · '}idevice: {toolsAvailable.ideviceInfo ? 'ok' : 'missing'}
+              {typeof toolsAvailable.usbmuxd === 'boolean'
+                ? ` · usbmuxd: ${toolsAvailable.usbmuxd ? 'running' : 'stopped'}`
+                : ''}
             </span>
           )}
         </div>
@@ -616,7 +710,7 @@ export function UsbDeviceDiagnosticsPanel({
                     <button
                       type="button"
                       onClick={() => handleSaveToAudit(dev)}
-                      className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-slate-700 bg-[#0B1120] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:border-emerald-500/50 hover:text-emerald-300"
+                      className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-slate-700 bg-[#090C12] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:border-emerald-500/50 hover:text-emerald-300"
                     >
                       <Plus className="h-3.5 w-3.5" />
                       <span>{isKm ? 'បញ្ចូលក្នុងបញ្ជី' : 'Track Device'}</span>
@@ -646,7 +740,7 @@ export function UsbDeviceDiagnosticsPanel({
       </section>
 
       {/* One-Line Real Host Diagnostic Commands (Works on Any PC) */}
-      <section className="rounded-lg border border-slate-800/90 bg-[#111827] p-5">
+      <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="flex items-center gap-2 text-slate-100">

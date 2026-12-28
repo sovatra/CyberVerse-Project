@@ -63,11 +63,11 @@ export function DiagnosticImporterCard({ lang }: { lang: Language }) {
   };
 
   return (
-    <section className="lg-glass rounded-[22px] p-5 sm:p-6">
+    <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-5 sm:p-6">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
         <div>
           <h3 className="flex items-center gap-2 font-display text-base font-semibold text-slate-100">
-            <FileJson className="h-4 w-4 text-sky-400" />
+            <FileJson className="h-4 w-4 text-cyan-400" />
             <span>
               {isKm
                 ? 'ស្ពានពិនិត្យម៉ាស៊ីនពិត (Script → Import JSON)'
@@ -81,7 +81,7 @@ export function DiagnosticImporterCard({ lang }: { lang: Language }) {
           </p>
         </div>
 
-        <div className="inline-flex rounded-xl border border-white/10 bg-slate-950/35 p-0.5 shrink-0">
+        <div className="inline-flex rounded-xl border border-slate-800 bg-[#090C12] p-0.5 shrink-0">
           {([
             { id: 'windows', label: 'Win PS' },
             { id: 'linux', label: 'Linux Bash' },
@@ -94,7 +94,7 @@ export function DiagnosticImporterCard({ lang }: { lang: Language }) {
               aria-pressed={os === item.id}
               className={`rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
                 os === item.id
-                  ? 'bg-sky-500/20 text-sky-300'
+                  ? 'bg-cyan-500/20 text-cyan-300'
                   : 'text-slate-400 hover:text-slate-100'
               }`}
             >
@@ -105,7 +105,7 @@ export function DiagnosticImporterCard({ lang }: { lang: Language }) {
       </div>
 
       {/* Script Preview & Actions */}
-      <div className="mt-4 lg-glass-subtle rounded-2xl p-3.5">
+      <div className="mt-4 rounded-xl border border-slate-800 bg-[#090C12] p-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5">
           <span className="font-mono text-[11px] text-slate-400">
             {activeScript.fileName} · {isKm ? activeScript.runHintKm : activeScript.runHintEn}
@@ -114,7 +114,7 @@ export function DiagnosticImporterCard({ lang }: { lang: Language }) {
             <button
               type="button"
               onClick={() => void handleCopyScript()}
-              className="lg-glass-button inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11px] font-medium text-slate-100 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900/80 px-2.5 py-1.5 text-[11px] font-medium text-slate-100 hover:border-cyan-400/50 hover:text-cyan-300 whitespace-nowrap"
             >
               {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
               <span>{copied ? (isKm ? 'បានចម្លង' : 'Copied') : isKm ? 'ចម្លង Script' : 'Copy Script'}</span>
@@ -122,22 +122,22 @@ export function DiagnosticImporterCard({ lang }: { lang: Language }) {
             <button
               type="button"
               onClick={handleDownloadScript}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500 px-2.5 py-1.5 text-[11px] font-semibold text-slate-950 hover:bg-sky-400 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-400 px-2.5 py-1.5 text-[11px] font-semibold text-slate-950 hover:bg-cyan-300 whitespace-nowrap"
             >
               <Download className="h-3.5 w-3.5" />
               <span>{isKm ? 'ទាញយក Script' : 'Download'}</span>
             </button>
           </div>
         </div>
-        <pre className="max-h-40 overflow-auto whitespace-pre rounded-xl bg-slate-950/55 p-3 font-mono text-[11px] text-sky-300">
+        <pre className="max-h-40 overflow-auto whitespace-pre rounded-lg border border-slate-800/80 bg-[#06080D] p-3 font-mono text-[11px] text-cyan-300">
           {activeScript.code}
         </pre>
       </div>
 
       {/* Import Controls */}
       <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
-        <label className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-2xl border border-dashed border-sky-400/40 bg-sky-500/5 px-4 py-3 text-xs font-medium text-slate-100 transition-colors hover:bg-sky-500/10">
-          <Upload className="h-4 w-4 text-sky-400 shrink-0" />
+        <label className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-cyan-400/40 bg-cyan-500/5 px-4 py-3 text-xs font-medium text-slate-100 transition-colors hover:bg-cyan-500/10">
+          <Upload className="h-4 w-4 text-cyan-400 shrink-0" />
           <span>
             {isKm ? 'Import ឯកសារ cyberverse-report.json' : 'Import cyberverse-report.json'}
           </span>
@@ -154,7 +154,7 @@ export function DiagnosticImporterCard({ lang }: { lang: Language }) {
             setError(null);
             setReport(SAMPLE_DIAGNOSTIC_REPORT);
           }}
-          className="lg-glass-button rounded-xl px-3.5 py-2.5 text-xs font-medium text-slate-200 whitespace-nowrap"
+          className="rounded-xl border border-slate-700 bg-[#090C12] hover:bg-slate-800 px-3.5 py-2.5 text-xs font-medium text-slate-200 whitespace-nowrap"
         >
           {isKm ? 'សាកល្បង Sample Preview' : 'Load Sample Preview'}
         </button>
@@ -163,7 +163,7 @@ export function DiagnosticImporterCard({ lang }: { lang: Language }) {
             type="button"
             onClick={() => setReport(null)}
             aria-label={isKm ? 'សម្អាតរបាយការណ៍' : 'Clear imported report'}
-            className="lg-glass-button inline-flex items-center justify-center gap-1 rounded-xl px-3 py-2.5 text-xs text-slate-300 hover:text-red-400 whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-1 rounded-xl border border-slate-700 bg-[#090C12] hover:bg-slate-800 px-3 py-2.5 text-xs text-slate-300 hover:text-red-400 whitespace-nowrap"
           >
             <Trash2 className="h-3.5 w-3.5" />
             <span>{isKm ? 'សម្អាត' : 'Clear'}</span>
@@ -176,16 +176,16 @@ export function DiagnosticImporterCard({ lang }: { lang: Language }) {
       {report && (
         <div className="mt-5 space-y-4 border-t border-slate-700/40 pt-5">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="lg-glass-subtle rounded-2xl p-3">
+            <div className="rounded-xl border border-slate-800 bg-[#090C12] p-3">
               <p className="flex items-center gap-1.5 text-[11px] text-slate-400">
-                <Laptop className="h-3.5 w-3.5 text-sky-400" />
+                <Laptop className="h-3.5 w-3.5 text-cyan-400" />
                 <span>{isKm ? 'ម៉ាស៊ីន / OS' : 'Host & OS'}</span>
               </p>
               <p className="mt-1 truncate text-xs font-semibold text-slate-100">{report.hostname}</p>
               <p className="truncate text-[11px] text-slate-400">{report.osName}</p>
             </div>
 
-            <div className="lg-glass-subtle rounded-2xl p-3">
+            <div className="rounded-xl border border-slate-800 bg-[#090C12] p-3">
               <p className="text-[11px] text-slate-400">CPU / RAM</p>
               <p className="mt-1 font-mono text-xs font-semibold tabular-nums text-slate-100">
                 {report.cpuCount} Threads · {report.ramTotalGb} GB
@@ -195,9 +195,9 @@ export function DiagnosticImporterCard({ lang }: { lang: Language }) {
               </p>
             </div>
 
-            <div className="lg-glass-subtle rounded-2xl p-3">
+            <div className="rounded-xl border border-slate-800 bg-[#090C12] p-3">
               <p className="flex items-center gap-1.5 text-[11px] text-slate-400">
-                <HardDrive className="h-3.5 w-3.5 text-sky-400" />
+                <HardDrive className="h-3.5 w-3.5 text-cyan-400" />
                 <span>{isKm ? 'ទំហំ Disk ទំនេរ' : 'Disk Free'}</span>
               </p>
               <p className="mt-1 font-mono text-xs font-semibold tabular-nums text-slate-100">
@@ -208,7 +208,7 @@ export function DiagnosticImporterCard({ lang }: { lang: Language }) {
               </p>
             </div>
 
-            <div className="lg-glass-subtle rounded-2xl p-3">
+            <div className="rounded-xl border border-slate-800 bg-[#090C12] p-3">
               <p className="text-[11px] text-slate-400">Firewall</p>
               <p
                 className={`mt-1 flex items-center gap-1.5 text-xs font-semibold ${
@@ -245,7 +245,7 @@ export function DiagnosticImporterCard({ lang }: { lang: Language }) {
           </div>
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <div className="lg-glass-subtle rounded-2xl p-3.5">
+            <div className="rounded-xl border border-slate-800 bg-[#090C12] p-3.5">
               <h4 className="text-xs font-semibold text-slate-100">
                 {isKm ? 'កម្មវិធីស៊ី RAM ខ្ពស់' : 'Top Memory Processes'}
               </h4>
@@ -270,7 +270,7 @@ export function DiagnosticImporterCard({ lang }: { lang: Language }) {
                         <tr key={`${proc.pid}-${proc.name}`}>
                           <td className="py-1.5 pr-2 font-mono text-slate-200">{proc.name}</td>
                           <td className="py-1.5 pr-2 font-mono tabular-nums text-slate-400">{proc.pid}</td>
-                          <td className="py-1.5 font-mono tabular-nums text-sky-400">{proc.memoryMb}</td>
+                          <td className="py-1.5 font-mono tabular-nums text-cyan-400">{proc.memoryMb}</td>
                         </tr>
                       ))
                     )}
@@ -279,7 +279,7 @@ export function DiagnosticImporterCard({ lang }: { lang: Language }) {
               </div>
             </div>
 
-            <div className="lg-glass-subtle rounded-2xl p-3.5">
+            <div className="rounded-xl border border-slate-800 bg-[#090C12] p-3.5">
               <h4 className="text-xs font-semibold text-slate-100">
                 {isKm ? 'ច្រក TCP កំពុងបើក (Listening Ports)' : 'Listening TCP Ports'}
               </h4>

@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Minus, Plus, RotateCcw } from 'lucide-react';
-import { getAlbedoCanvasForStyle } from '../lib/earthTextures';
+import { getAlbedoCanvasForStyle, getBakedEarthTextures } from '../lib/earthTextures';
 import { findCountryAtLatLon } from '../lib/worldAtlas';
 import {
+  computeSubsolarPoint,
+  computeTerminatorCurve,
   equirectToMapXY,
   mapXYToLatLon,
   sampleGreatCircleLatLon,
@@ -24,7 +26,7 @@ interface RealWorldMap2DProps {
   arcs: GlobeArcLink[];
   surfaceStyle: EarthSurfaceStyle;
   animate: boolean;
-  heightPx: number;
+  heightPx: number | 'fill';
   focusTarget?: { lat: number; lon: number; key: string } | null;
   calloutText?: string | null;
   calloutLatLon?: { lat: number; lon: number } | null;
@@ -35,6 +37,7 @@ interface RealWorldMap2DProps {
   zoomOutLabel?: string;
   resetLabel?: string;
   showHeatmap?: boolean;
+  showDayNight?: boolean;
   heatHotspots?: HeatHotspot[];
   continentMetrics?: ContinentHeatMetric[];
   highlightContinent?: ContinentId | null;
@@ -58,6 +61,7 @@ export function RealWorldMap2D({
   zoomOutLabel = 'Zoom out',
   resetLabel = 'Reset map view',
   showHeatmap = false,
+  showDayNight = true,
   heatHotspots = [],
   continentMetrics = [],
   highlightContinent = null,
@@ -92,6 +96,7 @@ export function RealWorldMap2D({
     calloutAccent,
     onSelectNode,
     showHeatmap,
+    showDayNight,
     heatHotspots,
     continentMetrics,
     highlightContinent,
@@ -106,6 +111,7 @@ export function RealWorldMap2D({
     calloutAccent,
     onSelectNode,
     showHeatmap,
+    showDayNight,
     heatHotspots,
     continentMetrics,
     highlightContinent,
@@ -145,6 +151,7 @@ export function RealWorldMap2D({
     calloutText,
     calloutLatLon,
     showHeatmap,
+    showDayNight,
     heatHotspots,
     continentMetrics,
     highlightContinent,
@@ -159,12 +166,15 @@ export function RealWorldMap2D({
 
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let width = 640;
-    let height = heightPx;
+    let height = typeof heightPx === 'number' ? heightPx : 680;
 
     const resize = () => {
       const rect = container.getBoundingClientRect();
       width = Math.max(260, Math.floor(rect.width));
-      height = heightPx;
+      height =
+        heightPx === 'fill'
+          ? Math.max(320, Math.floor(rect.height || window.innerHeight || 680))
+          : heightPx;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = width * dpr;
       canvas.height = height * dpr;
@@ -186,6 +196,20 @@ export function RealWorldMap2D({
     const projectToScreen = (lat: number, lon: number, tf: ReturnType<typeof getMapTransform>) => {
       const pt = equirectToMapXY(lat, lon, tf.mapW, tf.mapH);
       return { x: tf.originX + pt.x, y: tf.originY + pt.y };
+    };
+
+    // Unwrapped projection preserving lon=-180 at left edge and lon=+180 at right edge
+    const projectToScreenRaw = (
+      lat: number,
+      lon: number,
+      tf: ReturnType<typeof getMapTransform>
+    ) => {
+      const clampedLat = Math.max(-90, Math.min(90, lat));
+      const clampedLon = Math.max(-180, Math.min(180, lon));
+      return {
+        x: tf.originX + ((clampedLon + 180) / 360) * tf.mapW,
+        y: tf.originY + ((90 - clampedLat) / 180) * tf.mapH,
+      };
     };
 
     let rafId = 0;
@@ -212,22 +236,77 @@ export function RealWorldMap2D({
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(mapImg, tf.originX, tf.originY, tf.mapW, tf.mapH);
 
+      // Real-time astronomical day/night solar terminator overlay + night city lights
+      if (propsRef.current.showDayNight) {
+        const sub = computeSubsolarPoint(new Date());
+        const curve = computeTerminatorCurve(sub.lat, sub.lon, 120);
+        // If sun is in the Southern Hemisphere (sub.lat < 0), north pole is in darkness
+        const nightPoleLat = sub.lat < 0 ? 90 : -90;
+        const baked = getBakedEarthTextures();
+
+        ctx.save();
+        ctx.beginPath();
+        const first = projectToScreenRaw(curve[0].lat, curve[0].lon, tf);
+        ctx.moveTo(first.x, first.y);
+        for (let i = 1; i < curve.length; i += 1) {
+          const p = projectToScreenRaw(curve[i].lat, curve[i].lon, tf);
+          ctx.lineTo(p.x, p.y);
+        }
+        const poleRight = projectToScreenRaw(nightPoleLat, 180, tf);
+        const poleLeft = projectToScreenRaw(nightPoleLat, -180, tf);
+        ctx.lineTo(poleRight.x, poleRight.y);
+        ctx.lineTo(poleLeft.x, poleLeft.y);
+        ctx.closePath();
+
+        // Shade night hemisphere cleanly
+        ctx.fillStyle = style === 'satellite' ? 'rgba(3, 8, 22, 0.56)' : 'rgba(2, 6, 16, 0.44)';
+        ctx.fill();
+
+        // Reveal golden city lights strictly inside the night hemisphere
+        ctx.save();
+        ctx.clip();
+        ctx.globalCompositeOperation = 'screen';
+        ctx.globalAlpha = style === 'satellite' ? 0.92 : 0.72;
+        ctx.drawImage(baked.nightLights, tf.originX, tf.originY, tf.mapW, tf.mapH);
+        ctx.restore();
+
+        // Two-pass feathered twilight glow along terminator arc (open curve, never closed)
+        ctx.beginPath();
+        ctx.moveTo(first.x, first.y);
+        for (let i = 1; i < curve.length; i += 1) {
+          const p = projectToScreenRaw(curve[i].lat, curve[i].lon, tf);
+          ctx.lineTo(p.x, p.y);
+        }
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle =
+          style === 'satellite' ? 'rgba(251, 146, 60, 0.14)' : 'rgba(56, 189, 248, 0.12)';
+        ctx.lineWidth = 10;
+        ctx.stroke();
+
+        ctx.strokeStyle =
+          style === 'satellite' ? 'rgba(253, 186, 116, 0.34)' : 'rgba(56, 189, 248, 0.28)';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.restore();
+      }
+
       // Subtle latitude / longitude graticule lines
       ctx.save();
       ctx.strokeStyle =
         style === 'satellite' ? 'rgba(186, 230, 253, 0.14)' : 'rgba(56, 189, 248, 0.16)';
       ctx.lineWidth = 0.75;
       for (let lon = -150; lon <= 150; lon += 30) {
-        const a = projectToScreen(85, lon, tf);
-        const b = projectToScreen(-85, lon, tf);
+        const a = projectToScreenRaw(85, lon, tf);
+        const b = projectToScreenRaw(-85, lon, tf);
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(b.x, b.y);
         ctx.stroke();
       }
       for (let lat = -60; lat <= 60; lat += 30) {
-        const a = projectToScreen(lat, -180, tf);
-        const b = projectToScreen(lat, 180, tf);
+        const a = projectToScreenRaw(lat, -180, tf);
+        const b = projectToScreenRaw(lat, 180, tf);
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(b.x, b.y);
@@ -237,8 +316,8 @@ export function RealWorldMap2D({
       ctx.strokeStyle =
         style === 'satellite' ? 'rgba(224, 242, 254, 0.24)' : 'rgba(56, 189, 248, 0.28)';
       ctx.setLineDash([4, 5]);
-      const eqA = projectToScreen(0, -180, tf);
-      const eqB = projectToScreen(0, 180, tf);
+      const eqA = projectToScreenRaw(0, -180, tf);
+      const eqB = projectToScreenRaw(0, 180, tf);
       ctx.beginPath();
       ctx.moveTo(eqA.x, eqA.y);
       ctx.lineTo(eqB.x, eqB.y);
@@ -378,13 +457,23 @@ export function RealWorldMap2D({
         }
         ctx.globalAlpha = 1;
 
-        // Traveling encrypted packet
+        // Traveling encrypted packet with soft halo
         const ptIdx = Math.min(samples.length - 1, Math.floor(((phase + idx * 0.17) % 1) * samples.length));
         const pkt = samples[ptIdx];
         if (pkt) {
           const pp = projectToScreen(pkt.lat, pkt.lon, tf);
+          const haloR = arc.highlighted ? 7.5 : 5.2;
+          const halo = ctx.createRadialGradient(pp.x, pp.y, 0.5, pp.x, pp.y, haloR);
+          halo.addColorStop(0, 'rgba(255,255,255,0.9)');
+          halo.addColorStop(0.45, arc.color);
+          halo.addColorStop(1, 'rgba(56,189,248,0)');
+          ctx.fillStyle = halo;
           ctx.beginPath();
-          ctx.arc(pp.x, pp.y, arc.highlighted ? 3.5 : 2.5, 0, Math.PI * 2);
+          ctx.arc(pp.x, pp.y, haloR, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.beginPath();
+          ctx.arc(pp.x, pp.y, arc.highlighted ? 2.6 : 1.9, 0, Math.PI * 2);
           ctx.fillStyle = '#FFFFFF';
           ctx.fill();
         }
@@ -437,6 +526,20 @@ export function RealWorldMap2D({
         ctx.textBaseline = 'middle';
         ctx.fillText(cText, bx + 7, by + bh / 2 + 0.5);
       }
+
+      // Subtle atmospheric edge vignette framing
+      const vig = ctx.createRadialGradient(
+        width * 0.5,
+        height * 0.5,
+        Math.min(width, height) * 0.36,
+        width * 0.5,
+        height * 0.5,
+        Math.max(width, height) * 0.72
+      );
+      vig.addColorStop(0, 'rgba(2, 6, 16, 0)');
+      vig.addColorStop(1, 'rgba(2, 6, 16, 0.34)');
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, width, height);
     };
 
     const tick = (now: number) => {
@@ -495,13 +598,14 @@ export function RealWorldMap2D({
   const screenToLatLon = (clientX: number, clientY: number) => {
     const rect = canvasRef.current?.getBoundingClientRect();
     if (!rect) return null;
+    const curHeight = rect.height || (typeof heightPx === 'number' ? heightPx : 680);
     const sx = clientX - rect.left;
     const sy = clientY - rect.top;
-    const baseScale = Math.max(rect.width / 2, heightPx);
+    const baseScale = Math.max(rect.width / 2, curHeight);
     const mapW = baseScale * 2 * viewRef.current.zoom;
     const mapH = baseScale * viewRef.current.zoom;
     const originX = rect.width / 2 - mapW / 2 + viewRef.current.panX * mapW;
-    const originY = heightPx / 2 - mapH / 2 + viewRef.current.panY * mapH;
+    const originY = curHeight / 2 - mapH / 2 + viewRef.current.panY * mapH;
     const mx = sx - originX;
     const my = sy - originY;
     if (mx < 0 || mx > mapW || my < 0 || my > mapH) return null;
@@ -526,7 +630,8 @@ export function RealWorldMap2D({
       viewRef.current.lastX = e.clientX;
       viewRef.current.lastY = e.clientY;
 
-      const baseScale = Math.max(rect.width / 2, heightPx);
+      const curHeight = rect.height || (typeof heightPx === 'number' ? heightPx : 680);
+      const baseScale = Math.max(rect.width / 2, curHeight);
       const mapW = baseScale * 2 * viewRef.current.zoom;
       const mapH = baseScale * viewRef.current.zoom;
       const clamped = clampPan(
@@ -561,13 +666,14 @@ export function RealWorldMap2D({
 
     if (wasClick && propsRef.current.onSelectNode && canvasRef.current) {
       const rect = canvasRef.current.getBoundingClientRect();
+      const curHeight = rect.height || (typeof heightPx === 'number' ? heightPx : 680);
       const sx = e.clientX - rect.left;
       const sy = e.clientY - rect.top;
-      const baseScale = Math.max(rect.width / 2, heightPx);
+      const baseScale = Math.max(rect.width / 2, curHeight);
       const mapW = baseScale * 2 * viewRef.current.zoom;
       const mapH = baseScale * viewRef.current.zoom;
       const originX = rect.width / 2 - mapW / 2 + viewRef.current.panX * mapW;
-      const originY = heightPx / 2 - mapH / 2 + viewRef.current.panY * mapH;
+      const originY = curHeight / 2 - mapH / 2 + viewRef.current.panY * mapH;
 
       let closestId: string | null = null;
       let closestDist = 20;
@@ -596,7 +702,7 @@ export function RealWorldMap2D({
   return (
     <div
       ref={containerRef}
-      style={{ height: `${heightPx}px` }}
+      style={{ height: heightPx === 'fill' ? '100%' : `${heightPx}px` }}
       className="relative w-full overflow-hidden bg-[#060D1A]"
       data-testid="real-world-map-2d"
     >

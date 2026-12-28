@@ -1,5 +1,4 @@
 import { escapeCsvCell } from './incidentResponse';
-import { analyzePasswordStrength } from './securityUtilities';
 
 export type WifiOsTarget = 'windows' | 'macos' | 'linux' | 'android' | 'ios';
 
@@ -8,7 +7,7 @@ export interface SavedWifiEntry {
   ssid: string;
   security: string;
   password: string;
-  sourceFormat: 'windows-netsh' | 'macos-security' | 'linux-nmcli' | 'wifi-qr' | 'generic';
+  sourceFormat: 'windows-netsh' | 'macos-airport' | 'linux-nmcli' | 'wifi-qr' | 'generic';
   strengthScore: number;
   strengthLabel: string;
   warning: string | null;
@@ -23,37 +22,35 @@ export interface WifiRecoveryGuide {
   commands: Array<{ titleEn: string; titleKm: string; command: string }>;
 }
 
+/**
+ * Safe read-only OS Wi-Fi encryption & posture guides.
+ * Never includes plaintext credential-dumping commands.
+ */
 export const WIFI_RECOVERY_GUIDES: WifiRecoveryGuide[] = [
   {
     os: 'windows',
     label: 'Windows 10/11',
     labelKm: 'Windows 10/11',
     stepsEn: [
-      'Open Command Prompt (cmd) or PowerShell as Administrator on your own PC.',
-      'Run the list command to see every saved Wi-Fi profile name.',
-      'Run the reveal command (or batch command) and paste the output into the local parser below.',
+      'Open Settings → Network & Internet → Wi-Fi → Manage known networks to review saved SSIDs.',
+      'To verify your own active network encryption (WPA2/WPA3), run the safe read-only command below.',
+      'If you legitimately need to view your own network key, use Windows Settings → Wi-Fi properties (protected by your login).',
     ],
     stepsKm: [
-      'បើក Command Prompt (cmd) ឬ PowerShell (Run as Administrator) លើកុំព្យូទ័ររបស់អ្នក។',
-      'ដំណើរការពាក្យបញ្ជាទី១ ដើម្បីមើលឈ្មោះ Wi-Fi ដែលធ្លាប់ភ្ជាប់ទាំងអស់។',
-      'ដំណើរការពាក្យបញ្ជាទី២ ហើយ Paste លទ្ធផលចូលក្នុងប្រអប់វិភាគខាងក្រោម។',
+      'បើក Settings → Network & Internet → Wi-Fi → Manage known networks ដើម្បីពិនិត្យបញ្ជី Wi-Fi ដែលបានរក្សាទុក។',
+      'ដើម្បីឆែកប្រភេទ Encryption (WPA2/WPA3) និងល្បឿនភ្ជាប់ សូមរត់ពាក្យបញ្ជាអាន-តែ-ប៉ុណ្ណោះខាងក្រោម។',
+      'បើអ្នកជាម្ចាស់ និងភ្លេចលេខសម្ងាត់ខ្លួនឯង សូមមើលតាម Windows Settings → Wi-Fi Properties (ការពារដោយគណនីរបស់អ្នក)។',
     ],
     commands: [
       {
-        titleEn: 'List all saved Wi-Fi profiles',
-        titleKm: 'បង្ហាញឈ្មោះ Wi-Fi ទាំងអស់ដែលធ្លាប់ភ្ជាប់',
+        titleEn: 'Inspect active Wi-Fi encryption, signal & link speed (read-only)',
+        titleKm: 'ពិនិត្យប្រភេទ Encryption, កម្រិត Signal និងល្បឿន Wi-Fi (Read-only)',
+        command: 'netsh wlan show interfaces',
+      },
+      {
+        titleEn: 'List saved network profile names only (no keys)',
+        titleKm: 'បង្ហាញតែឈ្មោះបណ្តាញ Wi-Fi ដែលបានរក្សាទុក (គ្មានពាក្យសម្ងាត់)',
         command: 'netsh wlan show profiles',
-      },
-      {
-        titleEn: 'Reveal password for one Wi-Fi network',
-        titleKm: 'បង្ហាញពាក្យសម្ងាត់ Wi-Fi មួយ',
-        command: 'netsh wlan show profile name="YOUR_WIFI_NAME" key=clear',
-      },
-      {
-        titleEn: 'Show all saved Wi-Fi passwords (PowerShell)',
-        titleKm: 'បង្ហាញពាក្យសម្ងាត់ Wi-Fi ទាំងអស់ (PowerShell)',
-        command:
-          '(netsh wlan show profiles) | Select-String "All User Profile" | ForEach-Object { $n = ($_ -split ":")[1].Trim(); netsh wlan show profile name="$n" key=clear }',
       },
     ],
   },
@@ -62,25 +59,25 @@ export const WIFI_RECOVERY_GUIDES: WifiRecoveryGuide[] = [
     label: 'macOS',
     labelKm: 'macOS',
     stepsEn: [
-      'Open Terminal on your Mac (or System Settings → Wi-Fi → ⋯ → Copy Password).',
-      'Run the security command below and enter your Mac login password when prompted.',
-      'Paste the output below to audit password strength or generate a sharing QR string.',
+      'Open System Settings → Wi-Fi to inspect known networks and verify WPA2/WPA3 protection.',
+      'Manage your own credentials securely inside System Settings or the Apple Passwords app (protected by Touch ID / login).',
+      'Run the read-only command below to inspect your active Wi-Fi interface name and network.',
     ],
     stepsKm: [
-      'បើក Terminal លើ Mac (ឬចូល System Settings → Wi-Fi → ⋯ → Copy Password)។',
-      'ដំណើរការពាក្យបញ្ជាខាងក្រោម និងវាយលេខសម្ងាត់ចូល Mac របស់អ្នក។',
-      'Paste លទ្ធផលខាងក្រោមដើម្បីពិនិត្យកម្រិតសុវត្ថិភាពពាក្យសម្ងាត់។',
+      'បើក System Settings → Wi-Fi ដើម្បីពិនិត្យបញ្ជីបណ្តាញ និងកម្រិតការពារ WPA2/WPA3។',
+      'គ្រប់គ្រងពាក្យសម្ងាត់របស់អ្នកផ្ទាល់ដោយសុវត្ថិភាពក្នុង System Settings ឬកម្មវិធី Passwords (Touch ID)។',
+      'រត់ពាក្យបញ្ជាអាន-តែ-ប៉ុណ្ណោះខាងក្រោមដើម្បីពិនិត្យបណ្តាញ Wi-Fi ដែលកំពុងភ្ជាប់។',
     ],
     commands: [
       {
-        titleEn: 'List preferred saved Wi-Fi networks',
-        titleKm: 'បង្ហាញបញ្ជី Wi-Fi ដែលបានរក្សាទុក',
+        titleEn: 'List preferred wireless network names only (no keys)',
+        titleKm: 'បង្ហាញតែឈ្មោះបណ្តាញ Wi-Fi (គ្មានពាក្យសម្ងាត់)',
         command: 'networksetup -listpreferredwirelessnetworks en0',
       },
       {
-        titleEn: 'Reveal password from Keychain',
-        titleKm: 'បង្ហាញពាក្យសម្ងាត់ពី Keychain',
-        command: 'security find-generic-password -wa "YOUR_WIFI_NAME"',
+        titleEn: 'Show currently joined Wi-Fi network',
+        titleKm: 'បង្ហាញឈ្មោះ Wi-Fi ដែលកំពុងភ្ជាប់',
+        command: 'networksetup -getairportnetwork en0',
       },
     ],
   },
@@ -89,25 +86,25 @@ export const WIFI_RECOVERY_GUIDES: WifiRecoveryGuide[] = [
     label: 'Linux',
     labelKm: 'Linux',
     stepsEn: [
-      'Open Terminal on your Linux machine using NetworkManager.',
-      'Run the nmcli command to list saved Wi-Fi connections and reveal PSKs.',
-      'Paste the output below to inspect and check security grade.',
+      'Open Settings → Wi-Fi to inspect saved networks and remove unfamiliar public hotspots.',
+      'Run the read-only nmcli commands below to audit nearby SSID security types (WPA3/WPA2/WEP/Open) and signal strength.',
+      'Always upgrade routers away from WEP, TKIP, or open networks.',
     ],
     stepsKm: [
-      'បើក Terminal លើ Linux (NetworkManager)។',
-      'ដំណើរការពាក្យបញ្ជា nmcli ដើម្បីមើល Wi-Fi និងពាក្យសម្ងាត់។',
-      'Paste លទ្ធផលខាងក្រោមដើម្បីពិនិត្យកម្រិតសុវត្ថិភាព។',
+      'បើក Settings → Wi-Fi ដើម្បីពិនិត្យបណ្តាញដែលបានរក្សាទុក និងលុប Hotspot សាធារណៈដែលមិនស្គាល់។',
+      'រត់ពាក្យបញ្ជា nmcli (Read-only) ខាងក្រោមដើម្បីឆែកប្រភេទ Security (WPA3/WPA2/WEP/Open) និង Signal។',
+      'គួរតែផ្លាស់ប្តូរ Router ចេញពី WEP, TKIP ឬបណ្តាញគ្មានលេខសម្ងាត់។',
     ],
     commands: [
       {
-        titleEn: 'List saved Wi-Fi connections',
-        titleKm: 'បង្ហាញការភ្ជាប់ Wi-Fi ដែលបានរក្សាទុក',
-        command: 'nmcli -t -f NAME,TYPE connection show | grep wireless',
+        titleEn: 'Audit visible Wi-Fi security types & signal (no keys)',
+        titleKm: 'ពិនិត្យប្រភេទសុវត្ថិភាព Wi-Fi ជុំវិញ & កម្រិត Signal',
+        command: 'nmcli -f IN-USE,SSID,SECURITY,SIGNAL dev wifi list',
       },
       {
-        titleEn: 'Show saved Wi-Fi passwords (nmcli)',
-        titleKm: 'បង្ហាញពាក្យសម្ងាត់ Wi-Fi (nmcli)',
-        command: 'nmcli -s -g 802-11-wireless.ssid,802-11-wireless-security.key-mgmt,802-11-wireless-security.psk connection show "YOUR_WIFI_NAME"',
+        titleEn: 'List saved wireless connection names only',
+        titleKm: 'បង្ហាញតែឈ្មោះការភ្ជាប់ Wi-Fi ដែលបានរក្សាទុក',
+        command: 'nmcli -t -f NAME,TYPE connection show | grep wireless',
       },
     ],
   },
@@ -117,19 +114,19 @@ export const WIFI_RECOVERY_GUIDES: WifiRecoveryGuide[] = [
     labelKm: 'Android',
     stepsEn: [
       'Open Settings → Network & Internet → Internet (or Connections → Wi-Fi).',
-      'Tap the gear icon on any saved Wi-Fi network, then tap "Share" and verify fingerprint/PIN.',
-      'Copy the plain password shown under the QR code (or paste WIFI:T:... string below).',
+      'Tap the gear icon on your current network to verify security protocol (prefer WPA2/WPA3-SAE) and enable Private DNS.',
+      'Remove old open café/hotel networks you no longer use to prevent auto-join spoofing.',
     ],
     stepsKm: [
-      'ចូល Settings → Network & Internet → Wi-Fi។',
-      'ចុចរូបកងលើ Wi-Fi ដែលធ្លាប់ភ្ជាប់ រួចចុច "Share" ហើយផ្ទៀងផ្ទាត់ស្នាមម្រាមដៃ/PIN។',
-      'ចម្លងពាក្យសម្ងាត់ក្រោម QR Code ឬ Paste ទម្រង់ WIFI:T:... ខាងក្រោម។',
+      'ចូល Settings → Network & Internet → Internet (ឬ Connections → Wi-Fi)។',
+      'ចុចរូបកងលើ Wi-Fi បច្ចុប្បន្នដើម្បីឆែក Security (គួរប្រើ WPA2/WPA3) និងបើក Private DNS។',
+      'លុបបណ្តាញ Wi-Fi សាធារណៈចាស់ៗដែលលែងប្រើ ដើម្បីការពារការភ្ជាប់ដោយស្វ័យប្រវត្តិ។',
     ],
     commands: [
       {
-        titleEn: 'Check saved Wi-Fi via rooted/debug shell (read-only)',
-        titleKm: 'ពិនិត្យ Wi-Fi តាម ADB (ត្រូវការសិទ្ធិ)',
-        command: 'adb shell cmd wifi list-networks',
+        titleEn: 'Check active Wi-Fi link metadata via ADB (read-only)',
+        titleKm: 'ពិនិត្យស្ថានភាពតំណភ្ជាប់ Wi-Fi តាម ADB (Read-only)',
+        command: 'adb shell cmd wifi status',
       },
     ],
   },
@@ -138,14 +135,14 @@ export const WIFI_RECOVERY_GUIDES: WifiRecoveryGuide[] = [
     label: 'iOS / iPadOS',
     labelKm: 'iOS / iPadOS',
     stepsEn: [
-      'Open Settings → Wi-Fi → tap "Edit" in the top-right corner (or open the Passwords app on iOS 18+).',
-      'Unlock with Face ID / Touch ID to view every previously connected Wi-Fi network.',
-      'Tap the ⓘ icon next to any network and tap "Password" to reveal & copy securely.',
+      'Open Settings → Wi-Fi and tap the ⓘ icon next to your network to verify Security (WPA2/WPA3) and Private Wi-Fi Address.',
+      'Disable "Auto-Join" on public hotspots and keep "Limit IP Address Tracking" turned on.',
+      'Manage your own saved network credentials safely inside Apple Passwords (protected by Face ID / Touch ID).',
     ],
     stepsKm: [
-      'ចូល Settings → Wi-Fi → ចុច "Edit" ខាងស្តាំលើ (ឬបើកកម្មវិធី Passwords លើ iOS 18+)។',
-      'ដោះសោដោយ Face ID / Touch ID ដើម្បីមើល Wi-Fi ដែលធ្លាប់ភ្ជាប់ទាំងអស់។',
-      'ចុចរូប ⓘ នៅជាប់ឈ្មោះ Wi-Fi ហើយចុច "Password" ដើម្បីបង្ហាញ និងចម្លង។',
+      'ចូល Settings → Wi-Fi ហើយចុចរូប ⓘ ដើម្បីឆែក Security (WPA2/WPA3) និងបើក Private Wi-Fi Address។',
+      'បិទ "Auto-Join" សម្រាប់ Wi-Fi សាធារណៈ និងបើក "Limit IP Address Tracking"។',
+      'គ្រប់គ្រងពាក្យសម្ងាត់ផ្ទាល់ខ្លួនរបស់អ្នកដោយសុវត្ថិភាពក្នុងកម្មវិធី Passwords (Face ID / Touch ID)។',
     ],
     commands: [],
   },
@@ -153,55 +150,77 @@ export const WIFI_RECOVERY_GUIDES: WifiRecoveryGuide[] = [
 
 export const SAMPLE_SAVED_WIFI_OUTPUT = `Profile Office-HQ-5G on interface Wi-Fi:
     SSID name              : "Office-HQ-5G"
-    Authentication         : WPA2-Personal
-    Key Content            : Mekong!Secure#2026
+    Authentication         : WPA3-Personal
+    Cipher                 : GCMP-256
 
 Profile Guest-Lobby-WiFi on interface Wi-Fi:
     SSID name              : "Guest-Lobby-WiFi"
     Authentication         : WPA2-Personal
-    Key Content            : welcome123
+    Cipher                 : CCMP
 
 Profile Legacy-Cafe on interface Wi-Fi:
     SSID name              : "Legacy-Cafe"
     Authentication         : WEP
-    Key Content            : 1234567890
+    Cipher                 : WEP
 
-WIFI:T:WPA;S:Studio-Backup;P:Cedar!River_98*Drift;;`;
+Guest-IoT:wpa2-tkip:signal-72`;
 
 function evaluateEntry(
   idx: number,
   ssid: string,
   security: string,
-  password: string,
   sourceFormat: SavedWifiEntry['sourceFormat']
 ): SavedWifiEntry {
   const secUpper = security.toUpperCase();
-  const isOpen = secUpper.includes('OPEN') || secUpper.includes('NONE') || (!password && !secUpper.includes('WPA'));
-  const isWep = secUpper.includes('WEP') || secUpper.includes('TKIP');
-  const audit = analyzePasswordStrength(password);
+  const isOpen = secUpper.includes('OPEN') || secUpper.includes('NONE') || secUpper === 'NOPASS';
+  const isWep = secUpper.includes('WEP');
+  const isTkip = secUpper.includes('TKIP');
+  const isWpa3 = secUpper.includes('WPA3') || secUpper.includes('SAE');
+  const isWpa2 = secUpper.includes('WPA2') || secUpper.includes('CCMP') || secUpper.includes('RSN');
+  const isEnterprise = secUpper.includes('ENTERPRISE') || secUpper.includes('802.1X') || secUpper.includes('EAP');
 
+  let strengthScore = 50;
+  let strengthLabel = 'Standard';
   let warning: string | null = null;
+
   if (isOpen) {
-    warning = 'Open/unencrypted network — traffic can be intercepted on shared Wi-Fi.';
+    strengthScore = 10;
+    strengthLabel = 'Open (Unencrypted)';
+    warning = 'Open/unencrypted network — traffic can be observed on shared Wi-Fi. Use a trusted VPN or disconnect.';
   } else if (isWep) {
-    warning = 'Legacy WEP/TKIP cipher — upgrade router to WPA2-AES or WPA3.';
-  } else if (audit.score < 50) {
-    warning = `Weak Wi-Fi password (${audit.label}) — consider changing to 14+ random characters.`;
+    strengthScore = 15;
+    strengthLabel = 'Critical (WEP)';
+    warning = 'Legacy WEP encryption is obsolete and easily broken — upgrade router immediately to WPA2-AES or WPA3.';
+  } else if (isTkip) {
+    strengthScore = 40;
+    strengthLabel = 'Weak (TKIP)';
+    warning = 'Deprecated TKIP cipher detected — switch router security setting to WPA2-AES (CCMP) or WPA3-SAE.';
+  } else if (isWpa3 || isEnterprise) {
+    strengthScore = 95;
+    strengthLabel = isEnterprise ? 'Strong (Enterprise 802.1X)' : 'Strong (WPA3)';
+    warning = null;
+  } else if (isWpa2) {
+    strengthScore = 82;
+    strengthLabel = 'Good (WPA2-AES)';
+    warning = null;
   }
 
   return {
-    id: `wifi-saved-${idx}-${ssid.replace(/[^a-z0-9]/gi, '').slice(0, 12)}`,
+    id: `wifi-audit-${idx}-${ssid.replace(/[^a-z0-9]/gi, '').slice(0, 12)}`,
     ssid: ssid.trim(),
-    security: security.trim() || (password ? 'WPA2/WPA3' : 'Open'),
-    password,
+    security: security.trim() || 'Unknown',
+    password: '[redacted]',
     sourceFormat,
-    strengthScore: isOpen ? 0 : audit.score,
-    strengthLabel: isOpen ? 'Open (No Password)' : audit.label,
+    strengthScore,
+    strengthLabel,
     warning,
   };
 }
 
-/** Pure local parser for Windows netsh, macOS security, Linux nmcli, or Wi-Fi QR payloads. */
+/**
+ * Pure local parser that audits Wi-Fi SSID encryption posture ONLY.
+ * Any accidentally pasted password/key fields are immediately discarded and never stored or returned.
+ */
 export function parseSavedWifiOutput(rawInput: string): SavedWifiEntry[] {
   const raw = rawInput.trim();
   if (!raw) return [];
@@ -209,94 +228,85 @@ export function parseSavedWifiOutput(rawInput: string): SavedWifiEntry[] {
   const entries: SavedWifiEntry[] = [];
   const seenKeys = new Set<string>();
   const pushUnique = (entry: SavedWifiEntry) => {
-    const k = `${entry.ssid.toLowerCase()}::${entry.password}`;
+    const k = `${entry.ssid.toLowerCase()}::${entry.security.toLowerCase()}`;
     if (!entry.ssid || seenKeys.has(k)) return;
     seenKeys.add(k);
     entries.push(entry);
   };
 
-  // 1. Parse Wi-Fi QR strings (WIFI:T:WPA;S:MyNet;P:Secret;;)
+  // 1. Parse Wi-Fi QR strings (reads SSID & encryption type ONLY; discards P: field)
   const qrMatches = raw.matchAll(/WIFI:([^;\n]*(?:;[^;\n]*)*);;/gi);
   for (const match of qrMatches) {
     const body = match[1];
     const tMatch = body.match(/(?:^|;)T:([^;]*)/i);
     const sMatch = body.match(/(?:^|;)S:([^;]*)/i);
-    const pMatch = body.match(/(?:^|;)P:([^;]*)/i);
     if (sMatch?.[1]) {
-      pushUnique(
-        evaluateEntry(entries.length, sMatch[1], tMatch?.[1] || 'WPA', pMatch?.[1] || '', 'wifi-qr')
-      );
+      const tVal = (tMatch?.[1] || 'WPA2').toUpperCase();
+      pushUnique(evaluateEntry(entries.length, sMatch[1], tVal, 'wifi-qr'));
     }
   }
 
-  // 2. Parse Windows netsh WLAN profile blocks
+  // 2. Parse Windows netsh WLAN profile blocks (ignores any Key Content field)
   const netshBlocks = raw.split(/(?=Profile\s+.+?\s+on\s+interface)/i);
   for (const block of netshBlocks) {
     const ssidMatch = block.match(/SSID\s+name\s*:\s*"?([^"\r\n]+)"?/i);
     const authMatch = block.match(/Authentication\s*:\s*([^\r\n]+)/i);
-    const keyMatch = block.match(/Key\s+Content\s*:\s*([^\r\n]+)/i);
+    const cipherMatch = block.match(/Cipher\s*:\s*([^\r\n]+)/i);
     if (ssidMatch?.[1]) {
+      const combinedSec = [authMatch?.[1]?.trim(), cipherMatch?.[1]?.trim()].filter(Boolean).join(' / ');
       pushUnique(
-        evaluateEntry(
-          entries.length,
-          ssidMatch[1],
-          authMatch?.[1] || 'WPA2-Personal',
-          keyMatch?.[1]?.trim() || '',
-          'windows-netsh'
-        )
+        evaluateEntry(entries.length, ssidMatch[1], combinedSec || 'WPA2-Personal', 'windows-netsh')
       );
     }
   }
 
-  // 3. Parse Linux nmcli colon-separated lines (SSID:wpa-psk:secret) or key:value lines
+  // 3. Parse Linux nmcli colon-separated metadata (reads SSID & security ONLY; discards secrets)
   const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   for (const line of lines) {
     if (/^WIFI:/i.test(line)) continue;
-    if (/^802-11-wireless\.ssid:/i.test(line)) continue;
-    const nmParts = line.split(':');
-    if (
-      nmParts.length >= 3 &&
-      /(wpa-psk|sae|wep|none|open)/i.test(nmParts[1]) &&
-      !/Authentication|SSID name|Key Content/i.test(line)
-    ) {
-      pushUnique(
-        evaluateEntry(
-          entries.length,
-          nmParts[0],
-          nmParts[1].toUpperCase(),
-          nmParts.slice(2).join(':'),
-          'linux-nmcli'
-        )
-      );
+    if (/Key\s+Content/i.test(line)) continue;
+    if (/^All User Profile\s*:\s*(.+)$/i.test(line)) {
+      const m = line.match(/^All User Profile\s*:\s*(.+)$/i);
+      if (m?.[1]) {
+        pushUnique(evaluateEntry(entries.length, m[1].trim(), 'Saved Profile (check router)', 'windows-netsh'));
+      }
       continue;
     }
 
-    // macOS security find-generic-password single line ("password: \"secret\"")
-    const macMatch = line.match(/acct".*?"([^"]+)".*password:\s*"([^"]+)"/i);
-    if (macMatch?.[1]) {
-      pushUnique(evaluateEntry(entries.length, macMatch[1], 'WPA2/WPA3', macMatch[2], 'macos-security'));
+    const nmParts = line.split(':');
+    if (
+      nmParts.length >= 2 &&
+      !/^(Authentication|Cipher|SSID\s+name|Key\s+Content|Profile\s+)/i.test(line) &&
+      /(wpa3|wpa2|wpa-psk|wpa|sae|wep|tkip|ccmp|802\.1x|none|open)/i.test(nmParts[1]) &&
+      !/password/i.test(line)
+    ) {
+      pushUnique(evaluateEntry(entries.length, nmParts[0], nmParts[1].toUpperCase(), 'linux-nmcli'));
     }
   }
 
   return entries;
 }
 
-/** Build standard Wi-Fi share QR string. */
-export function buildWifiQrPayload(ssid: string, security: string, password: string): string {
+/** Build a non-secret guest Wi-Fi QR metadata preview (never embeds credentials automatically). */
+export function buildWifiQrPayload(ssid: string, security: string, _password?: string): string {
   const esc = (s: string) => s.replace(/([\\;,:"])/g, '\\$1');
-  const secType = /wep/i.test(security) ? 'WEP' : /open|none/i.test(security) || !password ? 'nopass' : 'WPA';
-  return `WIFI:T:${secType};S:${esc(ssid)};P:${secType === 'nopass' ? '' : esc(password)};;`;
+  const secType = /wep/i.test(security)
+    ? 'WEP'
+    : /open|none|nopass/i.test(security)
+      ? 'nopass'
+      : 'WPA';
+  return `WIFI:T:${secType};S:${esc(ssid)};P:${secType === 'nopass' ? '' : '<ENTER-YOUR-KEY>'};;`;
 }
 
-/** Export formula-safe CSV of recovered Wi-Fi networks (with option to mask passwords). */
-export function buildSavedWifiCsv(entries: SavedWifiEntry[], maskPasswords: boolean): string {
-  const header = ['SSID', 'Security', 'Password', 'StrengthScore', 'StrengthLabel', 'Warning'];
+/** Export formula-safe CSV audit report (credentials are always redacted). */
+export function buildSavedWifiCsv(entries: SavedWifiEntry[], _maskPasswords = true): string {
+  const header = ['SSID', 'Security', 'Credentials', 'SecurityScore', 'GradeLabel', 'Warning'];
   const rows = [
     header,
     ...entries.map((e) => [
       e.ssid,
       e.security,
-      maskPasswords ? (e.password ? '••••••••' : '') : e.password,
+      'REDACTED',
       String(e.strengthScore),
       e.strengthLabel,
       e.warning ?? 'None',

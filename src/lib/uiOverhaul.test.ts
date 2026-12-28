@@ -261,4 +261,62 @@ test('overviewTelemetry computes real SOC metrics, activity buckets, and device 
   assert.equal(row.riskLevel, 'Low');
   assert.equal(filterOverviewDevices([row], 'Attention', '').length, 0);
   assert.equal(filterOverviewDevices([row], 'all', 'fedora').length, 1);
+
+  const liveMetrics = computeOverviewMetrics({
+    postureScore: 100,
+    threats: [],
+    vulnerabilities: [],
+    rules: [],
+    endpointFindings: [],
+    geoVectors: [],
+    unifiedScans: [],
+    liveIntel: {
+      fetchedAt: '2026-12-27T10:00:00Z',
+      cached: false,
+      kevTotalCount: 1867,
+      sources: [
+        { id: 'cisa-kev', name: 'CISA KEV', status: 'ok', count: 1867, attributionUrl: 'https://www.cisa.gov' },
+        { id: 'feodo', name: 'Feodo', status: 'ok', count: 5, attributionUrl: 'https://feodotracker.abuse.ch' },
+      ],
+      vectors: [
+        {
+          id: 'V1',
+          timestamp: '2026-12-27T09:00:00Z',
+          sourceIp: '198.51.100.1',
+          originCountry: 'United States',
+          originCity: 'QakBot C2',
+          asn: 'AS123',
+          sourceLat: 39,
+          sourceLon: -98,
+          targetHost: 'feodo',
+          targetCity: 'Phnom Penh SOC',
+          targetLat: 11.55,
+          targetLon: 104.92,
+          vectorType: 'Botnet C2',
+          protocol: 'TCP 443',
+          severity: 'critical',
+          action: 'Blocked',
+          throughputMbps: 120,
+          packetsPerSec: 12000,
+        },
+      ],
+      cisaKev: [],
+      news: [
+        {
+          id: 'n1',
+          title: 'Active critical advisory',
+          link: 'https://isc.sans.edu/diary/1',
+          publishedAt: '2026-12-27T08:00:00Z',
+          source: 'SANS ISC',
+          summary: 'Advisory summary',
+          category: 'advisory',
+        },
+      ],
+    },
+  });
+  assert.equal(liveMetrics.liveKevTotal, 1867);
+  assert.equal(liveMetrics.liveNewsCount, 1);
+  assert.equal(liveMetrics.liveVectorsCount, 1);
+  assert.equal(liveMetrics.liveCriticalVectorsCount, 1);
+  assert.equal(liveMetrics.liveSourcesOnline, 2);
 });

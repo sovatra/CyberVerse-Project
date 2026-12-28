@@ -57,6 +57,8 @@ export function RealDevicePermissionsPanel({
   const [approvedDir, setApprovedDir] = useState<ApprovedDirectoryInfo | null>(null);
   const [approvedUsb, setApprovedUsb] = useState<ApprovedUsbInfo | null>(null);
   const [approvedSerial, setApprovedSerial] = useState<string | null>(null);
+  const [pairedUsbCount, setPairedUsbCount] = useState(0);
+  const [pairedSerialCount, setPairedSerialCount] = useState(0);
   const [clipboardCharCount, setClipboardCharCount] = useState<number | null>(null);
   const [feedback, setFeedback] = useState<{
     id: DevicePermissionId;
@@ -76,12 +78,20 @@ export function RealDevicePermissionsPanel({
   const runReadinessChecks = useCallback(async () => {
     setChecking(true);
     try {
-      const [probe, states] = await Promise.all([
+      const nav = navigator as unknown as {
+        usb?: { getDevices?: () => Promise<unknown[]> };
+        serial?: { getPorts?: () => Promise<unknown[]> };
+      };
+      const [probe, states, usbList, serialList] = await Promise.all([
         probeSameOriginHttps(),
         queryBrowserPermissionStates(),
+        nav.usb?.getDevices ? nav.usb.getDevices().catch(() => []) : Promise.resolve([]),
+        nav.serial?.getPorts ? nav.serial.getPorts().catch(() => []) : Promise.resolve([]),
       ]);
       setHttpsReachable(probe.reachable);
       setHttpsLatencyMs(probe.latencyMs);
+      setPairedUsbCount(Array.isArray(usbList) ? usbList.length : 0);
+      setPairedSerialCount(Array.isArray(serialList) ? serialList.length : 0);
       setPermStates((prev) => ({
         ...states,
         // Preserve granted state from explicit session approvals where Permissions API lacks tracking
@@ -358,7 +368,11 @@ export function RealDevicePermissionsPanel({
       actionLabel: km ? 'ស្នើសុំភ្ជាប់ USB' : 'Request USB Access',
       detail: approvedUsb
         ? `${approvedUsb.productName} · ${approvedUsb.vendorIdHex}:${approvedUsb.productIdHex} (${approvedUsb.manufacturerName})`
-        : null,
+        : pairedUsbCount > 0
+          ? km
+            ? `បានចងចាំឧបករណ៍ USB ចំនួន ${pairedUsbCount}`
+            : `${pairedUsbCount} paired USB ${pairedUsbCount === 1 ? 'device' : 'devices'} remembered`
+          : null,
       onRequest: () => void handleRequestUsb(),
     },
     {
@@ -369,7 +383,13 @@ export function RealDevicePermissionsPanel({
         : 'Explicit user permission for COM / tty diagnostic consoles on routers or service gear.',
       icon: Cable,
       actionLabel: km ? 'ស្នើសុំ Serial Port' : 'Request Serial Port',
-      detail: approvedSerial,
+      detail: approvedSerial
+        ? approvedSerial
+        : pairedSerialCount > 0
+          ? km
+            ? `បានចងចាំ Serial Port ចំនួន ${pairedSerialCount}`
+            : `${pairedSerialCount} authorized serial ${pairedSerialCount === 1 ? 'port' : 'ports'} remembered`
+          : null,
       onRequest: () => void handleRequestSerial(),
     },
     {
@@ -420,7 +440,7 @@ export function RealDevicePermissionsPanel({
       />
 
       {/* Security & Firewall Readiness Summary */}
-      <section className="rounded-lg border border-slate-800/90 bg-[#111827] p-5 space-y-4">
+      <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-5 space-y-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-slate-800/80 pb-4">
           <div className="flex items-start gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-sky-700/40 bg-sky-950/30">
@@ -461,7 +481,7 @@ export function RealDevicePermissionsPanel({
               type="button"
               onClick={() => void runReadinessChecks()}
               disabled={checking}
-              className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#0B1120] px-3 py-2 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#090C12] px-3 py-2 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
             >
               <RefreshCw className={`h-3.5 w-3.5 text-sky-400 ${checking ? 'animate-spin' : ''}`} />
               <span>{km ? 'ពិនិត្យម្តងទៀត' : 'Re-run Checks'}</span>
@@ -524,7 +544,7 @@ export function RealDevicePermissionsPanel({
       </section>
 
       {/* Real Browser/OS Permission Requests */}
-      <section className="rounded-lg border border-slate-800/90 bg-[#111827] p-5 space-y-4">
+      <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="font-display text-base font-semibold text-slate-100">
@@ -565,7 +585,7 @@ export function RealDevicePermissionsPanel({
             return (
               <div
                 key={card.id}
-                className="flex flex-col justify-between gap-3 rounded-lg border border-slate-800 bg-[#0B1120] p-4"
+                className="flex flex-col justify-between gap-3 rounded-lg border border-slate-800 bg-[#090C12] p-4"
               >
                 <div className="space-y-1.5">
                   <div className="flex items-start justify-between gap-2">
@@ -579,7 +599,7 @@ export function RealDevicePermissionsPanel({
                   </div>
                   <p className="text-xs leading-relaxed text-slate-400">{card.desc}</p>
                   {card.detail && (
-                    <p className="rounded border border-slate-800 bg-[#111827] px-2.5 py-1.5 font-mono text-[11px] text-emerald-300 break-all">
+                    <p className="rounded border border-slate-800 bg-[#0E131B] px-2.5 py-1.5 font-mono text-[11px] text-emerald-300 break-all">
                       {card.detail}
                     </p>
                   )}
@@ -589,7 +609,7 @@ export function RealDevicePermissionsPanel({
                   type="button"
                   disabled={disabled}
                   onClick={card.onRequest}
-                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-slate-700 bg-[#111827] px-3 py-2 text-xs font-medium text-slate-100 transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-45"
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-slate-700 bg-[#090C12] px-3 py-2 text-xs font-medium text-slate-100 transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   <Icon className="h-3.5 w-3.5 text-sky-400" />
                   <span>{card.actionLabel}</span>
@@ -601,7 +621,7 @@ export function RealDevicePermissionsPanel({
       </section>
 
       {/* Firewall & OS Security Verification Guide */}
-      <section className="rounded-lg border border-slate-800/90 bg-[#111827] p-5 space-y-4">
+      <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-5 space-y-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h3 className="font-display text-base font-semibold text-slate-100">
@@ -628,7 +648,7 @@ export function RealDevicePermissionsPanel({
                   className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                     active
                       ? 'bg-sky-500/15 text-sky-300 ring-1 ring-inset ring-sky-500/40'
-                      : 'border border-slate-800 bg-[#0B1120] text-slate-400 hover:bg-slate-800 hover:text-slate-100'
+                      : 'border border-slate-800 bg-[#090C12] text-slate-400 hover:bg-slate-800 hover:text-slate-100'
                   }`}
                 >
                   {guide.label}
@@ -652,7 +672,7 @@ export function RealDevicePermissionsPanel({
                 <button
                   type="button"
                   onClick={() => void handleCopy(cmd.id, cmd.command)}
-                  className="inline-flex shrink-0 items-center gap-1 rounded border border-slate-700 bg-[#0B1120] px-2.5 py-1 text-[11px] font-medium text-sky-300 transition-colors hover:bg-slate-800"
+                  className="inline-flex shrink-0 items-center gap-1 rounded border border-slate-700 bg-[#090C12] px-2.5 py-1 text-[11px] font-medium text-sky-300 transition-colors hover:bg-slate-800"
                 >
                   {copiedId === cmd.id ? (
                     <>
@@ -667,7 +687,7 @@ export function RealDevicePermissionsPanel({
                   )}
                 </button>
               </div>
-              <pre className="overflow-x-auto whitespace-pre rounded-md border border-slate-800 bg-[#0B1120] px-3 py-2 font-mono text-[11px] text-sky-300">
+              <pre className="overflow-x-auto whitespace-pre rounded-md border border-slate-800 bg-[#090C12] px-3 py-2 font-mono text-[11px] text-sky-300">
                 <code>{cmd.command}</code>
               </pre>
             </div>

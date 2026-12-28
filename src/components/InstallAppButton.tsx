@@ -6,7 +6,6 @@ import {
   type DesktopReleasesResponse,
 } from '../lib/desktopReleases';
 import type { Language } from '../lib/types';
-import { CrossPlatformInstallModal } from './CrossPlatformInstallModal';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -178,68 +177,67 @@ interface InstallAppButtonProps {
 }
 
 export function InstallAppButton({ lang, compact = false, onOpenPackager }: InstallAppButtonProps) {
-  const { isDesktopShell } = usePWAInstall();
-  const { primaryAsset } = useDesktopReleases();
-  const [open, setOpen] = useState(false);
+  const { canPrompt, isInstalled, triggerPrompt } = usePWAInstall();
 
-  if (isDesktopShell) {
+  const handleAction = () => {
+    if (canPrompt && !isInstalled) {
+      void triggerPrompt();
+      return;
+    }
+    onOpenPackager?.();
+  };
+
+  if (isInstalled) {
     return null;
   }
 
-  const handlePrimaryDownload = () => {
-    if (primaryAsset) {
-      triggerDirectFileDownload(primaryAsset.downloadUrl, primaryAsset.name);
-      return;
-    }
-    setOpen(true);
-  };
-
-  return (
-    <>
-      {compact ? (
+  return compact ? (
+    <button
+      type="button"
+      onClick={handleAction}
+      title={
+        canPrompt
+          ? lang === 'km'
+            ? 'បន្ថែម CyberVerse Web App'
+            : 'Install CyberVerse Web App'
+          : lang === 'km'
+            ? 'ស្ថានភាព Web App & Backend'
+            : 'Web App & Backend Status'
+      }
+      aria-label={lang === 'km' ? 'Web App' : 'Web App'}
+      className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-emerald-500/35 bg-emerald-500/12 text-emerald-400 transition-colors hover:bg-emerald-500/20"
+    >
+      <Download className="h-4 w-4" />
+    </button>
+  ) : (
+    <div className="flex w-full items-center gap-1.5">
+      <button
+        type="button"
+        onClick={handleAction}
+        className="flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-emerald-500 px-3 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-emerald-400"
+      >
+        <Download className="h-3.5 w-3.5 shrink-0" />
+        <span>
+          {canPrompt
+            ? lang === 'km'
+              ? 'បន្ថែម Web App'
+              : 'Install Web App'
+            : lang === 'km'
+              ? 'Web App & API'
+              : 'Web App & API'}
+        </span>
+      </button>
+      {onOpenPackager && (
         <button
           type="button"
-          onClick={handlePrimaryDownload}
-          title={
-            lang === 'km'
-              ? 'ទាញយកកម្មវិធីកុំព្យូទ័រ (.exe / .dmg / .AppImage)'
-              : 'Download Desktop App (.exe / .dmg / .AppImage)'
-          }
-          aria-label={lang === 'km' ? 'ទាញយកកម្មវិធី' : 'Download App'}
-          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-emerald-500/35 bg-emerald-500/12 text-emerald-400 transition-colors hover:bg-emerald-500/20"
+          onClick={onOpenPackager}
+          title={lang === 'km' ? 'មើលស្ថានភាព Web Backend' : 'Web backend status'}
+          aria-label={lang === 'km' ? 'មើលស្ថានភាព Web Backend' : 'Web backend status'}
+          className="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-lg border border-slate-800 bg-[#090C12] text-slate-400 transition-colors hover:border-slate-700 hover:text-slate-100"
         >
-          <Download className="h-4 w-4" />
+          <MoreHorizontal className="h-4 w-4" />
         </button>
-      ) : (
-        <div className="flex w-full items-center gap-1.5">
-          <button
-            type="button"
-            onClick={handlePrimaryDownload}
-            className="flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-emerald-500 px-3 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-emerald-400"
-          >
-            <Download className="h-3.5 w-3.5 shrink-0" />
-            <span>
-              {lang === 'km' ? 'ទាញយក App ផ្ទាល់' : 'Download App'}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setOpen(true)}
-            title={lang === 'km' ? 'ជ្រើសប្រព័ន្ធផ្សេងទៀត' : 'All platforms'}
-            aria-label={lang === 'km' ? 'ជ្រើសប្រព័ន្ធផ្សេងទៀត' : 'All platforms'}
-            className="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-lg border border-slate-800 bg-[#090C12] text-slate-400 transition-colors hover:border-slate-700 hover:text-slate-100"
-          >
-            <MoreHorizontal className="h-4 w-4" />
-          </button>
-        </div>
       )}
-
-      <CrossPlatformInstallModal
-        open={open}
-        onClose={() => setOpen(false)}
-        lang={lang}
-        onOpenPackager={onOpenPackager}
-      />
-    </>
+    </div>
   );
 }

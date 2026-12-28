@@ -51,6 +51,7 @@ import { CrossPlatformToolkitPanel } from './CrossPlatformToolkitPanel';
 import { DiagnosticImporterCard } from './DiagnosticImporterCard';
 import { CctvSpecialistPanel, NetworkBasicPanel } from './ItsProNetworkCctvPanels';
 import { ToolRunnerModal, type ToolRunRequest } from './ToolRunnerModal';
+import { WorkspaceSectionHeader } from './WorkspaceSectionHeader';
 
 type ItsTab =
   | 'repairs'
@@ -402,10 +403,10 @@ export function ItsProSuiteView({
 
   const desktopLifesavers = [
     {
-      id: 'wifi-keys',
-      titleEn: 'Reveal Saved Wi-Fi Passwords',
-      titleKm: 'មើលពាក្យសម្ងាត់ Wi-Fi ដែលបានរក្សាទុក',
-      cmd: 'netsh wlan show profiles | Select-String "All User Profile" | ForEach-Object { $n = ($_ -split ":")[1].Trim(); $p = (netsh wlan show profile name="$n" key=clear | Select-String "Key Content"); "$n -> $p" }',
+      id: 'wifi-status',
+      titleEn: 'Wi-Fi Signal, Encryption & Link Speed',
+      titleKm: 'ស្ថានភាព Signal, Encryption & ល្បឿន Wi-Fi',
+      cmd: 'netsh wlan show interfaces',
     },
     {
       id: 'slow-hogs',
@@ -431,44 +432,39 @@ export function ItsProSuiteView({
 
   return (
     <div className="space-y-6">
-      {/* Header Hero Strip */}
-      <section className="lg-glass rounded-[24px] p-5 sm:p-6">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <p className="text-xs font-medium text-sky-400">
-              {isKm
-                ? 'CyberVerse Field Ops · Zero-Data-Loss SafetyGuard'
-                : 'CyberVerse Field Ops · Zero-Data-Loss SafetyGuard'}
-            </p>
-            <h2 className="mt-1 font-display text-xl font-bold text-slate-50 sm:text-2xl">
-              {isKm
-                ? 'មជ្ឈមណ្ឌលបច្ចេកទេស & ប្រតិបត្តិការប្រព័ន្ធ'
-                : 'System Command Hub'}
-            </h2>
-            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-400 sm:text-sm">
-              {isKm
-                ? 'ប្រមូលផ្ដុំឧបករណ៍ជួសជុល 43 មុខ, BSOD, SHA-256 Anti-Hack, IPv4 Subnet/RJ45, RTSP/HDD/PoE CCTV និងការវិភាគប្រសិទ្ធភាពពិតនៅកន្លែងតែមួយ។'
-                : 'All 43 safe repairs, BSOD stop codes, browser-native SHA-256 & double-extension defense, IPv4 CIDR/RJ45 tools, live DNS, and CCTV calculators in one organized Liquid Glass suite.'}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <span className="text-[11px] font-mono text-slate-400 mr-1 whitespace-nowrap">
-              {syncStatus === 'cloud'
-                ? isKm
-                  ? 'Synced លើ Cloud'
-                  : 'Cloud synced'
-                : syncStatus === 'syncing'
-                  ? isKm
-                    ? 'កំពុង Sync...'
-                    : 'Syncing...'
-                  : isKm
-                    ? 'រក្សាទុកក្នុងម៉ាស៊ីន'
-                    : 'Saved locally'}
-            </span>
+      <WorkspaceSectionHeader
+        kicker={isKm ? 'CyberVerse Field Ops · Zero-Data-Loss SafetyGuard' : 'FIELD OPS & IT PRO SUITE'}
+        title={isKm ? 'មជ្ឈមណ្ឌលបច្ចេកទេស & ប្រតិបត្តិការប្រព័ន្ធ' : 'System Command Hub'}
+        subtitle={
+          isKm
+            ? 'ប្រមូលផ្ដុំឧបករណ៍ជួសជុល 43 មុខ, BSOD, SHA-256 Anti-Hack, IPv4 Subnet/RJ45, RTSP/HDD/PoE CCTV និងការវិភាគប្រសិទ្ធភាពពិតនៅកន្លែងតែមួយ។'
+            : '43 safe repairs, BSOD stop codes, browser-native SHA-256 & double-extension defense, IPv4 CIDR/RJ45 tools, live DNS, and CCTV calculators.'
+        }
+        icon={Wrench}
+        stats={[
+          { label: isKm ? 'ជួសជុលរហ័ស' : 'repairs', value: ITS_REPAIR_ACTIONS.length, tone: 'cyan' },
+          { label: isKm ? 'បានជ្រើស' : 'checked', value: checkedIds.length, tone: 'emerald' },
+          { label: isKm ? 'Tickets' : 'saved tickets', value: workspace.tickets.length, tone: 'neutral' },
+          {
+            label: isKm ? 'Sync' : 'storage',
+            value: syncStatus === 'cloud' ? 'Cloud' : syncStatus === 'syncing' ? 'Syncing' : 'Local',
+            tone: syncStatus === 'cloud' ? 'emerald' : 'amber',
+          },
+        ]}
+        tabs={tabs.map((tab) => ({
+          id: tab.id,
+          label: isKm ? tab.labelKm : tab.labelEn,
+          icon: tab.icon,
+        }))}
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        tabAriaLabel={isKm ? 'ម៉ូឌុលមជ្ឈមណ្ឌលបច្ចេកទេស' : 'System Command Hub Modules'}
+        actions={
+          <>
             <button
               type="button"
               onClick={handleSaveTicketHistory}
-              className="lg-glass-button inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium text-slate-100 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#090C12] px-3 py-2 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800 whitespace-nowrap"
             >
               <Save className="h-3.5 w-3.5 text-emerald-400" />
               <span>{isKm ? 'រក្សាទុក Ticket' : 'Save Ticket'}</span>
@@ -476,56 +472,27 @@ export function ItsProSuiteView({
             <button
               type="button"
               onClick={handleCopyTicket}
-              className="lg-glass-button inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium text-slate-100 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#090C12] px-3 py-2 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800 whitespace-nowrap"
             >
-              {ticketCopied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <ClipboardCheck className="h-3.5 w-3.5 text-sky-400" />}
+              {ticketCopied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <ClipboardCheck className="h-3.5 w-3.5 text-cyan-400" />}
               <span>{ticketCopied ? (isKm ? 'បានចម្លង Ticket' : 'Ticket Copied') : isKm ? `ចម្លង Ticket (${checkedIds.length})` : `Copy Ticket (${checkedIds.length})`}</span>
             </button>
             <button
               type="button"
               onClick={handleExportHtmlReport}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500 px-3.5 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-400 px-3.5 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-cyan-300 whitespace-nowrap"
             >
               <Download className="h-3.5 w-3.5" />
               <span>{isKm ? 'របាយការណ៍ HTML' : 'Export HTML Report'}</span>
             </button>
-          </div>
-        </div>
-
-        {/* Liquid Glass Segmented Tab Bar */}
-        <div
-          role="tablist"
-          aria-label={isKm ? 'ម៉ូឌុលមជ្ឈមណ្ឌលបច្ចេកទេស' : 'System Command Hub Modules'}
-          className="mt-5 flex gap-1.5 overflow-x-auto rounded-2xl border border-white/10 bg-slate-950/35 p-1.5"
-        >
-          {tabs.map((tab) => {
-            const Icon = tab.icon;
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setActiveTab(tab.id)}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium transition-all whitespace-nowrap shrink-0 ${
-                  active
-                    ? 'bg-sky-500/20 text-sky-200 ring-1 ring-inset ring-sky-400/40 shadow-sm'
-                    : 'text-slate-400 hover:bg-white/5 hover:text-slate-100'
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5 shrink-0" />
-                <span>{isKm ? tab.labelKm : tab.labelEn}</span>
-              </button>
-            );
-          })}
-        </div>
-      </section>
+          </>
+        }
+      />
 
       {/* 1. 43 QUICK REPAIRS */}
       {activeTab === 'repairs' && (
         <section className="space-y-4">
-          <div className="lg-glass flex flex-col gap-3 rounded-[22px] p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-[#0E131B] p-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="relative flex-1 max-w-md">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
@@ -537,12 +504,12 @@ export function ItsProSuiteView({
                     ? 'ស្វែងរក: printer, wifi, rdp, teams, dns, chkdsk...'
                     : 'Search 43 repairs: printer, wifi, rdp, teams, dns, chkdsk...'
                 }
-                className="lg-glass-input w-full rounded-xl py-2 pl-9 pr-3 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-400/50"
+                className="border border-slate-800 bg-[#090C12] focus:border-cyan-400 focus:outline-none w-full rounded-xl py-2 pl-9 pr-3 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-cyan-400/50"
               />
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex rounded-xl border border-white/10 bg-slate-950/35 p-0.5">
+              <div className="inline-flex rounded-xl border border-slate-800 bg-[#090C12] p-0.5">
                 {(['ALL', 'SAFE', 'SAFE/ADM', 'ADMIN', 'CYBER'] as const).map((p) => (
                   <button
                     key={p}
@@ -551,7 +518,7 @@ export function ItsProSuiteView({
                     aria-pressed={permFilter === p}
                     className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
                       permFilter === p
-                        ? 'bg-sky-500/20 text-sky-300'
+                        ? 'bg-cyan-500/20 text-cyan-300'
                         : 'text-slate-400 hover:text-slate-100'
                     }`}
                   >
@@ -559,7 +526,7 @@ export function ItsProSuiteView({
                   </button>
                 ))}
               </div>
-              <div className="inline-flex rounded-xl border border-white/10 bg-slate-950/35 p-0.5">
+              <div className="inline-flex rounded-xl border border-slate-800 bg-[#090C12] p-0.5">
                 {([
                   { id: 'win', label: 'Win PS' },
                   { id: 'linux', label: 'Linux' },
@@ -602,8 +569,8 @@ export function ItsProSuiteView({
               return (
                 <article
                   key={item.id}
-                  className={`lg-glass flex flex-col justify-between rounded-[20px] p-4 transition-all ${
-                    checked ? 'ring-1 ring-sky-400/50' : ''
+                  className={`flex flex-col justify-between rounded-xl border border-slate-800 bg-[#0E131B] p-4 transition-all ${
+                    checked ? 'ring-1 ring-cyan-400/50 border-cyan-400/40' : ''
                   }`}
                 >
                   <div>
@@ -677,7 +644,7 @@ export function ItsProSuiteView({
                   </div>
 
                   <div className="mt-3 space-y-2">
-                    <pre className="lg-glass-subtle overflow-x-auto whitespace-pre rounded-xl px-3 py-2 font-mono text-[11px] text-sky-300">
+                    <pre className="rounded-lg border border-slate-800 bg-[#090C12] overflow-x-auto whitespace-pre rounded-xl px-3 py-2 font-mono text-[11px] text-sky-300">
                       {activeCmd}
                     </pre>
                     <p className="text-[11px] text-slate-400">
@@ -693,7 +660,7 @@ export function ItsProSuiteView({
           </div>
 
           {workspace.tickets.length > 0 && (
-            <section className="lg-glass rounded-[22px] p-4 sm:p-5">
+            <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-4 sm:p-5">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-display text-sm font-semibold text-slate-100">
                   {isKm ? `ប្រវត្តិ Ticket (${workspace.tickets.length})` : `Saved Ticket History (${workspace.tickets.length})`}
@@ -716,7 +683,7 @@ export function ItsProSuiteView({
                       <button
                         type="button"
                         onClick={() => void handleCopy(t.id, t.summary)}
-                        className="lg-glass-button rounded-lg px-2.5 py-1 text-[11px] text-slate-200"
+                        className="border border-slate-700 bg-[#090C12] hover:bg-slate-800 rounded-lg px-2.5 py-1 text-[11px] text-slate-200"
                       >
                         {copiedId === t.id ? (isKm ? 'បានចម្លង' : 'Copied') : 'Copy'}
                       </button>
@@ -741,13 +708,13 @@ export function ItsProSuiteView({
       {activeTab === 'desktop' && (
         <div className="space-y-6">
           <DiagnosticImporterCard lang={lang} />
-          <section className="lg-glass rounded-[22px] p-5 sm:p-6">
+          <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-5 sm:p-6">
             <h3 className="font-display text-base font-semibold text-slate-100">
               {isKm ? 'ឧបករណ៍សង្គ្រោះ Desktop & Wi-Fi Keys' : 'Workplace Lifesavers & Asset Diagnostics'}
             </h3>
             <div className="mt-4 grid grid-cols-1 gap-3.5 md:grid-cols-2">
               {desktopLifesavers.map((item) => (
-                <div key={item.id} className="lg-glass-subtle rounded-2xl p-4 space-y-2">
+                <div key={item.id} className="rounded-xl border border-slate-800 bg-[#090C12] p-4 space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <h4 className="text-sm font-semibold text-slate-100">
                       {isKm ? item.titleKm : item.titleEn}
@@ -771,7 +738,7 @@ export function ItsProSuiteView({
                               : 'Read-only query. Makes zero destructive changes to files or settings.',
                           })
                         }
-                        className="inline-flex items-center gap-1 rounded-xl bg-sky-500 px-2.5 py-1 text-[11px] font-semibold text-slate-950 hover:bg-sky-400 whitespace-nowrap"
+                        className="inline-flex items-center gap-1 rounded-xl bg-cyan-400 px-2.5 py-1 text-[11px] font-semibold text-slate-950 hover:bg-cyan-300 whitespace-nowrap"
                       >
                         <Play className="h-3 w-3 fill-current" />
                         <span>{isKm ? 'ដំណើរការ' : 'Run'}</span>
@@ -780,13 +747,13 @@ export function ItsProSuiteView({
                         type="button"
                         onClick={() => handleCopy(item.id, item.cmd)}
                         aria-label={`Copy ${item.titleEn}`}
-                        className="inline-flex items-center gap-1 rounded-xl border border-slate-700/60 bg-slate-900/55 px-2 py-1 text-[11px] text-slate-200 hover:border-sky-400/50 hover:text-sky-300"
+                        className="inline-flex items-center gap-1 rounded-xl border border-slate-700/60 bg-slate-900/55 px-2 py-1 text-[11px] text-slate-200 hover:border-cyan-400/50 hover:text-cyan-300"
                       >
                         {copiedId === item.id ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
                       </button>
                     </div>
                   </div>
-                  <pre className="overflow-x-auto whitespace-pre rounded-xl bg-slate-950/55 px-3 py-2 font-mono text-[11px] text-sky-300">
+                  <pre className="overflow-x-auto whitespace-pre rounded-lg border border-slate-800/80 bg-[#06080D] px-3 py-2 font-mono text-[11px] text-cyan-300">
                     {item.cmd}
                   </pre>
                 </div>
@@ -794,7 +761,7 @@ export function ItsProSuiteView({
             </div>
           </section>
 
-          <section className="lg-glass rounded-[22px] p-5 sm:p-6">
+          <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-5 sm:p-6">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <h3 className="font-display text-base font-semibold text-slate-100">
                 {isKm ? 'ស្វែងរកកូដអេក្រង់ខៀវ (BSOD Stop Codes)' : 'BSOD Stop Code Lookup'}
@@ -804,7 +771,7 @@ export function ItsProSuiteView({
                 value={bsodQuery}
                 onChange={(e) => setBsodQuery(e.target.value)}
                 placeholder="MEMORY_MANAGEMENT, 0x0000001A..."
-                className="lg-glass-input w-full sm:w-72 rounded-xl px-3.5 py-2 font-mono text-xs text-slate-100"
+                className="border border-slate-800 bg-[#090C12] focus:border-cyan-400 focus:outline-none w-full sm:w-72 rounded-xl px-3.5 py-2 font-mono text-xs text-slate-100"
               />
             </div>
 
@@ -870,7 +837,7 @@ export function ItsProSuiteView({
         <div className="space-y-6">
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             {/* Real Browser SHA-256 File Verifier */}
-            <section className="lg-glass rounded-[22px] p-5 sm:p-6">
+            <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-5 sm:p-6">
               <h3 className="flex items-center gap-2 font-display text-base font-semibold text-slate-100">
                 <FileCheck2 className="h-4 w-4 text-sky-400" />
                 <span>{isKm ? 'ពិនិត្យ SHA-256 ផ្ទាល់ក្នុង Browser' : 'Local SHA-256 File & Text Verifier'}</span>
@@ -897,7 +864,7 @@ export function ItsProSuiteView({
                 <button
                   type="button"
                   onClick={() => void handleTestSpoofedMzSample()}
-                  className="lg-glass-button rounded-xl px-3 py-1.5 text-[11px] font-medium text-amber-300 whitespace-nowrap"
+                  className="border border-slate-700 bg-[#090C12] hover:bg-slate-800 rounded-xl px-3 py-1.5 text-[11px] font-medium text-amber-300 whitespace-nowrap"
                 >
                   {isKm ? 'តេស្តឯកសារ PDF ក្លែងបន្លំ (MZ Header)' : 'Test Fake PDF (MZ Header)'}
                 </button>
@@ -909,7 +876,7 @@ export function ItsProSuiteView({
                   value={hashTextInput}
                   onChange={(e) => setHashTextInput(e.target.value)}
                   placeholder={isKm ? 'ឬបិទភ្ជាប់អត្ថបទ / Script...' : 'Or paste text / script snippet...'}
-                  className="lg-glass-input flex-1 rounded-xl px-3 py-2 text-xs text-slate-100"
+                  className="border border-slate-800 bg-[#090C12] focus:border-cyan-400 focus:outline-none flex-1 rounded-xl px-3 py-2 text-xs text-slate-100"
                 />
                 <button
                   type="button"
@@ -927,7 +894,7 @@ export function ItsProSuiteView({
                       ? 'border-red-500/45 bg-red-950/35'
                       : magicResult.spoofed
                         ? 'border-amber-500/45 bg-amber-950/30'
-                        : 'lg-glass-subtle'
+                        : 'rounded-lg border border-slate-800 bg-[#090C12]'
                   }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -955,13 +922,13 @@ export function ItsProSuiteView({
               )}
 
               {sha256Output && (
-                <div className="mt-3 lg-glass-subtle rounded-2xl p-3 space-y-1.5">
+                <div className="mt-3 rounded-xl border border-slate-800 bg-[#090C12] p-3 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] text-slate-400">{sha256SourceName}</span>
                     <button
                       type="button"
                       onClick={() => handleCopy('sha256', sha256Output)}
-                      className="text-[11px] font-medium text-sky-400 hover:underline"
+                      className="text-[11px] font-medium text-cyan-400 hover:underline"
                     >
                       {copiedId === 'sha256' ? 'Copied' : 'Copy SHA-256'}
                     </button>
@@ -974,7 +941,7 @@ export function ItsProSuiteView({
             </section>
 
             {/* Double Extension + URL Analyzer */}
-            <section className="lg-glass rounded-[22px] p-5 sm:p-6 space-y-5">
+            <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-5 sm:p-6 space-y-5">
               <div>
                 <h3 className="flex items-center gap-2 font-display text-base font-semibold text-slate-100">
                   <AlertTriangle className="h-4 w-4 text-amber-400" />
@@ -986,10 +953,10 @@ export function ItsProSuiteView({
                     type="text"
                     value={fileNameInput}
                     onChange={(e) => setFileNameInput(e.target.value)}
-                    className="lg-glass-input mt-1 w-full rounded-xl px-3 py-2 font-mono text-xs text-slate-100"
+                    className="border border-slate-800 bg-[#090C12] focus:border-cyan-400 focus:outline-none mt-1 w-full rounded-xl px-3 py-2 font-mono text-xs text-slate-100"
                   />
                 </label>
-                <div className="mt-2.5 lg-glass-subtle rounded-2xl p-3 text-xs">
+                <div className="mt-2.5 rounded-xl border border-slate-800 bg-[#090C12] p-3 text-xs">
                   <p className="font-semibold text-slate-100">
                     Risk:{' '}
                     <span
@@ -1017,10 +984,10 @@ export function ItsProSuiteView({
                     type="text"
                     value={urlInput}
                     onChange={(e) => setUrlInput(e.target.value)}
-                    className="lg-glass-input mt-1 w-full rounded-xl px-3 py-2 font-mono text-xs text-slate-100"
+                    className="border border-slate-800 bg-[#090C12] focus:border-cyan-400 focus:outline-none mt-1 w-full rounded-xl px-3 py-2 font-mono text-xs text-slate-100"
                   />
                 </label>
-                <div className="mt-2.5 lg-glass-subtle rounded-2xl p-3 text-xs">
+                <div className="mt-2.5 rounded-xl border border-slate-800 bg-[#090C12] p-3 text-xs">
                   <p className="font-semibold text-slate-100">
                     Risk:{' '}
                     <span
@@ -1030,7 +997,7 @@ export function ItsProSuiteView({
                           : urlRiskResult.risk === 'high'
                             ? 'text-amber-400'
                             : urlRiskResult.risk === 'medium'
-                              ? 'text-sky-400'
+                              ? 'text-cyan-400'
                               : 'text-emerald-400'
                       }
                     >
@@ -1046,13 +1013,13 @@ export function ItsProSuiteView({
             </section>
           </div>
 
-          <section className="lg-glass rounded-[22px] p-5 sm:p-6">
+          <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-5 sm:p-6">
             <h3 className="font-display text-base font-semibold text-slate-100">
               {isKm ? 'ពាក្យបញ្ជាការពារ & Outbound C2 Audit' : 'Hardening, Browser Audit & Outbound C2 Scripts'}
             </h3>
             <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
               {ITS_REPAIR_ACTIONS.filter((r) => r.permission === 'CYBER').map((r) => (
-                <div key={r.id} className="lg-glass-subtle rounded-2xl p-4 space-y-2">
+                <div key={r.id} className="rounded-xl border border-slate-800 bg-[#090C12] p-4 space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <h4 className="text-sm font-semibold text-slate-100">{isKm ? r.titleKm : r.titleEn}</h4>
                     <div className="flex shrink-0 items-center gap-1.5">
@@ -1070,7 +1037,7 @@ export function ItsProSuiteView({
                             safetyNote: isKm ? r.safetyNoteKm : r.safetyNoteEn,
                           })
                         }
-                        className="inline-flex items-center gap-1 rounded-xl bg-sky-500 px-2.5 py-1 text-[11px] font-semibold text-slate-950 hover:bg-sky-400 whitespace-nowrap"
+                        className="inline-flex items-center gap-1 rounded-xl bg-cyan-400 px-2.5 py-1 text-[11px] font-semibold text-slate-950 hover:bg-cyan-300 whitespace-nowrap"
                       >
                         <Play className="h-3 w-3 fill-current" />
                         <span>{isKm ? 'ដំណើរការ' : 'Run'}</span>
@@ -1078,13 +1045,13 @@ export function ItsProSuiteView({
                       <button
                         type="button"
                         onClick={() => handleCopy(r.id, r.winCmd)}
-                        className="rounded-xl border border-slate-700/60 bg-slate-900/55 px-2 py-1 text-[11px] text-slate-200 hover:border-sky-400/50 hover:text-sky-300"
+                        className="rounded-xl border border-slate-700/60 bg-slate-900/55 px-2 py-1 text-[11px] text-slate-200 hover:border-cyan-400/50 hover:text-cyan-300"
                       >
                         {copiedId === r.id ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
                       </button>
                     </div>
                   </div>
-                  <pre className="overflow-x-auto whitespace-pre rounded-xl bg-slate-950/55 px-3 py-2 font-mono text-[11px] text-sky-300">
+                  <pre className="overflow-x-auto whitespace-pre rounded-lg border border-slate-800/80 bg-[#06080D] px-3 py-2 font-mono text-[11px] text-cyan-300">
                     {r.winCmd}
                   </pre>
                 </div>
@@ -1099,7 +1066,7 @@ export function ItsProSuiteView({
         <div className="space-y-6">
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             {/* Live DNS-over-HTTPS Lookup */}
-            <section className="lg-glass rounded-[22px] p-5 sm:p-6">
+            <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-5 sm:p-6">
               <h3 className="flex items-center gap-2 font-display text-base font-semibold text-slate-100">
                 <Globe className="h-4 w-4 text-sky-400" />
                 <span>{isKm ? 'ពិនិត្យ DNS ផ្ទាល់ (DNS-over-HTTPS)' : 'Live DNS-over-HTTPS Lookup'}</span>
@@ -1110,12 +1077,12 @@ export function ItsProSuiteView({
                   value={dnsDomain}
                   onChange={(e) => setDnsDomain(e.target.value)}
                   placeholder="cloudflare.com"
-                  className="lg-glass-input flex-1 min-w-[160px] rounded-xl px-3 py-2 font-mono text-xs text-slate-100"
+                  className="border border-slate-800 bg-[#090C12] focus:border-cyan-400 focus:outline-none flex-1 min-w-[160px] rounded-xl px-3 py-2 font-mono text-xs text-slate-100"
                 />
                 <select
                   value={dnsType}
                   onChange={(e) => setDnsType(e.target.value as typeof dnsType)}
-                  className="lg-glass-input rounded-xl px-2.5 py-2 font-mono text-xs text-slate-100"
+                  className="border border-slate-800 bg-[#090C12] focus:border-cyan-400 focus:outline-none rounded-xl px-2.5 py-2 font-mono text-xs text-slate-100"
                 >
                   {['A', 'AAAA', 'MX', 'TXT', 'NS'].map((t) => (
                     <option key={t} value={t}>{t}</option>
@@ -1153,7 +1120,7 @@ export function ItsProSuiteView({
                   type="button"
                   disabled={latencyTesting}
                   onClick={() => void handleLatencyTest()}
-                  className="lg-glass-button rounded-xl px-3 py-1.5 text-xs font-medium text-slate-100"
+                  className="border border-slate-700 bg-[#090C12] hover:bg-slate-800 rounded-xl px-3 py-1.5 text-xs font-medium text-slate-100"
                 >
                   {latencyTesting ? '...' : isKm ? 'តេស្តឥឡូវ' : 'Ping Check'}
                 </button>
@@ -1161,7 +1128,7 @@ export function ItsProSuiteView({
             </section>
 
             {/* LAN /24 Scanner Generator */}
-            <section className="lg-glass rounded-[22px] p-5 sm:p-6">
+            <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-5 sm:p-6">
               <h3 className="flex items-center gap-2 font-display text-base font-semibold text-slate-100">
                 <Terminal className="h-4 w-4 text-sky-400" />
                 <span>{isKm ? 'បង្កើត Script ស្កេន LAN /24' : 'LAN /24 Subnet Sweep Script'}</span>
@@ -1172,7 +1139,7 @@ export function ItsProSuiteView({
                   value={subnetPrefix}
                   onChange={(e) => setSubnetPrefix(e.target.value)}
                   placeholder="192.168.1"
-                  className="lg-glass-input w-40 rounded-xl px-3 py-2 font-mono text-xs text-slate-100"
+                  className="border border-slate-800 bg-[#090C12] focus:border-cyan-400 focus:outline-none w-40 rounded-xl px-3 py-2 font-mono text-xs text-slate-100"
                 />
                 <span className="font-mono text-xs text-slate-400">.1 – .254</span>
                 <div className="ml-auto flex shrink-0 items-center gap-1.5">
@@ -1203,13 +1170,13 @@ export function ItsProSuiteView({
                     type="button"
                     onClick={() => handleCopy('lan-scan', lanScanCmd)}
                     aria-label="Copy LAN sweep command"
-                    className="rounded-xl border border-slate-700/60 bg-slate-900/55 px-2.5 py-1.5 text-xs text-slate-200 hover:border-sky-400/50 hover:text-sky-300"
+                    className="rounded-xl border border-slate-700/60 bg-slate-900/55 px-2.5 py-1.5 text-xs text-slate-200 hover:border-cyan-400/50 hover:text-cyan-300"
                   >
                     {copiedId === 'lan-scan' ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
                   </button>
                 </div>
               </div>
-              <pre className="mt-3 lg-glass-subtle overflow-x-auto whitespace-pre rounded-xl px-3 py-2.5 font-mono text-[11px] text-sky-300">
+              <pre className="mt-3 overflow-x-auto whitespace-pre rounded-lg border border-slate-800/80 bg-[#06080D] px-3 py-2.5 font-mono text-[11px] text-cyan-300">
                 {lanScanCmd}
               </pre>
               <p className="mt-2 text-[11px] text-slate-400">
@@ -1220,7 +1187,7 @@ export function ItsProSuiteView({
             </section>
           </div>
 
-          <section className="lg-glass rounded-[22px] p-5 sm:p-6">
+          <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-5 sm:p-6">
             <h3 className="font-display text-base font-semibold text-slate-100">
               {isKm ? 'ផ្ទាំងគ្រប់គ្រង Windows (.msc Consoles)' : 'Windows Management Consoles'}
             </h3>
@@ -1230,10 +1197,10 @@ export function ItsProSuiteView({
                   key={c.cmd}
                   type="button"
                   onClick={() => handleCopy(c.cmd, c.cmd)}
-                  className="lg-glass-subtle flex flex-col items-start rounded-2xl p-3.5 text-left transition-all hover:border-sky-400/50"
+                  className="flex flex-col items-start rounded-xl border border-slate-800 bg-[#090C12] p-3.5 text-left transition-all hover:border-cyan-400/50"
                 >
                   <div className="flex w-full items-center justify-between gap-2">
-                    <code className="font-mono text-xs font-semibold text-sky-400">{c.cmd}</code>
+                    <code className="font-mono text-xs font-semibold text-cyan-400">{c.cmd}</code>
                     {copiedId === c.cmd ? (
                       <Check className="h-3.5 w-3.5 text-emerald-400" />
                     ) : (
@@ -1276,7 +1243,7 @@ export function ItsProSuiteView({
       {/* 7. EFFECTIVENESS ANALYSIS & FIELD PLAYBOOKS */}
       {activeTab === 'analysis' && (
         <div className="space-y-6">
-          <section className="lg-glass rounded-[22px] p-5 sm:p-6">
+          <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-5 sm:p-6">
             <h3 className="font-display text-base font-semibold text-slate-100">
               {isKm
                 ? 'ការវិភាគប្រសិទ្ធភាពពិតប្រាកដ (Effectiveness Review)'
@@ -1325,7 +1292,7 @@ export function ItsProSuiteView({
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             {ITS_FIELD_PLAYBOOKS.map((pb) => (
-              <section key={pb.id} className="lg-glass rounded-[22px] p-5 sm:p-6">
+              <section key={pb.id} className="rounded-xl border border-slate-800 bg-[#0E131B] p-5 sm:p-6">
                 <h4 className="flex items-center gap-2 font-display text-sm font-semibold text-slate-100 sm:text-base">
                   <CheckCircle2 className="h-4 w-4 text-sky-400" />
                   <span>{isKm ? pb.roleKm : pb.roleEn}</span>

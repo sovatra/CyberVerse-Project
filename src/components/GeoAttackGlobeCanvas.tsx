@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Flame, Pause, Play } from 'lucide-react';
+import { Flame, Pause, Play, Sun } from 'lucide-react';
 import type {
   ContinentHeatMetric,
   ContinentId,
@@ -47,6 +47,7 @@ export function GeoAttackGlobeCanvas({
 }: GeoAttackGlobeCanvasProps) {
   const t = getTranslations(lang);
   const [autoRotate, setAutoRotate] = useState(true);
+  const [useLiveSun, setUseLiveSun] = useState(true);
   const [surfaceStyle, setSurfaceStyle] = useState<EarthSurfaceStyle>('satellite');
 
   const activeVectors = useMemo(() => vectors.slice(0, 8), [vectors]);
@@ -157,11 +158,37 @@ export function GeoAttackGlobeCanvas({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            aria-pressed={useLiveSun}
+            onClick={() => setUseLiveSun((prev) => !prev)}
+            className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
+              useLiveSun
+                ? 'border-amber-500/50 bg-amber-950/30 text-amber-200'
+                : 'border-slate-800 bg-[#090C12] text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Sun className="h-3.5 w-3.5 shrink-0" />
+            <span>{useLiveSun ? 'Live Sun' : 'Studio'}</span>
+          </button>
+
           <div
             role="group"
             aria-label="Earth surface style"
-            className="inline-flex rounded-md border border-slate-800 bg-[#0B1120] p-0.5 shrink-0"
+            className="inline-flex rounded-md border border-slate-800 bg-[#090C12] p-0.5 shrink-0"
           >
+            <button
+              type="button"
+              aria-pressed={surfaceStyle === 'darkmatter'}
+              onClick={() => setSurfaceStyle('darkmatter')}
+              className={`rounded px-2 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
+                surfaceStyle === 'darkmatter'
+                  ? 'bg-slate-800 text-slate-50'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              Dark Matter
+            </button>
             <button
               type="button"
               aria-pressed={surfaceStyle === 'satellite'}
@@ -196,7 +223,7 @@ export function GeoAttackGlobeCanvas({
               className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                 showHeatmap && mode === 'worldmap'
                   ? 'border-orange-500/70 bg-orange-950/40 text-orange-200 hover:bg-orange-950/60'
-                  : 'border-slate-700 bg-[#0B1120] text-slate-200 hover:bg-slate-800'
+                  : 'border-slate-700 bg-[#090C12] text-slate-200 hover:bg-slate-800'
               }`}
             >
               <Flame
@@ -211,7 +238,7 @@ export function GeoAttackGlobeCanvas({
           <button
             type="button"
             onClick={() => setAutoRotate((prev) => !prev)}
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#0B1120] px-2.5 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800 whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#090C12] px-2.5 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800 whitespace-nowrap"
           >
             {autoRotate ? (
               <>
@@ -235,6 +262,7 @@ export function GeoAttackGlobeCanvas({
             arcs={arcs}
             surfaceStyle={surfaceStyle}
             autoRotate={autoRotate}
+            useLiveSun={useLiveSun}
             heightPx={370}
             initialLon={72}
             initialLat={20}
@@ -258,6 +286,7 @@ export function GeoAttackGlobeCanvas({
             arcs={arcs}
             surfaceStyle={surfaceStyle}
             animate={autoRotate}
+            showDayNight={useLiveSun}
             heightPx={370}
             focusTarget={focusTarget}
             calloutText={
@@ -298,7 +327,7 @@ export function GeoAttackGlobeCanvas({
               className={`rounded-md border px-2.5 py-1.5 text-left text-xs transition-colors truncate ${
                 active
                   ? 'border-sky-400 bg-sky-500/15 text-sky-100'
-                  : 'border-slate-800 bg-[#0B1120] text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                  : 'border-slate-800 bg-[#090C12] text-slate-400 hover:border-slate-700 hover:text-slate-200'
               }`}
             >
               <span className="font-mono font-medium">{vec.originCity}</span>

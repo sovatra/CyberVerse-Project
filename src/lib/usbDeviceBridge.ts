@@ -72,11 +72,13 @@ export interface UsbDiagnosticIssue {
 
 export interface UsbHostProbeTools {
   adb: boolean;
+  fastboot?: boolean;
   ideviceId: boolean;
   ideviceInfo: boolean;
   lsusb: boolean;
   systemProfiler: boolean;
   powershell: boolean;
+  usbmuxd?: boolean;
 }
 
 export interface UsbScanApiResponse {
@@ -116,13 +118,21 @@ const VENDOR_NAMES: Record<string, { name: string; os: ConnectedOsFamily; mobile
 };
 
 const KNOWN_VID_PID_MODES: Record<string, { mode: ConnectedDeviceMode; hint: string }> = {
+  '05AC:1224': { mode: 'dfu', hint: 'Apple DFU Mode (SecureROM / Firmware)' },
+  '05AC:1225': { mode: 'dfu', hint: 'Apple DFU Mode (iBoot/Firmware)' },
   '05AC:1227': { mode: 'dfu', hint: 'Apple DFU Mode (iBoot/Firmware Recovery)' },
   '05AC:1222': { mode: 'recovery', hint: 'Apple iBoot Recovery Mode' },
   '05AC:1280': { mode: 'recovery', hint: 'Apple Recovery Mode (iBoot)' },
   '05AC:1281': { mode: 'recovery', hint: 'Apple Recovery Mode' },
+  '05AC:1282': { mode: 'recovery', hint: 'Apple Recovery Mode (iBoot USB-C)' },
+  '05AC:1283': { mode: 'recovery', hint: 'Apple Recovery Mode (iBoot Legacy)' },
   '05AC:12A8': { mode: 'normal', hint: 'Apple iPhone (USB Multiplex / Normal Mode)' },
+  '05AC:12A9': { mode: 'normal', hint: 'Apple iPad 2 (GSM / USB Multiplex)' },
+  '05AC:12AA': { mode: 'normal', hint: 'Apple iPod touch (USB Multiplex)' },
   '05AC:12AB': { mode: 'normal', hint: 'Apple iPad (USB Multiplex / Normal Mode)' },
   '05AC:12AC': { mode: 'normal', hint: 'Apple iPad (USB-C / Normal Mode)' },
+  '05AC:12AD': { mode: 'normal', hint: 'Apple iPad (USB Multiplex)' },
+  '05AC:12B0': { mode: 'normal', hint: 'Apple iPhone / iPad (USB-C Normal Mode)' },
   '05AC:1290': { mode: 'normal', hint: 'Apple iPhone (Legacy USB)' },
   '05AC:1297': { mode: 'normal', hint: 'Apple iPhone 4' },
   '05AC:129A': { mode: 'normal', hint: 'Apple iPad' },
@@ -131,18 +141,27 @@ const KNOWN_VID_PID_MODES: Record<string, { mode: ConnectedDeviceMode; hint: str
   '04E8:685D': { mode: 'download', hint: 'Samsung Odin / Download Mode' },
   '04E8:6860': { mode: 'normal', hint: 'Samsung Android (MTP / ADB)' },
   '04E8:6864': { mode: 'normal', hint: 'Samsung Android (RNDIS / Tethering)' },
+  '04E8:6866': { mode: 'adb', hint: 'Samsung Android (PTP + ADB)' },
   '18D1:4EE7': { mode: 'adb', hint: 'Android ADB Interface' },
   '18D1:4EE1': { mode: 'normal', hint: 'Google Pixel / Android MTP' },
   '18D1:4EE2': { mode: 'adb', hint: 'Google Pixel / Android MTP + ADB' },
+  '18D1:4EE6': { mode: 'adb', hint: 'Google Pixel / Android PTP + ADB' },
   '18D1:4EE0': { mode: 'fastboot', hint: 'Android Fastboot Bootloader Mode' },
   '18D1:D001': { mode: 'recovery', hint: 'Android Recovery / Sideload Mode' },
   '18D1:D00D': { mode: 'fastboot', hint: 'Android Fastboot Mode' },
   '05C6:9008': { mode: 'edl', hint: 'Qualcomm EDL 9008 Emergency Mode' },
   '0E8D:0003': { mode: 'brom', hint: 'MediaTek BootROM Mode' },
   '0E8D:2000': { mode: 'brom', hint: 'MediaTek Preloader Mode' },
+  '2717:FF18': { mode: 'adb', hint: 'Xiaomi PTP + ADB' },
   '2717:FF48': { mode: 'adb', hint: 'Xiaomi MTP + ADB' },
+  '2717:FF88': { mode: 'adb', hint: 'Xiaomi RNDIS + ADB' },
   '2717:FF40': { mode: 'normal', hint: 'Xiaomi MTP Storage' },
   '2717:FF08': { mode: 'fastboot', hint: 'Xiaomi Fastboot Mode' },
+  '22D9:2765': { mode: 'adb', hint: 'OPPO / Realme MTP + ADB' },
+  '22D9:2769': { mode: 'adb', hint: 'OPPO / Realme ADB Interface' },
+  '2A70:4EE7': { mode: 'adb', hint: 'OnePlus ADB Interface' },
+  '2A70:9011': { mode: 'adb', hint: 'OnePlus MTP + ADB' },
+  '22B8:2E82': { mode: 'adb', hint: 'Motorola MTP + ADB' },
 };
 
 export function normalizeHexId(raw: string | number | undefined | null): string | undefined {
@@ -212,8 +231,17 @@ export function classifyUsbVidPid(
   return { vendorName, osFamily, mode, deviceHint, isPhoneOrTablet };
 }
 
-export function parseAdbDevicesOutput(output: string): RealConnectedDevice[] {
-  const results: RealConnectedDevice[] = [];
+export interface ParsedAdbDeviceEntry {
+  rawSerial: string;
+  device: RealConnectedDevice;
+}
+
+/**
+ * Parses `adb devices -l` keeping rawSerial strictly for server-side `-s <serial>` targeting.
+ * Never send `rawSerial` to the browser — strip it via `parseAdbDevicesOutput`.
+ */
+export function parseAdbDevicesWithSerials(output: string): ParsedAdbDeviceEntry[] {
+  const results: ParsedAdbDeviceEntry[] = [];
   const lines = output.split(/\r?\n/);
 
   for (const rawLine of lines) {
@@ -238,19 +266,49 @@ export function parseAdbDevicesOutput(output: string): RealConnectedDevice[] {
     else if (state === 'bootloader') mode = 'fastboot';
 
     results.push({
-      id: `adb-${maskSerial(serial) || results.length}`,
-      source: 'adb',
-      vendorName: 'Android (ADB)',
-      productName: model || product || 'Android Device',
-      osFamily: 'android',
-      mode,
-      serialMasked: maskSerial(serial),
-      modelCode: model || product,
-      isPhoneOrTablet: true,
-      rawSummary: `ADB state: ${state}${model ? ` · model: ${model}` : ''}`,
+      rawSerial: serial,
+      device: {
+        id: `adb-${maskSerial(serial) || results.length}`,
+        source: 'adb',
+        vendorName: 'Android (ADB)',
+        productName: model || product || 'Android Device',
+        osFamily: 'android',
+        mode,
+        serialMasked: maskSerial(serial),
+        modelCode: model || product,
+        isPhoneOrTablet: true,
+        rawSummary: `ADB state: ${state}${model ? ` · model: ${model}` : ''}`,
+      },
     });
   }
 
+  return results;
+}
+
+export function parseAdbDevicesOutput(output: string): RealConnectedDevice[] {
+  return parseAdbDevicesWithSerials(output).map((entry) => entry.device);
+}
+
+export function parseFastbootDevicesOutput(output: string): RealConnectedDevice[] {
+  const results: RealConnectedDevice[] = [];
+  for (const rawLine of output.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const match = line.match(/^(\S+)\s+fastboot\b/i);
+    if (!match) continue;
+    const serial = match[1];
+    results.push({
+      id: `fastboot-${maskSerial(serial) || results.length}`,
+      source: 'adb',
+      vendorName: 'Android (Fastboot)',
+      productName: 'Android Bootloader Device',
+      osFamily: 'android',
+      mode: 'fastboot',
+      serialMasked: maskSerial(serial),
+      isPhoneOrTablet: true,
+      rawSummary: 'Fastboot bootloader interface detected',
+    });
+  }
   return results;
 }
 
@@ -585,6 +643,18 @@ export function analyzeUsbDeviceIssues(
         detailKm: 'USB ស្គាល់ iPhone/iPad ហើយ។ ការដំឡើង libimobiledevice អនុញ្ញាតឱ្យអានជំនាន់ iOS, ថ្ម និងទំហំផ្ទុក។',
         fixEn: 'Fedora: sudo dnf install libimobiledevice  ·  Ubuntu: sudo apt install libimobiledevice-utils  ·  macOS: brew install libimobiledevice',
         fixKm: 'Fedora: sudo dnf install libimobiledevice  ·  Ubuntu: sudo apt install libimobiledevice-utils  ·  macOS: brew install libimobiledevice',
+      });
+    }
+    if (hasAppleUsb && toolsAvailable.usbmuxd === false) {
+      issues.push({
+        id: 'usbmuxd-stopped',
+        severity: 'warning',
+        titleEn: 'Apple Device Detected — usbmuxd Service Is Not Running',
+        titleKm: 'រកឃើញឧបករណ៍ Apple — សេវា usbmuxd មិនទាន់ដំណើរការ',
+        detailEn: 'On Linux, iPhone/iPad Trust pairing and libimobiledevice queries require the usbmuxd background daemon.',
+        detailKm: 'លើ Linux ត្រូវបើកសេវា usbmuxd ដើម្បីអាចផ្ទៀងផ្ទាត់ Trust និងអានទិន្នន័យ iPhone/iPad។',
+        fixEn: 'Start usbmuxd: sudo systemctl start usbmuxd (Fedora / Ubuntu)',
+        fixKm: 'បើក usbmuxd៖ sudo systemctl start usbmuxd (Fedora / Ubuntu)',
       });
     }
     if (hasAndroidUsb && !toolsAvailable.adb) {

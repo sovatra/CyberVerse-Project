@@ -348,18 +348,47 @@ export async function probeSameOriginHttps(): Promise<{
   }
 }
 
+export function checkFeaturePolicyAllowed(feature: string): boolean | null {
+  if (typeof document === 'undefined') return null;
+  const doc = document as unknown as {
+    permissionsPolicy?: { allowsFeature?: (name: string) => boolean };
+    featurePolicy?: { allowsFeature?: (name: string) => boolean };
+  };
+  const policy = doc.permissionsPolicy || doc.featurePolicy;
+  if (!policy || typeof policy.allowsFeature !== 'function') return null;
+  try {
+    return policy.allowsFeature(feature);
+  } catch {
+    return null;
+  }
+}
+
 export async function queryBrowserPermissionStates(): Promise<
   Record<DevicePermissionId, PermissionStateLabel>
 > {
   const win = typeof window !== 'undefined' ? (window as unknown as Record<string, unknown>) : {};
   const nav = typeof navigator !== 'undefined' ? (navigator as unknown as Record<string, unknown>) : {};
 
+  const usbApi = nav.usb as
+    | { requestDevice?: unknown; getDevices?: () => Promise<unknown[]> }
+    | undefined;
+  const serialApi = nav.serial as
+    | { requestPort?: unknown; getPorts?: () => Promise<unknown[]> }
+    | undefined;
+
   const states: Record<DevicePermissionId, PermissionStateLabel> = {
     directory: typeof win.showDirectoryPicker === 'function' ? 'prompt' : 'unsupported',
-    usb: nav.usb && typeof (nav.usb as { requestDevice?: unknown }).requestDevice === 'function' ? 'prompt' : 'unsupported',
+    usb:
+      usbApi && typeof usbApi.requestDevice === 'function'
+        ? checkFeaturePolicyAllowed('usb') === false
+          ? 'denied'
+          : 'prompt'
+        : 'unsupported',
     serial:
-      nav.serial && typeof (nav.serial as { requestPort?: unknown }).requestPort === 'function'
-        ? 'prompt'
+      serialApi && typeof serialApi.requestPort === 'function'
+        ? checkFeaturePolicyAllowed('serial') === false
+          ? 'denied'
+          : 'prompt'
         : 'unsupported',
     clipboard:
       nav.clipboard && typeof (nav.clipboard as { readText?: unknown }).readText === 'function'
@@ -374,6 +403,24 @@ export async function queryBrowserPermissionStates(): Promise<
             ? 'denied'
             : 'prompt',
   };
+
+  if (states.usb === 'prompt' && typeof usbApi?.getDevices === 'function') {
+    try {
+      const paired = await usbApi.getDevices();
+      if (Array.isArray(paired) && paired.length > 0) states.usb = 'granted';
+    } catch {
+      // Some embedded contexts reject getDevices(); keep prompt.
+    }
+  }
+
+  if (states.serial === 'prompt' && typeof serialApi?.getPorts === 'function') {
+    try {
+      const ports = await serialApi.getPorts();
+      if (Array.isArray(ports) && ports.length > 0) states.serial = 'granted';
+    } catch {
+      // Ignore if blocked by context.
+    }
+  }
 
   if (navigator.permissions && typeof navigator.permissions.query === 'function') {
     try {

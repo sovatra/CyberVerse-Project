@@ -1,11 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Activity,
   Bell,
+  ChevronUp,
   Code2,
+  Compass,
   FileDown,
   FileText,
-  Globe,
   GraduationCap,
   KeyRound,
   Laptop,
@@ -13,32 +14,32 @@ import {
   LayoutGrid,
   Lock,
   LogOut,
-  Menu,
+  Moon,
   Network,
   Package,
-  PanelLeftClose,
-  PanelLeftOpen,
+  Radar,
   Search,
   Settings,
+  Shield,
   ShieldAlert,
   ShieldCheck,
   Smartphone,
   Sparkles,
+  Sun,
   Wrench,
-  X,
 } from 'lucide-react';
-import { getCyberVerseCopy } from '../lib/cyberverseCopy';
-import { getTranslations } from '../lib/i18n';
-import type { Language, NavSection, UserSession } from '../lib/types';
-import type { UiThemePreset } from '../lib/uiThemeCatalog';
 import {
-  WORKSPACE_PILLARS,
-  getPillarForSection,
-  getToolEntry,
-  getToolsByPillar,
-} from '../lib/workspaceCatalog';
+  DEFAULT_SEASON_PREFS,
+  SEASON_CATALOG,
+  type SeasonPreferences,
+  type SeasonThemeSpec,
+} from '../lib/seasonEngine';
+import type { Language, NavSection, UserSession } from '../lib/types';
+import { isLightUiTheme, type UiThemePreset } from '../lib/uiThemeCatalog';
+import { getPillarForSection, getToolEntry, type PillarId } from '../lib/workspaceCatalog';
 import { CyberVerseLogo } from './CyberVerseLogo';
-import { InstallAppButton, OfflineBanner } from './InstallAppButton';
+import { OfflineBanner } from './InstallAppButton';
+import { SeasonControlPill } from './SeasonControlPill';
 
 export type ContrastPreset = UiThemePreset;
 
@@ -63,11 +64,13 @@ interface SidebarLayoutProps {
   onChangeLanguage: (lang: Language) => void;
   contrastPreset?: ContrastPreset;
   onChangeContrastPreset?: (preset: ContrastPreset) => void;
+  activeSeason?: SeasonThemeSpec;
+  seasonPrefs?: SeasonPreferences;
+  onUpdateSeasonPrefs?: (patch: Partial<SeasonPreferences>) => void;
+  onClearSnow?: () => void;
   headerAlerts?: React.ReactNode;
   children: React.ReactNode;
 }
-
-const SIDEBAR_STORAGE_KEY = 'cyberverse_sidebar_collapsed_v1';
 
 const NAV_ICON_MAP: Record<NavSection, React.ComponentType<{ className?: string }>> = {
   cscareers: GraduationCap,
@@ -90,6 +93,174 @@ const NAV_ICON_MAP: Record<NavSection, React.ComponentType<{ className?: string 
   admin: ShieldCheck,
 };
 
+interface DockHubConfig {
+  id: PillarId;
+  labelEn: string;
+  labelKm: string;
+  icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }>;
+  sections: Array<{
+    id: NavSection;
+    labelEn: string;
+    labelKm: string;
+    hintEn: string;
+    hintKm: string;
+  }>;
+}
+
+const DOCK_HUBS: DockHubConfig[] = [
+  {
+    id: 'command',
+    labelEn: 'Command',
+    labelKm: 'បញ្ជាការ',
+    icon: Compass,
+    sections: [
+      {
+        id: 'overview',
+        labelEn: 'Overview HUD',
+        labelKm: 'ទិដ្ឋភាពរួម 3D',
+        hintEn: 'Full-screen spatial telemetry map',
+        hintKm: 'ផែនទី 3D ពេញអេក្រង់',
+      },
+      {
+        id: 'aegis',
+        labelEn: 'AEGIS Monitor',
+        labelKm: 'AEGIS ZERO',
+        hintEn: 'Anti-AI defense & exposure scan',
+        hintKm: 'ការពារពី AI Hack & Bot',
+      },
+      {
+        id: 'threats',
+        labelEn: 'Threat Feed',
+        labelKm: 'លំហូរគំរាមកំហែង',
+        hintEn: 'Live incidents, triage & logs',
+        hintKm: 'ឧប្បត្តិហេតុ និង SLA triage',
+      },
+      {
+        id: 'hub',
+        labelEn: 'All Tools Directory',
+        labelKm: 'បញ្ជីឧបករណ៍ទាំងអស់',
+        hintEn: 'Browse all workspace modules',
+        hintKm: 'មើលម៉ូឌុលទាំងអស់',
+      },
+    ],
+  },
+  {
+    id: 'endpoints',
+    labelEn: 'Endpoints',
+    labelKm: 'ឧបករណ៍',
+    icon: Laptop,
+    sections: [
+      {
+        id: 'endpoint',
+        labelEn: 'Endpoint Shield',
+        labelKm: 'ការពារកុំព្យូទ័រ',
+        hintEn: 'Windows, macOS & Linux SHA-256 audit',
+        hintKm: 'ស្កេនមេរោគ & ឆែក SHA-256',
+      },
+      {
+        id: 'mobile',
+        labelEn: 'Mobile Shield & Repair',
+        labelKm: 'ទូរស័ព្ទ & ជួសជុល',
+        hintEn: 'iOS, iPadOS & Android WebUSB lab',
+        hintKm: 'ពិនិត្យ iPhone/iPad/Android',
+      },
+      {
+        id: 'itspro',
+        labelEn: 'System Command Hub',
+        labelKm: 'មជ្ឈមណ្ឌល 43 ជួសជុល',
+        hintEn: '43 safe repairs, CIDR & CCTV tools',
+        hintKm: 'ជួសជុល ៤៣ មុខ & Subnet',
+      },
+    ],
+  },
+  {
+    id: 'defense',
+    labelEn: 'Defense Lab',
+    labelKm: 'បន្ទប់ការពារ',
+    icon: Radar,
+    sections: [
+      {
+        id: 'network',
+        labelEn: 'Network & 3D Geo-IP',
+        labelKm: 'ផែនដី 3D & Ports',
+        hintEn: 'Live Feodo/DShield globe & firewall',
+        hintKm: 'ផែនដី 3D & ពិនិត្យច្រក',
+      },
+      {
+        id: 'tls',
+        labelEn: 'SSL / TLS & DNS Audit',
+        labelKm: 'វិភាគ SSL/TLS & DNS',
+        hintEn: 'HTTPS grade, ciphers & DMARC',
+        hintKm: 'វិភាគវិញ្ញាបនបត្រ HTTPS',
+      },
+      {
+        id: 'vulnerabilities',
+        labelEn: 'Vulnerability Scanner',
+        labelKm: 'ស្កេន CVE & OSV',
+        hintEn: 'HTTP headers, CORS & CISA KEV',
+        hintKm: 'ស្កេន Headers & CVE',
+      },
+      {
+        id: 'sqli',
+        labelEn: 'SQLi Detection Engine',
+        labelKm: 'រកមើល SQL Injection',
+        hintEn: 'Static code & WAF log analyzer',
+        hintKm: 'វិភាគកូដ SQLi & WAF',
+      },
+      {
+        id: 'toolkit',
+        labelEn: 'WiFi Forensics & Speed',
+        labelKm: 'WiFi & ល្បឿន',
+        hintEn: 'Speedtest, MPTC & breach check',
+        hintKm: 'វាស់ល្បឿន WiFi & សវនកម្ម',
+      },
+    ],
+  },
+  {
+    id: 'governance',
+    labelEn: 'Governance & Intel',
+    labelKm: 'អភិបាលកិច្ច',
+    icon: Shield,
+    sections: [
+      {
+        id: 'alerts',
+        labelEn: 'Webhooks & Alert Rules',
+        labelKm: 'Webhook & ច្បាប់',
+        hintEn: 'Correlation rules & HTTPS dispatch',
+        hintKm: 'ច្បាប់ជូនដំណឹង & Webhook',
+      },
+      {
+        id: 'reports',
+        labelEn: 'PDF Reports & GRC',
+        labelKm: 'របាយការណ៍ PDF & GRC',
+        hintEn: 'NIST/ISO matrix, notes & PDF export',
+        hintKm: 'នាំចេញ PDF & កំណត់ត្រា',
+      },
+      {
+        id: 'cscareers',
+        labelEn: 'CS Careers & Toolkit',
+        labelKm: 'អាជីព CS & ឧបករណ៍',
+        hintEn: '12 roles, 36Q quiz & 9 live tools',
+        hintKm: '១២ អាជីព · ៩ ឧបករណ៍',
+      },
+      {
+        id: 'packager',
+        labelEn: 'Web App & Backend Hub',
+        labelKm: 'Web App & Backend',
+        hintEn: 'Runtime health, headers & PWA',
+        hintKm: 'ស្ថានភាព Backend & PWA',
+      },
+      {
+        id: 'settings',
+        labelEn: 'Themes, Logos & Profile',
+        labelKm: 'UI, ឡូហ្គោ & គណនី',
+        hintEn: 'Account, UI presets & 12 logos',
+        hintKm: 'គណនី & ប្លង់ UI ទាំង ៣',
+      },
+    ],
+  },
+];
+
 export function SidebarLayout({
   activeSection,
   onSelectSection,
@@ -111,561 +282,431 @@ export function SidebarLayout({
   onChangeLanguage,
   contrastPreset = 'obsidian',
   onChangeContrastPreset,
+  activeSeason = SEASON_CATALOG['kh-cool'],
+  seasonPrefs = DEFAULT_SEASON_PREFS,
+  onUpdateSeasonPrefs,
+  onClearSnow,
   headerAlerts,
   children,
 }: SidebarLayoutProps) {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
-    try {
-      return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === 'true';
-    } catch {
-      return false;
-    }
-  });
-
-  useEffect(() => {
-    if (!mobileMenuOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMobileMenuOpen(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [mobileMenuOpen]);
-
-  const t = getTranslations(lang);
   const km = lang === 'km';
-  const authCopy = getCyberVerseCopy(lang).auth;
+  const isLight = isLightUiTheme(contrastPreset);
+  const isOverview = activeSection === 'overview';
+  const isFullBleed = isOverview || activeSection === 'mobile';
   const activePillarId = getPillarForSection(activeSection);
-  const activePillarMeta = WORKSPACE_PILLARS.find((p) => p.id === activePillarId);
   const activeToolMeta = getToolEntry(activeSection);
 
+  const [openHubId, setOpenHubId] = useState<PillarId | null>(null);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const dockRef = useRef<HTMLDivElement | null>(null);
+  const accountRef = useRef<HTMLDivElement | null>(null);
+
   void streamActive;
-  void contrastPreset;
-  void onChangeContrastPreset;
 
-  const toggleSidebarCollapsed = () => {
-    setSidebarCollapsed((prev) => {
-      const next = !prev;
-      try {
-        window.localStorage.setItem(SIDEBAR_STORAGE_KEY, String(next));
-      } catch {
-        // Ignore storage errors
+  useEffect(() => {
+    const onPointerDown = (e: MouseEvent) => {
+      if (dockRef.current && !dockRef.current.contains(e.target as Node)) {
+        setOpenHubId(null);
       }
-      return next;
-    });
+      if (accountRef.current && !accountRef.current.contains(e.target as Node)) {
+        setAccountOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpenHubId(null);
+        setAccountOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, []);
+
+  const getBadgeForSection = (id: NavSection): number => {
+    if (id === 'threats') return openIncidentCount;
+    if (id === 'vulnerabilities') return openVulnCount;
+    if (id === 'alerts') return activeRuleCount;
+    if (id === 'endpoint') return activeEndpointThreats;
+    if (id === 'mobile') return activeMobileFindings;
+    return 0;
   };
 
-  const handleNavigate = (id: NavSection) => {
+  const getBadgeForHub = (hubId: PillarId): number => {
+    if (hubId === 'command') return openIncidentCount;
+    if (hubId === 'endpoints') return activeEndpointThreats + activeMobileFindings;
+    if (hubId === 'defense') return openVulnCount;
+    return 0;
+  };
+
+  const handleSelectNav = (id: NavSection) => {
     onSelectSection(id);
-    setMobileMenuOpen(false);
+    setOpenHubId(null);
+    setAccountOpen(false);
   };
 
-  const initials =
-    session.name
-      .split(/\s+/)
-      .slice(0, 2)
-      .map((part) => part[0]?.toUpperCase() ?? '')
-      .join('') || 'CV';
+  const initials = (session.name || session.email || 'CV')
+    .split(/\s+/)
+    .map((p) => p[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
 
-  const getCounterBadge = (id: NavSection): number | string | undefined => {
-    if (id === 'threats' && openIncidentCount > 0) return openIncidentCount;
-    if (id === 'vulnerabilities' && openVulnCount > 0) return openVulnCount;
-    if (id === 'endpoint' && activeEndpointThreats > 0) return activeEndpointThreats;
-    if (id === 'mobile' && activeMobileFindings > 0) return activeMobileFindings;
-    if (id === 'cscareers') return 12;
-    if (id === 'itspro') return 43;
-    if (id === 'alerts' && activeRuleCount > 0) return activeRuleCount;
-    return undefined;
-  };
-
-  const renderLanguageToggle = (idSuffix: string) => (
+  return (
     <div
-      role="group"
-      aria-label={t.switchLanguageAria}
-      className="lg-glass-input inline-flex shrink-0 items-center rounded-lg border border-slate-800 bg-[#080B11] p-0.5"
+      className={`season-transition relative min-h-[100dvh] w-full ${
+        isLight ? 'bg-[#F1F5F9] text-slate-900' : 'text-slate-100'
+      }`}
+      style={
+        !isLight
+          ? {
+              backgroundColor: activeSeason.backgroundHex,
+              backgroundImage: `radial-gradient(ellipse 72% 48% at 50% 0%, ${activeSeason.glowSoftRgba}, transparent 68%)`,
+            }
+          : undefined
+      }
     >
-      <Globe className="ml-1.5 mr-1 h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
-      <button
-        id={`lang-en-${idSuffix}`}
-        type="button"
-        onClick={() => onChangeLanguage('en')}
-        aria-pressed={lang === 'en'}
-        className={`whitespace-nowrap rounded px-2 py-1 text-xs font-medium transition-colors ${
-          lang === 'en' ? 'bg-slate-800 text-slate-50' : 'text-slate-400 hover:text-slate-200'
+      {/* Floating Minimal Top HUD Bar */}
+      <header
+        data-snow-surface={isFullBleed ? undefined : 'workspace-topbar'}
+        className={`fixed inset-x-0 top-0 z-30 flex items-center justify-between gap-2 px-3 py-2.5 sm:px-5 ${
+          isFullBleed ? 'pointer-events-none' : ''
         }`}
       >
-        EN
-      </button>
-      <button
-        id={`lang-km-${idSuffix}`}
-        type="button"
-        onClick={() => onChangeLanguage('km')}
-        aria-pressed={lang === 'km'}
-        className={`whitespace-nowrap rounded px-2 py-1 text-xs font-medium transition-colors ${
-          lang === 'km' ? 'bg-slate-800 text-slate-50' : 'text-slate-400 hover:text-slate-200'
-        }`}
-      >
-        ខ្មែរ
-      </button>
-    </div>
-  );
-
-  const renderSidebarNav = (suffix: string, collapsed = false) => (
-    <div className="flex h-full flex-col justify-between">
-      <div>
-        {/* Brand & Collapse Header */}
+        {/* Left Brand + Current View */}
         <div
-          className={`flex h-14 items-center border-b border-slate-800/90 ${
-            collapsed ? 'justify-center px-2' : 'justify-between px-4'
+          className={`pointer-events-auto inline-flex items-center gap-2.5 rounded-full px-3 py-1.5 spatial-glass ${
+            isLight ? 'text-slate-900' : 'text-slate-100'
           }`}
         >
           <button
             type="button"
             onClick={onOpenLanding}
-            title="CyberVerse Home"
-            className="flex items-center text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
+            className="inline-flex items-center gap-2 transition hover:opacity-85 whitespace-nowrap"
+            title={km ? 'ត្រឡប់ទៅទំព័រដើម' : 'Back to Spatial Landing'}
           >
-            <CyberVerseLogo size={collapsed ? 28 : 26} showWordmark={!collapsed} />
+            <CyberVerseLogo size={22} showWordmark={false} />
+            <span className="font-display text-xs font-bold tracking-tight sm:text-[13px]">
+              CyberVerse
+            </span>
           </button>
+          <span className="hidden h-3.5 w-px bg-current/15 sm:inline-block" />
+          <span className="hidden max-w-[160px] truncate font-mono text-[10.5px] font-medium opacity-75 sm:inline">
+            {activeSection === 'admin'
+              ? km
+                ? 'គ្រប់គ្រង Admin'
+                : 'Admin Console'
+              : activeToolMeta
+                ? km
+                  ? activeToolMeta.titleKm
+                  : activeToolMeta.titleEn
+                : 'Command'}
+          </span>
+        </div>
 
-          {!collapsed && (
+        {/* Right HUD Controls */}
+        <div className="pointer-events-auto flex items-center gap-1.5">
+          {onOpenSearch && (
             <button
               type="button"
-              onClick={toggleSidebarCollapsed}
-              aria-label={km ? 'បង្រួមរបារចំហៀង' : 'Collapse sidebar'}
-              title={km ? 'បង្រួមរបារចំហៀង' : 'Collapse sidebar'}
-              className="hidden h-7 w-7 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-800 hover:text-slate-100 lg:inline-flex"
+              onClick={onOpenSearch}
+              className="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-medium spatial-glass transition hover:border-white/30 whitespace-nowrap"
+              title={km ? 'ស្វែងរករហ័ស (Ctrl+K)' : 'Quick Search (⌘K)'}
             >
-              <PanelLeftClose className="h-4 w-4" />
+              <Search className="h-3.5 w-3.5 opacity-75" />
+              <span className="hidden font-mono text-[10px] opacity-65 md:inline">⌘K</span>
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen(false)}
-            aria-label={t.header.closeMenu}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-md text-slate-400 hover:bg-slate-800 hover:text-slate-100 lg:hidden"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
+          {onUpdateSeasonPrefs && onClearSnow && (
+            <SeasonControlPill
+              lang={lang}
+              activeSeason={activeSeason}
+              prefs={seasonPrefs}
+              onUpdatePrefs={onUpdateSeasonPrefs}
+              onClearSnow={onClearSnow}
+              compact={true}
+              isLightTheme={isLight}
+            />
+          )}
 
-        {collapsed && (
-          <div className="hidden justify-center pt-3 lg:flex">
+          {onOpenAlertsDrawer && (
             <button
               type="button"
-              onClick={toggleSidebarCollapsed}
-              aria-label={km ? 'ពង្រីករបារចំហៀង' : 'Expand sidebar'}
-              title={km ? 'ពង្រីករបារចំហៀង' : 'Expand sidebar'}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-800 bg-[#090C12] text-slate-400 transition-colors hover:border-slate-700 hover:text-emerald-400"
+              onClick={onOpenAlertsDrawer}
+              className="relative inline-flex h-8 w-8 items-center justify-center rounded-full spatial-glass transition hover:border-white/30"
+              aria-label="Critical alerts"
+              title={km ? 'ការជូនដំណឹងបន្ទាន់' : 'Critical Alerts'}
             >
-              <PanelLeftOpen className="h-4 w-4" />
-            </button>
-          </div>
-        )}
-
-        {/* Structured 4-Section Obsidian Navigation */}
-        <nav
-          aria-label="Primary security modules"
-          className={collapsed ? 'space-y-3 px-2 py-4' : 'space-y-5 px-3 py-4'}
-        >
-          {WORKSPACE_PILLARS.map((pillar, idx) => {
-            const tools = getToolsByPillar(pillar.id);
-            return (
-              <div
-                key={pillar.id}
-                className={`space-y-1 ${idx > 0 ? 'border-t border-slate-800/75 pt-4' : ''}`}
-              >
-                {!collapsed && (
-                  <p className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">
-                    {km ? pillar.sectionHeaderKm : pillar.sectionHeaderEn}
-                  </p>
-                )}
-
-                {tools.map((tool) => {
-                  const Icon = NAV_ICON_MAP[tool.id] ?? LayoutDashboard;
-                  const active = activeSection === tool.id;
-                  const badge = getCounterBadge(tool.id);
-
-                  return (
-                    <button
-                      key={tool.id}
-                      type="button"
-                      onClick={() => handleNavigate(tool.id)}
-                      title={km ? tool.titleKm : tool.titleEn}
-                      aria-label={collapsed ? (km ? tool.titleKm : tool.titleEn) : undefined}
-                      aria-current={active ? 'page' : undefined}
-                      className={`relative flex w-full items-center whitespace-nowrap rounded-lg text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 ${
-                        collapsed ? 'justify-center p-2.5' : 'justify-between px-2.5 py-2'
-                      } ${
-                        active
-                          ? 'bg-[#172130] text-slate-50 ring-1 ring-inset ring-slate-700/80'
-                          : 'text-slate-400 hover:bg-[#131A26] hover:text-slate-200'
-                      }`}
-                    >
-                      <span className="flex min-w-0 items-center gap-2.5 truncate">
-                        <Icon
-                          className={`h-4 w-4 shrink-0 ${
-                            active
-                              ? tool.flagship
-                                ? 'text-emerald-400'
-                                : 'text-cyan-400'
-                              : tool.flagship
-                                ? 'text-emerald-500/85'
-                                : 'text-slate-500'
-                          }`}
-                        />
-                        {!collapsed && (
-                          <span className="truncate">{km ? tool.titleKm : tool.titleEn}</span>
-                        )}
-                      </span>
-                      {!collapsed && badge !== undefined && (
-                        <span
-                          className={`ml-2 shrink-0 font-mono text-[11px] font-semibold tabular-nums ${
-                            tool.id === 'itspro' ? 'text-cyan-400' : 'text-emerald-400'
-                          }`}
-                        >
-                          {badge}
-                        </span>
-                      )}
-                      {!collapsed && badge === undefined && tool.flagship && (
-                        <span className="ml-2 h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
-                      )}
-                      {collapsed && badge !== undefined && (
-                        <span className="absolute right-1 top-1 font-mono text-[9px] font-semibold text-emerald-400">
-                          {badge}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            );
-          })}
-
-          {isAppAdmin && session.mode === 'user' && session.authProvider === 'firebase-google' && (
-            <div className="space-y-1 border-t border-slate-800/75 pt-4">
-              {!collapsed && (
-                <p className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-emerald-500/85">
-                  {km ? 'អ្នកគ្រប់គ្រងប្រព័ន្ធ' : 'ADMINISTRATION'}
-                </p>
-              )}
-              <button
-                type="button"
-                onClick={() => handleNavigate('admin')}
-                title={t.navItems.admin}
-                aria-label={collapsed ? t.navItems.admin : undefined}
-                aria-current={activeSection === 'admin' ? 'page' : undefined}
-                className={`relative flex w-full items-center whitespace-nowrap rounded-lg text-[13px] font-medium transition-colors ${
-                  collapsed ? 'justify-center p-2.5' : 'justify-between px-2.5 py-2'
-                } ${
-                  activeSection === 'admin'
-                    ? 'bg-emerald-500/15 text-emerald-200 ring-1 ring-inset ring-emerald-500/35'
-                    : 'text-emerald-300/90 hover:bg-emerald-950/30 hover:text-emerald-200'
-                }`}
-              >
-                <span className="flex min-w-0 items-center gap-2.5 truncate">
-                  <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400" />
-                  {!collapsed && <span className="truncate">{t.navItems.admin}</span>}
+              <Bell className="h-3.5 w-3.5 opacity-80" />
+              {unreadAlertCount > 0 && (
+                <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 font-mono text-[9px] font-bold text-white">
+                  {unreadAlertCount > 9 ? '9+' : unreadAlertCount}
                 </span>
-              </button>
-            </div>
+              )}
+            </button>
           )}
-        </nav>
-      </div>
 
-      {/* Bottom Compact Install & Operator Footer */}
-      {collapsed ? (
-        <div className="flex flex-col items-center gap-2.5 border-t border-slate-800/80 px-2 py-3.5">
-          <InstallAppButton lang={lang} compact onOpenPackager={() => handleNavigate('packager')} />
           <button
             type="button"
-            onClick={() => handleNavigate('settings')}
-            title={`${session.name} (${session.role})`}
-            aria-label={session.name}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-800 bg-[#090C12] font-display text-xs font-semibold text-slate-200 hover:border-cyan-500/50"
+            onClick={() => onChangeLanguage(km ? 'en' : 'km')}
+            className="hidden h-8 items-center rounded-full px-2.5 font-mono text-[10px] font-semibold uppercase spatial-glass transition hover:border-white/30 sm:inline-flex whitespace-nowrap"
+            title={km ? 'Switch to English' : 'ប្តូរជាភាសាខ្មែរ'}
           >
-            {initials}
+            {km ? 'EN' : 'ខ្មែរ'}
           </button>
+
+          {onChangeContrastPreset && (
+            <button
+              type="button"
+              onClick={() => onChangeContrastPreset(isLight ? 'obsidian' : 'daylight')}
+              className="hidden h-8 w-8 items-center justify-center rounded-full spatial-glass transition hover:border-white/30 sm:inline-flex"
+              title={isLight ? 'Dark Mode' : 'Light Mode'}
+              aria-label="Toggle light or dark mode"
+            >
+              {isLight ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
+            </button>
+          )}
+
           <button
             type="button"
-            onClick={onSignOut}
-            title={authCopy.signOut}
-            aria-label={authCopy.signOut}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-800 bg-[#090C12] text-slate-300 hover:text-red-300"
+            onClick={onQuickExportPdf}
+            className="hidden h-8 w-8 items-center justify-center rounded-full spatial-glass transition hover:border-white/30 lg:inline-flex"
+            title={km ? 'នាំចេញ PDF' : 'Export PDF Report'}
+            aria-label="Export PDF report"
           >
-            <LogOut className="h-4 w-4" />
+            <FileDown className="h-3.5 w-3.5 opacity-80" />
           </button>
-        </div>
-      ) : (
-        <div className="space-y-2.5 border-t border-slate-800/80 px-3.5 py-3.5">
-          <InstallAppButton lang={lang} onOpenPackager={() => handleNavigate('packager')} />
 
-          <div className="flex items-center justify-between gap-2 pt-0.5 sm:hidden">
-            <span className="text-xs text-slate-400">{t.langLabel}</span>
-            {renderLanguageToggle(suffix)}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => handleNavigate('settings')}
-            aria-current={activeSection === 'settings' ? 'page' : undefined}
-            className={`flex w-full items-center gap-2.5 rounded-lg p-2 text-left transition-colors ${
-              activeSection === 'settings'
-                ? 'bg-[#172130] ring-1 ring-inset ring-slate-700'
-                : 'hover:bg-[#131A26]'
-            }`}
-          >
-            <div
-              aria-hidden="true"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-700/80 bg-[#090C12] font-display text-xs font-semibold text-slate-200"
+          {/* Operator Profile Popover */}
+          <div ref={accountRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setAccountOpen((prev) => !prev)}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full font-mono text-[10.5px] font-bold spatial-glass transition hover:border-white/35"
+              style={{ color: isLight ? undefined : activeSeason.accentHex }}
+              title={session.name || session.email}
+              aria-expanded={accountOpen}
             >
               {initials}
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-semibold text-slate-200">{session.name}</p>
-              <p className="truncate text-[11px] text-slate-400">
-                {session.role}
-              </p>
-            </div>
-            <Settings className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-          </button>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onOpenLanding}
-              className="flex-1 whitespace-nowrap rounded-lg border border-slate-800 bg-[#090C12] px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:border-slate-700 hover:text-white"
-            >
-              {authCopy.globalHub}
-            </button>
-            <button
-              type="button"
-              onClick={onSignOut}
-              className="inline-flex flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-lg border border-slate-800 bg-[#090C12] px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:text-red-300"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              <span>{authCopy.signOut}</span>
-            </button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-
-  const mobileTabs: Array<{
-    id: string;
-    label: string;
-    icon: React.ComponentType<{ className?: string }>;
-    active: boolean;
-    badge?: number;
-    onClick: () => void;
-  }> = [
-    {
-      id: 'overview',
-      label: km ? 'ទិដ្ឋភាពរួម' : 'Overview',
-      icon: LayoutDashboard,
-      active: activeSection === 'overview',
-      onClick: () => handleNavigate('overview'),
-    },
-    {
-      id: 'aegis',
-      label: 'AEGIS',
-      icon: Sparkles,
-      active: activeSection === 'aegis',
-      onClick: () => handleNavigate('aegis'),
-    },
-    {
-      id: 'endpoint',
-      label: km ? 'កុំព្យូទ័រ' : 'Endpoints',
-      icon: Laptop,
-      active: activeSection === 'endpoint',
-      badge: activeEndpointThreats > 0 ? activeEndpointThreats : undefined,
-      onClick: () => handleNavigate('endpoint'),
-    },
-    {
-      id: 'mobile',
-      label: km ? 'ទូរស័ព្ទ' : 'Mobile',
-      icon: Smartphone,
-      active: activeSection === 'mobile',
-      badge: activeMobileFindings > 0 ? activeMobileFindings : undefined,
-      onClick: () => handleNavigate('mobile'),
-    },
-    {
-      id: 'alerts',
-      label: km ? 'ដំណឹង' : 'Alerts',
-      icon: Bell,
-      active: activeSection === 'alerts',
-      badge: unreadAlertCount > 0 ? unreadAlertCount : undefined,
-      onClick: () => {
-        if (onOpenAlertsDrawer) {
-          onOpenAlertsDrawer();
-        } else {
-          handleNavigate('alerts');
-        }
-      },
-    },
-  ];
-
-  const breadcrumbSection = activeToolMeta
-    ? km
-      ? activeToolMeta.titleKm
-      : activeToolMeta.titleEn
-    : t.sectionTitles[activeSection];
-  const breadcrumbGroup = activePillarMeta
-    ? km
-      ? activePillarMeta.labelKm
-      : activePillarMeta.sectionHeaderEn
-    : 'COMMAND';
-
-  return (
-    <div className="cv-canvas flex min-h-screen overflow-x-clip text-slate-100">
-      {/* Flush Obsidian Architectural Sidebar */}
-      <aside
-        className={`hidden shrink-0 border-r border-slate-800/90 transition-[width] duration-200 lg:block ${
-          sidebarCollapsed ? 'w-[68px]' : 'w-[244px]'
-        }`}
-      >
-        <div className="cv-sidebar sticky top-0 h-screen overflow-y-auto border-0">
-          {renderSidebarNav('desktop-side', sidebarCollapsed)}
-        </div>
-      </aside>
-
-      {/* Mobile Drawer */}
-      {mobileMenuOpen && (
-        <div
-          className="fixed inset-0 z-50 flex lg:hidden"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Navigation menu"
-        >
-          <div
-            className="fixed inset-0 bg-slate-950/70 backdrop-blur-sm"
-            onClick={() => setMobileMenuOpen(false)}
-          />
-          <aside className="cv-sidebar relative z-10 h-full w-72 max-w-[85vw] overflow-y-auto border-r border-slate-800">
-            {renderSidebarNav('mobile-drawer', false)}
-          </aside>
-        </div>
-      )}
-
-      {/* Main Content Area */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="cv-header sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-slate-800/90 px-3.5 sm:px-6">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              aria-label={t.header.openMenu}
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-800 bg-[#090C12] text-slate-300 hover:text-slate-100 lg:hidden"
-            >
-              <Menu className="h-5 w-5" />
             </button>
 
-            <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-xs sm:text-[13px]">
-              <span className="hidden font-medium text-slate-500 sm:inline">{breadcrumbGroup}</span>
-              <span aria-hidden="true" className="hidden text-slate-700 sm:inline">
-                /
-              </span>
-              <h1 className="truncate font-display font-semibold text-slate-100">
-                {breadcrumbSection}
-              </h1>
-              {activeSection === 'overview' && (
-                <>
-                  <span aria-hidden="true" className="hidden text-slate-700 md:inline">
-                    /
-                  </span>
-                  <span className="hidden font-medium text-emerald-400 md:inline">
-                    {km ? 'ទិន្នន័យផ្ទាល់' : 'Live Telemetry'}
-                  </span>
-                </>
-              )}
-            </nav>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-2">
-            {onOpenSearch && (
-              <button
-                type="button"
-                onClick={onOpenSearch}
-                aria-label={km ? 'ស្វែងរករហ័ស (Ctrl+K)' : 'Search alerts, endpoints, or threats'}
-                className="hidden h-9 w-56 items-center justify-between gap-2 rounded-lg border border-slate-800 bg-[#090C12] px-3 text-xs text-slate-400 transition-colors hover:border-slate-700 hover:text-slate-200 sm:inline-flex xl:w-72"
+            {accountOpen && (
+              <div
+                className={`absolute right-0 top-[calc(100%+10px)] z-50 w-56 rounded-2xl p-2 spatial-glass ${
+                  isLight ? 'text-slate-900' : 'text-slate-100'
+                }`}
               >
-                <span className="flex min-w-0 items-center gap-2 truncate">
-                  <Search className="h-3.5 w-3.5 shrink-0 text-slate-500" />
-                  <span className="truncate">
-                    {km ? 'ស្វែងរក alerts, endpoints ឬឧបករណ៍...' : 'Search alerts, endpoints, or threats...'}
-                  </span>
-                </span>
-                <kbd className="hidden shrink-0 rounded border border-slate-800 bg-[#0D121B] px-1.5 py-0.5 font-mono text-[10px] text-slate-500 lg:inline">
-                  ⌘K
-                </kbd>
-              </button>
+                <div className="px-2.5 py-2 border-b border-current/10">
+                  <p className="truncate text-xs font-semibold">{session.name || 'Operator'}</p>
+                  <p className="truncate font-mono text-[10px] opacity-60">{session.email}</p>
+                </div>
+                <div className="mt-1 space-y-0.5">
+                  <button
+                    type="button"
+                    onClick={() => handleSelectNav('settings')}
+                    className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs transition hover:bg-white/10"
+                  >
+                    <Settings className="h-3.5 w-3.5 opacity-75" />
+                    <span>{km ? 'ការកំណត់ & ស្បែក UI' : 'Settings & Themes'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectNav('packager')}
+                    className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs transition hover:bg-white/10"
+                  >
+                    <Package className="h-3.5 w-3.5 opacity-75" />
+                    <span>{km ? 'Web App & Backend' : 'Web App Hub'}</span>
+                  </button>
+                  {isAppAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => handleSelectNav('admin')}
+                      className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs transition hover:bg-white/10"
+                    >
+                      <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+                      <span>{km ? 'ផ្ទាំងគ្រប់គ្រង Admin' : 'Admin Console'}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAccountOpen(false);
+                      onSignOut();
+                    }}
+                    className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs text-rose-400 transition hover:bg-rose-500/10"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    <span>{km ? 'ចាកចេញ' : 'Sign Out'}</span>
+                  </button>
+                </div>
+              </div>
             )}
-
-            {headerAlerts}
-
-            <div className="hidden sm:block">{renderLanguageToggle('topbar')}</div>
-
-            <button
-              type="button"
-              onClick={onQuickExportPdf}
-              aria-label={t.header.exportPdf}
-              title={t.header.exportPdf}
-              className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-emerald-500 px-3 text-xs font-semibold text-slate-950 transition-colors hover:bg-emerald-400"
-            >
-              <FileDown className="h-4 w-4 shrink-0" />
-              <span className="hidden sm:inline">{t.header.exportPdf}</span>
-            </button>
           </div>
-        </header>
+        </div>
+      </header>
 
-        <main className="mx-auto w-full max-w-[1540px] flex-1 px-3.5 pb-[max(6rem,calc(4.75rem+env(safe-area-inset-bottom)))] pt-4 sm:px-6 sm:pt-5">
+      <OfflineBanner lang={lang} />
+      {headerAlerts}
+
+      {/* Main Content Area: Full-Bleed for Overview & Mobile Shield Spatial HUD, Padded Workspace for Sub-Tools */}
+      {isFullBleed ? (
+        <main className="relative h-[100dvh] w-full overflow-hidden">{children}</main>
+      ) : (
+        <main className="relative mx-auto min-h-[100dvh] w-full max-w-[1460px] px-4 pb-28 pt-16 sm:px-6 lg:px-8">
           {children}
         </main>
-      </div>
+      )}
 
-      {/* Mobile Navigation Dock */}
+      {/* Centered Floating macOS / Spatial Bottom Command Dock */}
       <nav
-        aria-label={km ? 'ការរុករកចល័ត' : 'Mobile quick navigation'}
-        className="cv-sidebar fixed inset-x-3 bottom-[max(0.625rem,env(safe-area-inset-bottom))] z-40 grid h-14 grid-cols-5 rounded-xl border border-slate-800 lg:hidden"
+        ref={dockRef}
+        aria-label="Primary spatial command dock"
+        className="pointer-events-none fixed inset-x-0 bottom-3.5 z-30 flex justify-center px-3"
       >
-        {mobileTabs.map((tab) => {
-          const Icon = tab.icon;
-          const activeClass =
-            tab.id === 'aegis' && tab.active
-              ? 'text-emerald-400'
-              : tab.active
-                ? 'text-cyan-400'
-                : 'text-slate-400 hover:text-slate-200';
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={tab.onClick}
-              aria-current={tab.active ? 'page' : undefined}
-              className={`relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${activeClass}`}
-            >
-              <span className="relative inline-flex">
-                <Icon className="h-5 w-5" />
-                {tab.badge !== undefined && (
+        <div className="pointer-events-auto relative">
+          {/* Floating Glass Hub Popover */}
+          {openHubId && (() => {
+            const hub = DOCK_HUBS.find((h) => h.id === openHubId);
+            if (!hub) return null;
+            return (
+              <div
+                role="menu"
+                className={`absolute bottom-[calc(100%+12px)] left-1/2 z-50 w-[min(92vw,340px)] -translate-x-1/2 rounded-2xl p-2.5 spatial-glass cv-fade-up ${
+                  isLight ? 'text-slate-900' : 'text-slate-100'
+                }`}
+              >
+                <div className="mb-1.5 flex items-center justify-between px-2 pb-1.5 border-b border-current/10">
                   <span
-                    className={`absolute -right-2 -top-1.5 min-w-[16px] rounded-sm px-1 text-center font-mono text-[9px] font-semibold leading-4 tabular-nums ${
-                      tab.id === 'alerts'
-                        ? 'bg-red-500 text-white'
-                        : 'bg-amber-500 text-slate-950'
-                    }`}
+                    className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em]"
+                    style={{ color: isLight ? undefined : activeSeason.accentHex }}
                   >
-                    {tab.badge}
+                    {km ? hub.labelKm : hub.labelEn}
                   </span>
-                )}
-              </span>
-              <span className="truncate">{tab.label}</span>
-            </button>
-          );
-        })}
+                  <span className="font-mono text-[9.5px] opacity-50">
+                    {hub.sections.length} {km ? 'ម៉ូឌុល' : 'modules'}
+                  </span>
+                </div>
+
+                <div className="space-y-0.5">
+                  {hub.sections.map((sec) => {
+                    const Icon = NAV_ICON_MAP[sec.id] ?? LayoutDashboard;
+                    const isActive = activeSection === sec.id;
+                    const badge = getBadgeForSection(sec.id);
+                    return (
+                      <button
+                        key={sec.id}
+                        type="button"
+                        onClick={() => handleSelectNav(sec.id)}
+                        className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 text-left transition ${
+                          isActive
+                            ? 'bg-white/14'
+                            : 'hover:bg-white/8'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span
+                            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/5"
+                            style={
+                              isActive
+                                ? {
+                                    borderColor: activeSeason.accentHex,
+                                    color: isLight ? undefined : activeSeason.accentHex,
+                                    boxShadow: `0 0 12px -2px ${activeSeason.accentHex}`,
+                                  }
+                                : undefined
+                            }
+                          >
+                            <Icon className="h-3.5 w-3.5" />
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-semibold">
+                              {km ? sec.labelKm : sec.labelEn}
+                            </p>
+                            <p className="truncate text-[10.5px] opacity-60">
+                              {km ? sec.hintKm : sec.hintEn}
+                            </p>
+                          </div>
+                        </div>
+                        {badge > 0 && (
+                          <span className="shrink-0 rounded-full bg-rose-500/20 px-1.5 py-0.5 font-mono text-[9.5px] font-bold tabular-nums text-rose-300">
+                            {badge}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Dock Pill */}
+          <div
+            data-snow-surface="bottom-dock"
+            className="flex items-center gap-1 rounded-full p-1.5 spatial-dock"
+          >
+            {DOCK_HUBS.map((hub) => {
+              const Icon = hub.icon;
+              const isHubActive = activePillarId === hub.id;
+              const isHubOpen = openHubId === hub.id;
+              const hubBadge = getBadgeForHub(hub.id);
+              return (
+                <button
+                  key={hub.id}
+                  type="button"
+                  onClick={() => setOpenHubId((prev) => (prev === hub.id ? null : hub.id))}
+                  aria-expanded={isHubOpen}
+                  className={`group relative flex items-center gap-2 rounded-full px-3.5 py-2 text-xs font-medium transition-all duration-200 hover:-translate-y-0.5 whitespace-nowrap ${
+                    isHubOpen || isHubActive
+                      ? 'bg-white/14 text-white'
+                      : isLight
+                        ? 'text-slate-700 hover:bg-slate-200/70'
+                        : 'text-slate-300 hover:bg-white/8 hover:text-white'
+                  }`}
+                  style={
+                    isHubActive || isHubOpen
+                      ? {
+                          boxShadow: `inset 0 1px 0 rgba(255,255,255,0.22), 0 0 18px -6px ${activeSeason.accentHex}`,
+                        }
+                      : undefined
+                  }
+                >
+                  <Icon
+                    className="h-4 w-4 shrink-0 transition-transform duration-200 group-hover:scale-110"
+                    style={
+                      isHubActive || isHubOpen
+                        ? { color: isLight ? '#0284c7' : activeSeason.accentHex }
+                        : undefined
+                    }
+                  />
+                  <span className="hidden sm:inline">{km ? hub.labelKm : hub.labelEn}</span>
+                  <ChevronUp
+                    className={`hidden h-3 w-3 opacity-50 transition-transform duration-200 sm:inline ${
+                      isHubOpen ? 'rotate-180 opacity-90' : ''
+                    }`}
+                  />
+                  {hubBadge > 0 && (
+                    <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-[#070C18]" />
+                  )}
+                  {isHubActive && (
+                    <span
+                      className="absolute bottom-0.5 left-1/2 h-0.5 w-4 -translate-x-1/2 rounded-full"
+                      style={{
+                        backgroundColor: isLight ? '#0284c7' : activeSeason.accentHex,
+                        boxShadow: isLight ? undefined : `0 0 8px ${activeSeason.accentHex}`,
+                      }}
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </nav>
-      <OfflineBanner lang={lang} />
     </div>
   );
 }

@@ -111,7 +111,7 @@ export function SocToolsHub({
 
   return (
     <div className="space-y-6">
-      <section className="lg-glass rounded-[24px] p-5 sm:p-6">
+      <section className="rounded-xl border border-slate-800 bg-[#0E131B] p-5 sm:p-6">
         <div className="flex flex-col gap-4 border-b border-slate-700/40 pb-5 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-sky-400">
@@ -130,7 +130,7 @@ export function SocToolsHub({
           <div
             role="group"
             aria-label={isKm ? 'ច្រោះតាមផ្នែកបច្ចេកទេស' : 'Filter by security pillar'}
-            className="lg-glass-input inline-flex flex-wrap gap-1 rounded-xl p-1"
+            className="inline-flex flex-wrap gap-1 rounded-xl border border-slate-800 bg-[#090C12] p-1"
           >
             <button
               type="button"
@@ -190,10 +190,10 @@ export function SocToolsHub({
                         key={tool.id}
                         type="button"
                         onClick={() => onSelectSection(tool.id)}
-                        className={`lg-glass-subtle group flex flex-col justify-between rounded-[20px] p-4 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${
+                        className={`group flex flex-col justify-between rounded-xl border bg-[#090C12] p-4 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${
                           tool.flagship
                             ? 'border-emerald-500/40 hover:border-emerald-400/70'
-                            : 'hover:border-sky-400/50'
+                            : 'border-slate-800 hover:border-sky-400/50'
                         }`}
                       >
                         <div>
